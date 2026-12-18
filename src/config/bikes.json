@@ -1,0 +1,64 @@
+[
+  {
+    "id": "normal",
+    "name": "普通电鸡",
+    "speed": 220,
+    "width": 38,
+    "height": 64,
+    "hitboxScale": [1.0, 1.0],
+    "color": "#f97316",
+    "accentColor": "#ffedd5",
+    "warning": "none",
+    "sprite": "bike_normal",
+    "firstSegment": 1,
+    "spawnIntervalMs": 620,
+    "behavior": {
+      "obeysRedLight": true,
+      "stopLineBuffer": 16
+    }
+  },
+  {
+    "id": "red_light",
+    "name": "闯红灯电鸡",
+    "speed": 265,
+    "width": 38,
+    "height": 64,
+    "hitboxScale": [1.0, 1.0],
+    "color": "#ef4444",
+    "accentColor": "#fee2e2",
+    "warning": "queue_at_stopline",
+    "sprite": "bike_red_light",
+    "firstSegment": 3,
+    "spawnIntervalMs": 0,
+    "behavior": {
+      "packMin": 4,
+      "packMax": 7,
+      "queueAheadSec": 2.2,
+      "surgeDelaySec": 0.9,
+      "surgeJitterMs": 220,
+      "wobbleAmplitude": 2.5
+    }
+  },
+  {
+    "id": "delivery",
+    "name": "外卖电鸡",
+    "speed": 340,
+    "width": 66,
+    "height": 36,
+    "hitboxScale": [1.0, 1.0],
+    "color": "#a855f7",
+    "accentColor": "#f3e8ff",
+    "warning": "order_popup",
+    "sprite": "bike_delivery",
+    "firstSegment": 3,
+    "spawnIntervalMs": 3000,
+    "behavior": {
+      "popupText": "新订单！",
+      "popupDelayMinSec": 0.45,
+      "popupDelayMaxSec": 1.05,
+      "telegraphSec": 0.55,
+      "swerveDistance": 96,
+      "swerveDurationSec": 0.35
+    }
+  }
+]

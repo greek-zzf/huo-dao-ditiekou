@@ -1,0 +1,27 @@
+import Phaser from 'phaser';
+import rawTuning from './config/tuning.json';
+import type { TuningConfig } from './types';
+import { BootScene } from './scenes/BootScene';
+import { TitleScene } from './scenes/TitleScene';
+import { GameScene } from './scenes/GameScene';
+import { ResultScene } from './scenes/ResultScene';
+
+const tuning = rawTuning as TuningConfig;
+
+const config: Phaser.Types.Core.GameConfig = {
+  type: Phaser.AUTO,
+  backgroundColor: tuning.display.backgroundColor,
+  scale: {
+    parent: 'game-container',
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+    width: tuning.display.width,
+    height: tuning.display.height,
+  },
+  input: {
+    activePointers: 3,
+  },
+  scene: [BootScene, TitleScene, GameScene, ResultScene],
+};
+
+new Phaser.Game(config);

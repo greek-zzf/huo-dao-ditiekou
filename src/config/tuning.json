@@ -1,0 +1,74 @@
+{
+  "display": {
+    "width": 1280,
+    "height": 720,
+    "backgroundColor": "#262b33"
+  },
+  "world": {
+    "width": 3200,
+    "height": 720,
+    "leftSidewalkWidth": 240,
+    "rightSidewalkWidth": 320,
+    "medianWidth": 200,
+    "crosswalkTop": 168,
+    "crosswalkBottom": 616,
+    "finishOffsetFromRight": 180,
+    "laneCountPerSide": 10,
+    "cameraFollowLerp": 0.14,
+    "cameraLeadX": 140
+  },
+  "player": {
+    "width": 36,
+    "height": 44,
+    "color": "#38bdf8",
+    "sprintColor": "#facc15",
+    "walkSpeed": 160,
+    "sprintSpeed": 280,
+    "staminaMax": 100,
+    "staminaDrainPerSec": 33.3333,
+    "staminaRecoverPerSec": 50,
+    "staminaRecoverDelaySec": 0,
+    "maxHearts": 3,
+    "invincibleDurationSec": 1.5,
+    "blinkIntervalMs": 90,
+    "knockbackSpeed": 220,
+    "knockbackDurationSec": 0.22,
+    "startX": 120,
+    "startY": 392
+  },
+  "hitbox": {
+    "ratio": 0.85,
+    "nearMissMargin": 24,
+    "nearMissScore": 10,
+    "showDebugDefault": false
+  },
+  "shout": {
+    "radius": 64,
+    "slowSpeedMultiplier": 0.5,
+    "slowDurationSec": 1.0,
+    "cooldownSec": 8.0,
+    "label": "看路啊！"
+  },
+  "clock": {
+    "startHour": 8,
+    "startMinute": 40,
+    "endHour": 9,
+    "endMinute": 0,
+    "gameSecondsPerRealSecond": 10
+  },
+  "trafficLight": {
+    "initialPhase": "pedestrian_red",
+    "initialElapsedSec": 3.5,
+    "pedestrianGreenSec": 7.5,
+    "warningSec": 2.0,
+    "pedestrianRedSec": 6.5
+  },
+  "spawning": {
+    "spawnRateMultiplier": 1.0,
+    "maxActiveBikes": 26,
+    "cameraLaneBufferLeft": 80,
+    "cameraLaneBufferRight": 220,
+    "minSameLaneGap": 130,
+    "offscreenCullMargin": 180
+  }
+}
