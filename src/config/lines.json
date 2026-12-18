@@ -1,0 +1,156 @@
+{
+  "entries": [
+    {
+      "id": "tip_green_light",
+      "location": "loading_tip",
+      "segment": "all",
+      "trigger": "before_start",
+      "tone": "本地梗自嘲",
+      "text": "小贴士：在深圳，绿灯只是一个建议。"
+    },
+    {
+      "id": "tip_sound_id",
+      "location": "loading_tip",
+      "segment": "all",
+      "trigger": "before_start",
+      "tone": "本地梗自嘲",
+      "text": "来深圳学会的第一个技能：听声辨电鸡。"
+    },
+    {
+      "id": "player_late_month",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "再迟到一次，这个月就白干了。"
+    },
+    {
+      "id": "player_just_work",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "我只是想去上个班而已。"
+    },
+    {
+      "id": "rider_fridge",
+      "location": "rider_line",
+      "segment": 4,
+      "trigger": "hit_or_pass",
+      "tone": "荒诞夸张",
+      "text": "让一让！冰箱要过！",
+      "bikeIds": ["cargo", "boss"]
+    },
+    {
+      "id": "rider_excuse_me",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "荒诞夸张",
+      "text": "靓仔借过！",
+      "bikeIds": ["normal", "sidewalk", "wrong_way", "red_light", "passenger", "dj", "raincoat"]
+    },
+    {
+      "id": "boss_rush",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "boss_sweep",
+      "tone": "荒诞夸张",
+      "text": "老婆孩子狗都在车上，你说我急不急！",
+      "bikeIds": ["boss"]
+    },
+    {
+      "id": "delivery_system_90s",
+      "location": "delivery_rider_line",
+      "segment": "all",
+      "trigger": "hit_or_swerve",
+      "tone": "辛辣讽刺",
+      "text": "系统说还剩 90 秒，撞了算我的还是算它的？",
+      "bikeIds": ["delivery"]
+    },
+    {
+      "id": "delivery_timeout",
+      "location": "delivery_rider_line",
+      "segment": "all",
+      "trigger": "hit_or_swerve",
+      "tone": "辛辣讽刺",
+      "text": "超时一单，今天白跑。",
+      "bikeIds": ["delivery"]
+    },
+    {
+      "id": "sign_crosswalk_1",
+      "location": "sign_crosswalk",
+      "segment": 3,
+      "trigger": "world_sign",
+      "tone": "辛辣讽刺",
+      "text": "行人优先（仅供参考）"
+    },
+    {
+      "id": "sign_bike_lane_1",
+      "location": "sign_bike_lane",
+      "segment": 2,
+      "trigger": "world_sign",
+      "tone": "辛辣讽刺",
+      "text": "非机动车道（理论上）"
+    },
+    {
+      "id": "result_near_miss_roast",
+      "location": "result_roast",
+      "segment": "all",
+      "trigger": "result",
+      "tone": "本地梗自嘲",
+      "text": "今天你和 {nearMiss} 辆电鸡擦肩而过，比这个月和同事说的话还多。"
+    },
+    {
+      "id": "safety_footer_1",
+      "location": "safety_footer",
+      "segment": "all",
+      "trigger": "result",
+      "tone": "真话提示",
+      "text": "现实中过马路请左右看，骑电鸡请戴头盔。"
+    }
+  ],
+  "endings": {
+    "on_time": {
+      "title": "准时打卡",
+      "subtitle": "活着冲进了地铁口，今天保住了全勤奖。",
+      "color": "#4ade80"
+    },
+    "sick_leave": {
+      "title": "今天请病假",
+      "subtitle": "被电鸡撞了 3 次，原地转圈冒星星。",
+      "color": "#f87171"
+    },
+    "late": {
+      "title": "全勤奖没了",
+      "subtitle": "9:00 到了还没走到地铁口，这个月白干了。",
+      "color": "#facc15"
+    }
+  },
+  "events": {
+    "rainstorm": {
+      "title": "随机事件：突降暴雨",
+      "banner": "深圳天气说变就变！所有电鸡披上了雨衣披风"
+    },
+    "checkpoint": {
+      "title": "随机事件：前方查车",
+      "banner": "前方查车点！电鸡集体掉头逆行（约 8 秒）"
+    },
+    "delivery_rush": {
+      "title": "随机事件：外卖高峰",
+      "banner": "急急送全城催单！外卖电鸡数量翻倍，倒计时全红"
+    },
+    "road_construction": {
+      "title": "随机事件：道路施工",
+      "banner": "前方半幅道路被围挡封住，行人和电鸡挤在同一条道上！"
+    }
+  },
+  "ui": {
+    "gameTitle": "活到地铁口",
+    "titleSubtitle": "早高峰 5 段通勤 · 8:40 出门，9:00 前活着进站",
+    "loadingText": "正在检查早高峰路况与资源...",
+    "shoutTutorial": "教学提示：电鸡正从拐角窜出！按 空格 喊一嗓子“看路啊！”减速附近电鸡",
+    "bossGateLocked": "躲过电鸡之王 3 轮横扫即可冲进闸机",
+    "bossGateOpen": "闸机已开！快冲进去准时打卡！"
+  }
+}

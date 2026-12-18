@@ -1,8 +1,107 @@
-export type BikeId = 'normal' | 'red_light' | 'delivery';
+export type BikeId =
+  | 'normal'
+  | 'sidewalk'
+  | 'wrong_way'
+  | 'delivery'
+  | 'red_light'
+  | 'passenger'
+  | 'cargo'
+  | 'dj'
+  | 'raincoat'
+  | 'boss';
+
+export type ObstacleKind =
+  | 'shared_bike'
+  | 'construction_barrier'
+  | 'courier_trike'
+  | 'dropped_cargo'
+  | 'parked_ebike';
+
+export type ItemKind = 'changfen' | 'milktea' | 'helmet';
+
+export type RandomEventId =
+  | 'rainstorm'
+  | 'checkpoint'
+  | 'delivery_rush'
+  | 'road_construction';
+
+export type SegmentMechanicType =
+  | 'village_alley'
+  | 'sidewalk'
+  | 'crosswalk'
+  | 'huaqiangbei'
+  | 'subway_boss';
 
 export type TrafficLightPhase = 'pedestrian_green' | 'warning' | 'pedestrian_red';
 
 export type EndingType = 'on_time' | 'sick_leave' | 'late';
+
+export type LineLocation =
+  | 'loading_tip'
+  | 'player_monologue'
+  | 'rider_line'
+  | 'boss_line'
+  | 'delivery_rider_line'
+  | 'sign_crosswalk'
+  | 'sign_bike_lane'
+  | 'result_roast'
+  | 'safety_footer';
+
+export interface LineEntry {
+  id: string;
+  location: LineLocation;
+  segment: number | 'all';
+  trigger: string;
+  tone: string;
+  text: string;
+  bikeIds?: BikeId[];
+}
+
+export interface LinesConfig {
+  entries: LineEntry[];
+  endings: Record<
+    EndingType,
+    {
+      title: string;
+      subtitle: string;
+      color: string;
+    }
+  >;
+  events: Record<
+    RandomEventId,
+    {
+      title: string;
+      banner: string;
+    }
+  >;
+  ui: {
+    gameTitle: string;
+    titleSubtitle: string;
+    loadingText: string;
+    shoutTutorial: string;
+    bossGateLocked: string;
+    bossGateOpen: string;
+  };
+}
+
+export interface ObstacleSpec {
+  width: number;
+  height: number;
+  color: string;
+  accentColor: string;
+  label: string;
+  sprite: string;
+}
+
+export interface ItemSpec {
+  id: ItemKind;
+  name: string;
+  size: number;
+  color: string;
+  accentColor: string;
+  sprite: string;
+  pickupText: string;
+}
 
 export interface TuningConfig {
   display: {
@@ -11,23 +110,21 @@ export interface TuningConfig {
     backgroundColor: string;
   };
   world: {
-    width: number;
     height: number;
-    leftSidewalkWidth: number;
-    rightSidewalkWidth: number;
-    medianWidth: number;
-    crosswalkTop: number;
-    crosswalkBottom: number;
-    finishOffsetFromRight: number;
-    laneCountPerSide: number;
     cameraFollowLerp: number;
     cameraLeadX: number;
+    boundaryTransitionWidth: number;
   };
   player: {
     width: number;
     height: number;
     color: string;
     sprintColor: string;
+    helmetColor: string;
+    sprite: string;
+    sprintSprite: string;
+    hitSprite: string;
+    helmetSprite: string;
     walkSpeed: number;
     sprintSpeed: number;
     staminaMax: number;
@@ -76,12 +173,84 @@ export interface TuningConfig {
     cameraLaneBufferRight: number;
     minSameLaneGap: number;
     offscreenCullMargin: number;
+    introSoloDurationSec: number;
+    introGapSec: number;
+  };
+  items: {
+    pickupRadiusPadding: number;
+    changfenHeal: number;
+    changfenOverflowScore: number;
+    milkteaFreeSprintSec: number;
+    helmetOverflowScore: number;
+    specs: Record<ItemKind, ItemSpec>;
+  };
+  obstacles: {
+    minPassableGap: number;
+    specs: Record<ObstacleKind, ObstacleSpec>;
+  };
+  events: {
+    triggerChance: number;
+    minSegment: number;
+    maxSegment: number;
+    triggerProgressMin: number;
+    triggerProgressMax: number;
+    rainstorm: {
+      durationSec: number;
+      tintAlpha: number;
+      rainDropCount: number;
+    };
+    checkpoint: {
+      durationSec: number;
+      telegraphSec: number;
+      reverseSpeedMultiplier: number;
+      spawnRateMultiplier: number;
+    };
+    delivery_rush: {
+      durationSec: number;
+      deliverySpawnMultiplier: number;
+      countdownMinSec: number;
+      countdownMaxSec: number;
+    };
+    road_construction: {
+      durationSec: number;
+      zoneLengthPx: number;
+      blockedFraction: number;
+      taperLengthPx: number;
+    };
+  };
+  dialogue: {
+    bubbleDurationSec: number;
+    riderPassBubbleChance: number;
+    playerMonologueIntervalSec: number;
+    bootMinShowMs: number;
   };
 }
 
 export interface NormalBikeBehavior {
   obeysRedLight: boolean;
   stopLineBuffer: number;
+  alleyCornerChance: number;
+}
+
+export interface SidewalkBikeBehavior {
+  preWarnSec: number;
+  warnLabel: string;
+}
+
+export interface WrongWayBikeBehavior {
+  preWarnSec: number;
+  warnLabel: string;
+  edgeOffset: number;
+}
+
+export interface DeliveryBikeBehavior {
+  popupText: string;
+  popupDelayMinSec: number;
+  popupDelayMaxSec: number;
+  telegraphSec: number;
+  swerveDistance: number;
+  swerveDurationSec: number;
+  uTurnChance: number;
 }
 
 export interface RedLightBikeBehavior {
@@ -93,14 +262,58 @@ export interface RedLightBikeBehavior {
   wobbleAmplitude: number;
 }
 
-export interface DeliveryBikeBehavior {
-  popupText: string;
-  popupDelayMinSec: number;
-  popupDelayMaxSec: number;
-  telegraphSec: number;
-  swerveDistance: number;
-  swerveDurationSec: number;
+export interface PassengerBikeBehavior {
+  obeysRedLight: boolean;
+  stopLineBuffer: number;
+  passengerLabel: string;
 }
+
+export interface CargoBikeBehavior {
+  wobbleSpeed: number;
+  wobbleAmplitude: number;
+  dropDelayMinSec: number;
+  dropDelayMaxSec: number;
+  dropSafeDistanceFromPlayer: number;
+  maxDropsPerBike: number;
+  cargoTypes: string[];
+}
+
+export interface DjBikeBehavior {
+  spawnOffscreenPx: number;
+  maxAudioRangePx: number;
+  waveIntervalSec: number;
+  musicSymbols: string[];
+}
+
+export interface RaincoatBikeBehavior {
+  billowCycleSec: number;
+  billowWarnSec: number;
+  billowActiveSec: number;
+  expandedScaleY: number;
+  expandedScaleX: number;
+}
+
+export interface BossBikeBehavior {
+  rounds: number;
+  telegraphBaseSec: number;
+  telegraphStepReductionSec: number;
+  dashSpeedBase: number;
+  dashSpeedStepAdd: number;
+  recoverySec: number;
+  introHoldSec: number;
+}
+
+export type BikeBehavior =
+  | NormalBikeBehavior
+  | SidewalkBikeBehavior
+  | WrongWayBikeBehavior
+  | DeliveryBikeBehavior
+  | RedLightBikeBehavior
+  | PassengerBikeBehavior
+  | CargoBikeBehavior
+  | DjBikeBehavior
+  | RaincoatBikeBehavior
+  | BossBikeBehavior;
 
 export interface BikeConfig {
   id: BikeId;
@@ -113,9 +326,75 @@ export interface BikeConfig {
   accentColor: string;
   warning: string;
   sprite: string;
+  sfx: string;
   firstSegment: number;
   spawnIntervalMs: number;
-  behavior: NormalBikeBehavior | RedLightBikeBehavior | DeliveryBikeBehavior;
+  behavior: BikeBehavior;
+}
+
+export interface SegmentObstaclePlan {
+  kind: ObstacleKind;
+  count: number;
+}
+
+export interface SegmentCrosswalkConfig {
+  leftCurbWidth: number;
+  medianWidth: number;
+  rightCurbWidth: number;
+  lanesPerSide: number;
+}
+
+export interface SegmentAlleyConfig {
+  cornerSpacing: number;
+  cornerWidth: number;
+}
+
+export interface SegmentBossConfig {
+  bottleneckWidth: number;
+  triggerOffsetX: number;
+  gateOffsetFromRight: number;
+  finishOffsetFromRight: number;
+}
+
+export interface SegmentConfig {
+  id: number;
+  name: string;
+  shortName: string;
+  sceneDesc: string;
+  targetDurationSec: number;
+  width: number;
+  playableTop: number;
+  playableBottom: number;
+  bgSprite: string;
+  roadColor: string;
+  sidewalkColor: string;
+  accentColor: string;
+  mechanicType: SegmentMechanicType;
+  newBikes: BikeId[];
+  bikePool: Array<{
+    id: BikeId;
+    weight: number;
+  }>;
+  spawnIntervalMs: number;
+  spawnIntervalJitter: number;
+  maxLocalBikes: number;
+  obstacles: SegmentObstaclePlan[];
+  items: {
+    countMin: number;
+    countMax: number;
+    pool: ItemKind[];
+  };
+  allowedEvents: RandomEventId[];
+  signLocation?: 'sign_crosswalk' | 'sign_bike_lane';
+  crosswalk?: SegmentCrosswalkConfig;
+  alley?: SegmentAlleyConfig;
+  bossArena?: SegmentBossConfig;
+}
+
+export interface SegmentRuntime extends SegmentConfig {
+  startX: number;
+  endX: number;
+  alleyCornerXs: number[];
 }
 
 export interface LaneInfo {
@@ -125,6 +404,30 @@ export interface LaneInfo {
   /** 1 = top-to-bottom (southbound), -1 = bottom-to-top (northbound) */
   direction: 1 | -1;
   stopY: number;
+  segmentId: number;
+}
+
+export interface StaticObstacleEntity {
+  id: number;
+  kind: ObstacleKind;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  segmentId: number;
+  visual: Phaser.GameObjects.Container;
+  temporary?: boolean;
+}
+
+export interface PickupEntity {
+  id: number;
+  kind: ItemKind;
+  x: number;
+  y: number;
+  size: number;
+  collected: boolean;
+  visual: Phaser.GameObjects.Container;
+  bobPhase: number;
 }
 
 export interface RunResult {
@@ -133,9 +436,13 @@ export interface RunResult {
   finalGameSeconds: number;
   heartsLeft: number;
   hitsTaken: number;
+  helmetBlocks: number;
   nearMissCount: number;
   score: number;
   shoutCount: number;
+  itemsCollected: Record<ItemKind, number>;
+  triggeredEvent: RandomEventId | null;
+  reachedSegment: number;
 }
 
 export function hexToNumber(hex: string): number {

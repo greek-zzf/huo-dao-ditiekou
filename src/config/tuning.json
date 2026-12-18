@@ -5,23 +5,21 @@
     "backgroundColor": "#262b33"
   },
   "world": {
-    "width": 3200,
     "height": 720,
-    "leftSidewalkWidth": 240,
-    "rightSidewalkWidth": 320,
-    "medianWidth": 200,
-    "crosswalkTop": 168,
-    "crosswalkBottom": 616,
-    "finishOffsetFromRight": 180,
-    "laneCountPerSide": 10,
     "cameraFollowLerp": 0.14,
-    "cameraLeadX": 140
+    "cameraLeadX": 140,
+    "boundaryTransitionWidth": 120
   },
   "player": {
     "width": 36,
     "height": 44,
     "color": "#38bdf8",
     "sprintColor": "#facc15",
+    "helmetColor": "#22c55e",
+    "sprite": "player",
+    "sprintSprite": "player_sprint",
+    "hitSprite": "player_hit",
+    "helmetSprite": "player_helmet",
     "walkSpeed": 160,
     "sprintSpeed": 280,
     "staminaMax": 100,
@@ -34,7 +32,7 @@
     "knockbackSpeed": 220,
     "knockbackDurationSec": 0.22,
     "startX": 120,
-    "startY": 392
+    "startY": 380
   },
   "hitbox": {
     "ratio": 0.85,
@@ -69,6 +67,125 @@
     "cameraLaneBufferLeft": 80,
     "cameraLaneBufferRight": 220,
     "minSameLaneGap": 130,
-    "offscreenCullMargin": 180
+    "offscreenCullMargin": 260,
+    "introSoloDurationSec": 2.3,
+    "introGapSec": 0.45
+  },
+  "items": {
+    "pickupRadiusPadding": 10,
+    "changfenHeal": 1,
+    "changfenOverflowScore": 15,
+    "milkteaFreeSprintSec": 5.0,
+    "helmetOverflowScore": 15,
+    "specs": {
+      "changfen": {
+        "id": "changfen",
+        "name": "肠粉",
+        "size": 32,
+        "color": "#fef3c7",
+        "accentColor": "#f59e0b",
+        "sprite": "item_changfen",
+        "pickupText": "肠粉！+1 ♥"
+      },
+      "milktea": {
+        "id": "milktea",
+        "name": "奶茶",
+        "size": 32,
+        "color": "#d97706",
+        "accentColor": "#fef08a",
+        "sprite": "item_milktea",
+        "pickupText": "续命奶茶！无限冲刺"
+      },
+      "helmet": {
+        "id": "helmet",
+        "name": "头盔",
+        "size": 32,
+        "color": "#22c55e",
+        "accentColor": "#bbf7d0",
+        "sprite": "item_helmet",
+        "pickupText": "戴上头盔！可挡1撞"
+      }
+    }
+  },
+  "obstacles": {
+    "minPassableGap": 118,
+    "specs": {
+      "shared_bike": {
+        "width": 48,
+        "height": 32,
+        "color": "#84cc16",
+        "accentColor": "#ecfccb",
+        "label": "共享单车",
+        "sprite": "obstacle_shared_bike"
+      },
+      "construction_barrier": {
+        "width": 120,
+        "height": 44,
+        "color": "#f59e0b",
+        "accentColor": "#1e293b",
+        "label": "施工围挡",
+        "sprite": "obstacle_barrier"
+      },
+      "courier_trike": {
+        "width": 92,
+        "height": 56,
+        "color": "#64748b",
+        "accentColor": "#f97316",
+        "label": "快递三轮",
+        "sprite": "obstacle_courier_trike"
+      },
+      "dropped_cargo": {
+        "width": 48,
+        "height": 44,
+        "color": "#e2e8f0",
+        "accentColor": "#fb923c",
+        "label": "掉落货物",
+        "sprite": "obstacle_dropped_cargo"
+      },
+      "parked_ebike": {
+        "width": 48,
+        "height": 32,
+        "color": "#475569",
+        "accentColor": "#cbd5e1",
+        "label": "停放电鸡",
+        "sprite": "obstacle_parked_ebike"
+      }
+    }
+  },
+  "events": {
+    "triggerChance": 0.9,
+    "minSegment": 2,
+    "maxSegment": 4,
+    "triggerProgressMin": 0.2,
+    "triggerProgressMax": 0.45,
+    "rainstorm": {
+      "durationSec": 16,
+      "tintAlpha": 0.28,
+      "rainDropCount": 75
+    },
+    "checkpoint": {
+      "durationSec": 8,
+      "telegraphSec": 0.38,
+      "reverseSpeedMultiplier": 1.15,
+      "spawnRateMultiplier": 1.35
+    },
+    "delivery_rush": {
+      "durationSec": 14,
+      "deliverySpawnMultiplier": 2.0,
+      "countdownMinSec": 45,
+      "countdownMaxSec": 115
+    },
+    "road_construction": {
+      "durationSec": 14,
+      "zoneLengthPx": 1500,
+      "blockedFraction": 0.5,
+      "taperLengthPx": 180
+    }
+  },
+  "dialogue": {
+    "bubbleDurationSec": 2.6,
+    "riderPassBubbleChance": 0.16,
+    "playerMonologueIntervalSec": 22,
+    "bootMinShowMs": 950
   }
 }

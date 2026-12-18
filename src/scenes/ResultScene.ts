@@ -1,30 +1,12 @@
 import Phaser from 'phaser';
 import rawTuning from '../config/tuning.json';
-import type { EndingType, RunResult, TuningConfig } from '../types';
+import rawSegments from '../config/segments.json';
+import type { RunResult, SegmentConfig, TuningConfig } from '../types';
 import { formatGameClock } from '../types';
+import { getResultRoast, getSafetyFooter, linesConfig } from '../systems/LineManager';
 
 const tuning = rawTuning as TuningConfig;
-
-const ENDING_META: Record<
-  EndingType,
-  { title: string; subtitle: string; color: string }
-> = {
-  on_time: {
-    title: '准时打卡！',
-    subtitle: '活着冲进了地铁口，今天保住了全勤奖。',
-    color: '#4ade80',
-  },
-  sick_leave: {
-    title: '今天请病假',
-    subtitle: '被电鸡撞了 3 次，原地转圈冒星星。',
-    color: '#f87171',
-  },
-  late: {
-    title: '全勤奖没了',
-    subtitle: '9:00 到了还没走到地铁口，这个月白干了。',
-    color: '#facc15',
-  },
-};
+const segments = rawSegments as SegmentConfig[];
 
 export class ResultScene extends Phaser.Scene {
   private result!: RunResult;
@@ -41,10 +23,11 @@ export class ResultScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.cameras.main.setBackgroundColor(tuning.display.backgroundColor);
 
-    const meta = ENDING_META[this.result.ending];
+    const meta = linesConfig.endings[this.result.ending];
 
+    // Ending title & subtitle
     this.add
-      .text(width / 2, 110, meta.title, {
+      .text(width / 2, 86, meta.title, {
         fontSize: '56px',
         fontStyle: 'bold',
         color: meta.color,
@@ -52,51 +35,78 @@ export class ResultScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     this.add
-      .text(width / 2, 174, meta.subtitle, {
-        fontSize: '20px',
+      .text(width / 2, 146, meta.subtitle, {
+        fontSize: '19px',
         color: '#cbd5e1',
       })
       .setOrigin(0.5);
 
-    // Stats card
-    const cardW = 540;
-    const cardH = 260;
-    const cardY = 346;
+    // Simple stats card (M2: ending name, time, hits, near-misses; titles & share card deferred to M3)
+    const cardW = 620;
+    const cardH = 276;
+    const cardY = 328;
 
     this.add
       .rectangle(width / 2, cardY, cardW, cardH, 0x1e293b, 0.95)
       .setStrokeStyle(2, 0x475569);
 
+    const segName =
+      segments.find((s) => s.id === this.result.reachedSegment)?.name ??
+      `第 ${this.result.reachedSegment} 段`;
+    const eventName = this.result.triggeredEvent
+      ? linesConfig.events[this.result.triggeredEvent].title.replace('随机事件：', '')
+      : '无';
+    const hitDetail =
+      this.result.helmetBlocks > 0
+        ? `${this.result.hitsTaken} 次（头盔挡下 ${this.result.helmetBlocks} 次）`
+        : `${this.result.hitsTaken} 次（剩余 ${this.result.heartsLeft} 颗心）`;
+
     const rows: Array<[string, string]> = [
-      ['到达 / 结束时间', formatGameClock(this.result.finalGameSeconds)],
-      ['现实耗时', `${this.result.elapsedRealSec.toFixed(1)} 秒`],
-      ['擦肩而过', `${this.result.nearMissCount} 次  (+${this.result.score} 分)`],
-      ['被撞次数', `${this.result.hitsTaken} 次（剩余 ${this.result.heartsLeft} 颗心）`],
-      ['喊话次数', `${this.result.shoutCount} 次`],
+      [
+        '用时',
+        `${this.result.elapsedRealSec.toFixed(1)} 秒（时钟 ${formatGameClock(this.result.finalGameSeconds)}）`,
+      ],
+      ['被撞次数', hitDetail],
+      ['擦肩而过', `${this.result.nearMissCount} 次（+${this.result.score} 分）`],
+      ['到达路段', segName],
+      ['本局随机事件', eventName],
     ];
 
     rows.forEach(([label, value], idx) => {
-      const y = cardY - cardH / 2 + 34 + idx * 44;
-      this.add.text(width / 2 - cardW / 2 + 40, y, label, {
-        fontSize: '18px',
+      const y = cardY - cardH / 2 + 28 + idx * 46;
+      this.add.text(width / 2 - cardW / 2 + 36, y, label, {
+        fontSize: '17px',
         color: '#94a3b8',
       });
       this.add
-        .text(width / 2 + cardW / 2 - 40, y, value, {
-          fontSize: '20px',
+        .text(width / 2 + cardW / 2 - 36, y, value, {
+          fontSize: '18px',
           fontStyle: 'bold',
           color: '#f8fafc',
         })
         .setOrigin(1, 0);
     });
 
+    // Satire roast line from lines.json
+    const roast = getResultRoast(this.result.nearMissCount);
+    this.add
+      .text(width / 2, 502, `“${roast}”`, {
+        fontSize: '17px',
+        fontStyle: 'bold',
+        color: '#fde047',
+        align: 'center',
+        wordWrap: { width: 760 },
+      })
+      .setOrigin(0.5);
+
     // Buttons
+    const btnY = 582;
     const restartBtn = this.add
-      .rectangle(width / 2 - 125, 548, 220, 56, 0x22c55e)
+      .rectangle(width / 2 - 128, btnY, 224, 54, 0x22c55e)
       .setStrokeStyle(2, 0x86efac)
       .setInteractive({ useHandCursor: true });
     this.add
-      .text(width / 2 - 125, 548, '再来一局 (R)', {
+      .text(width / 2 - 128, btnY, '再来一局 (R)', {
         fontSize: '20px',
         fontStyle: 'bold',
         color: '#052e16',
@@ -104,11 +114,11 @@ export class ResultScene extends Phaser.Scene {
       .setOrigin(0.5);
 
     const titleBtn = this.add
-      .rectangle(width / 2 + 125, 548, 220, 56, 0x334155)
+      .rectangle(width / 2 + 128, btnY, 224, 54, 0x334155)
       .setStrokeStyle(2, 0x64748b)
       .setInteractive({ useHandCursor: true });
     this.add
-      .text(width / 2 + 125, 548, '返回标题页', {
+      .text(width / 2 + 128, btnY, '返回标题页', {
         fontSize: '20px',
         fontStyle: 'bold',
         color: '#f8fafc',
@@ -134,12 +144,22 @@ export class ResultScene extends Phaser.Scene {
     );
     titleBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, goTitle);
 
-    this.input.keyboard?.once(Phaser.Input.Keyboard.Events.KEY_DOWN + 'R', restartGame);
-    this.input.keyboard?.once(Phaser.Input.Keyboard.Events.KEY_DOWN + 'SPACE', restartGame);
-    this.input.keyboard?.once(Phaser.Input.Keyboard.Events.KEY_DOWN + 'ENTER', restartGame);
+    this.input.keyboard?.once(
+      Phaser.Input.Keyboard.Events.KEY_DOWN + 'R',
+      restartGame,
+    );
+    this.input.keyboard?.once(
+      Phaser.Input.Keyboard.Events.KEY_DOWN + 'SPACE',
+      restartGame,
+    );
+    this.input.keyboard?.once(
+      Phaser.Input.Keyboard.Events.KEY_DOWN + 'ENTER',
+      restartGame,
+    );
 
+    // Safety footer from lines.json
     this.add
-      .text(width / 2, height - 34, '现实中过马路请左右看，骑电鸡请戴头盔。', {
+      .text(width / 2, height - 34, getSafetyFooter(), {
         fontSize: '14px',
         color: '#64748b',
       })

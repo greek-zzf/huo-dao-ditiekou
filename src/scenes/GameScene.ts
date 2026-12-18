@@ -1,20 +1,33 @@
 import Phaser from 'phaser';
 import rawTuning from '../config/tuning.json';
 import rawBikes from '../config/bikes.json';
+import rawSegments from '../config/segments.json';
 import type {
   BikeConfig,
   EndingType,
-  LaneInfo,
+  ItemKind,
   RunResult,
+  SegmentConfig,
+  SegmentRuntime,
   TrafficLightPhase,
   TuningConfig,
 } from '../types';
 import { formatGameClock, hexToNumber } from '../types';
+import { hasTexture, playSfx } from '../systems/AssetManager';
+import {
+  buildSpeechBubble,
+  getPlayerMonologue,
+  linesConfig,
+} from '../systems/LineManager';
 import { TrafficLight } from '../systems/TrafficLight';
+import { WorldBuilder } from '../systems/WorldBuilder';
+import { EventManager } from '../systems/EventManager';
 import { BikeSpawner } from '../systems/BikeSpawner';
+import type { BikeEntity } from '../systems/BikeSpawner';
 
 const tuning = rawTuning as TuningConfig;
 const bikeConfigs = rawBikes as BikeConfig[];
+const segmentConfigs = rawSegments as SegmentConfig[];
 
 interface WasdKeys {
   W: Phaser.Input.Keyboard.Key;
@@ -24,26 +37,49 @@ interface WasdKeys {
 }
 
 export class GameScene extends Phaser.Scene {
+  private world!: WorldBuilder;
   private trafficLight!: TrafficLight;
+  private eventManager!: EventManager;
   private spawner!: BikeSpawner;
-  private lanes: LaneInfo[] = [];
 
-  // Player state
+  // Player visuals & state
   private playerContainer!: Phaser.GameObjects.Container;
-  private playerRect!: Phaser.GameObjects.Rectangle;
-  private playerVisor!: Phaser.GameObjects.Rectangle;
+  private playerRect?: Phaser.GameObjects.Rectangle;
+  private playerVisor?: Phaser.GameObjects.Rectangle;
+  private playerImage?: Phaser.GameObjects.Image;
+  private playerHelmetVisual?: Phaser.GameObjects.Image | Phaser.GameObjects.Arc;
+  private playerBubble?: Phaser.GameObjects.Container;
+  private playerBubbleTimer = 0;
+  private playerMonologueTimer = 0;
+
   private playerX = 0;
   private playerY = 0;
+  private playerFacingRight = true;
   private stamina = 0;
   private sprintExhausted = false;
   private recoverDelayTimer = 0;
+  private freeSprintTimer = 0;
   private hearts = 0;
+  private hasHelmet = false;
   private hitsTaken = 0;
+  private helmetBlocks = 0;
   private invincibleTimer = 0;
   private blinkAccumulatorMs = 0;
   private knockbackTimer = 0;
   private knockbackVx = 0;
   private knockbackVy = 0;
+  private itemsCollected: Record<ItemKind, number> = {
+    changfen: 0,
+    milktea: 0,
+    helmet: 0,
+  };
+
+  // Segment & Boss HUD state
+  private currentSegmentId = 0;
+  private reachedSegmentId = 1;
+  private bossHudLabel = '';
+  private bossArenaCameraLock = false;
+  private tutorialDismissed = false;
 
   // Shout state
   private shoutCooldown = 0;
@@ -61,9 +97,8 @@ export class GameScene extends Phaser.Scene {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
   private wasd!: WasdKeys;
   private shiftKey!: Phaser.Input.Keyboard.Key;
-  private spaceKey!: Phaser.Input.Keyboard.Key;
 
-  // Minimal touch controls (auto-enabled on touch devices)
+  // Touch controls
   private touchActive = false;
   private touchMovePointerId: number | null = null;
   private touchOriginX = 0;
@@ -75,23 +110,27 @@ export class GameScene extends Phaser.Scene {
   private touchStickKnob?: Phaser.GameObjects.Arc;
   private touchButtonsContainer?: Phaser.GameObjects.Container;
 
-  // World traffic light indicators
-  private signalLamps: Array<{
-    pedLamp: Phaser.GameObjects.Arc;
-    vehLamp: Phaser.GameObjects.Arc;
-  }> = [];
-
-  // HUD
+  // HUD elements
   private heartsText!: Phaser.GameObjects.Text;
+  private helmetHudTag!: Phaser.GameObjects.Text;
+  private staminaLabel!: Phaser.GameObjects.Text;
   private staminaBarFill!: Phaser.GameObjects.Rectangle;
   private shoutBarFill!: Phaser.GameObjects.Rectangle;
   private shoutText!: Phaser.GameObjects.Text;
   private clockText!: Phaser.GameObjects.Text;
-  private lightBadgeBg!: Phaser.GameObjects.Rectangle;
-  private lightBadgeText!: Phaser.GameObjects.Text;
+  private contextBadgeBg!: Phaser.GameObjects.Rectangle;
+  private contextBadgeText!: Phaser.GameObjects.Text;
   private scoreText!: Phaser.GameObjects.Text;
   private progressFill!: Phaser.GameObjects.Rectangle;
   private progressDot!: Phaser.GameObjects.Arc;
+
+  // Banners / Toasts
+  private eventBannerContainer!: Phaser.GameObjects.Container;
+  private eventBannerText!: Phaser.GameObjects.Text;
+  private debutToastContainer!: Phaser.GameObjects.Container;
+  private debutToastText!: Phaser.GameObjects.Text;
+  private debutToastTimer = 0;
+  private tutorialBanner!: Phaser.GameObjects.Container;
 
   // Debug hitbox graphics
   private showDebugHitbox = false;
@@ -103,19 +142,70 @@ export class GameScene extends Phaser.Scene {
 
   public create(): void {
     this.resetState();
-    this.buildLanes();
-    this.drawWorld();
+
+    this.world = new WorldBuilder(this, tuning, segmentConfigs);
+    this.world.buildWorld();
+
+    this.eventManager = new EventManager(this, tuning, this.world, {
+      onEventStart: (eventId, title, banner) => {
+        this.showEventBanner(`${title} · ${banner}`);
+        if (eventId === 'rainstorm') {
+          this.spawner.onRainstormStart();
+        }
+      },
+      onEventEnd: () => {
+        this.eventBannerContainer.setVisible(false);
+      },
+      onCheckpointTrigger: (telegraphSec, reverseSpeedMul) => {
+        this.spawner.triggerCheckpointChaos(telegraphSec, reverseSpeedMul);
+      },
+    });
+
+    this.spawner = new BikeSpawner(
+      this,
+      tuning,
+      bikeConfigs,
+      this.world,
+      this.eventManager,
+      {
+        onBikeDebut: (cfg) => {
+          this.showDebutToast(`新登场：${cfg.name}`);
+        },
+        onBossRoundChange: (round, total, phase) => {
+          if (phase === 'intro') {
+            this.bossHudLabel = 'Boss：电鸡之王登场!';
+            this.bossArenaCameraLock = true;
+            this.showDebutToast('Boss：电鸡之王！躲过 3 轮横扫冲进闸机');
+          } else if (phase === 'telegraph' || phase === 'dash') {
+            this.bossHudLabel = `电鸡之王 横扫 ${round}/${total}`;
+          } else {
+            this.bossHudLabel = '闸机已开！冲刺打卡!';
+            this.bossArenaCameraLock = false;
+          }
+        },
+        onBossDefeated: () => {
+          this.world.unlockBossGate();
+          this.showDebutToast(linesConfig.ui.bossGateOpen);
+        },
+      },
+    );
+
     this.createPlayer();
     this.createHud();
     this.setupCamera();
     this.setupInput();
     this.setupTouchControls();
 
-    this.spawner = new BikeSpawner(this, tuning, bikeConfigs, this.lanes);
     this.debugGraphics = this.add.graphics().setDepth(95);
+
+    // Trigger initial segment entry
+    const startSeg = this.world.getSegmentAtX(this.playerX);
+    this.enterSegment(startSeg);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.spawner.destroyAll();
+      this.eventManager.destroyAll();
+      this.world.destroyAll();
     });
   }
 
@@ -123,16 +213,32 @@ export class GameScene extends Phaser.Scene {
     this.isFinished = false;
     this.playerX = tuning.player.startX;
     this.playerY = tuning.player.startY;
+    this.playerFacingRight = true;
     this.stamina = tuning.player.staminaMax;
     this.sprintExhausted = false;
     this.recoverDelayTimer = 0;
+    this.freeSprintTimer = 0;
     this.hearts = tuning.player.maxHearts;
+    this.hasHelmet = false;
     this.hitsTaken = 0;
+    this.helmetBlocks = 0;
     this.invincibleTimer = 0;
     this.blinkAccumulatorMs = 0;
     this.knockbackTimer = 0;
     this.knockbackVx = 0;
     this.knockbackVy = 0;
+    this.itemsCollected = { changfen: 0, milktea: 0, helmet: 0 };
+
+    this.playerBubble = undefined;
+    this.playerBubbleTimer = 0;
+    this.playerMonologueTimer = 2.4;
+
+    this.currentSegmentId = 0;
+    this.reachedSegmentId = 1;
+    this.bossHudLabel = '';
+    this.bossArenaCameraLock = false;
+    this.tutorialDismissed = false;
+    this.debutToastTimer = 0;
 
     this.shoutCooldown = 0;
     this.shoutCount = 0;
@@ -147,8 +253,6 @@ export class GameScene extends Phaser.Scene {
 
     this.showDebugHitbox = tuning.hitbox.showDebugDefault;
     this.trafficLight = new TrafficLight(tuning.trafficLight);
-    this.signalLamps = [];
-    this.lanes = [];
 
     this.touchMovePointerId = null;
     this.touchVecX = 0;
@@ -156,232 +260,74 @@ export class GameScene extends Phaser.Scene {
     this.touchSprintHeld = false;
   }
 
-  private buildLanes(): void {
-    const w = tuning.world;
-    const roadTotalWidth =
-      w.width - w.leftSidewalkWidth - w.rightSidewalkWidth - w.medianWidth;
-    const perSideWidth = roadTotalWidth / 2;
-    const laneWidth = perSideWidth / w.laneCountPerSide;
-
-    const westStart = w.leftSidewalkWidth;
-    const eastStart = w.leftSidewalkWidth + perSideWidth + w.medianWidth;
-
-    let idx = 0;
-    for (let i = 0; i < w.laneCountPerSide; i++) {
-      this.lanes.push({
-        index: idx++,
-        centerX: westStart + (i + 0.5) * laneWidth,
-        width: laneWidth,
-        direction: 1, // top -> bottom
-        stopY: w.crosswalkTop,
-      });
-    }
-    for (let i = 0; i < w.laneCountPerSide; i++) {
-      this.lanes.push({
-        index: idx++,
-        centerX: eastStart + (i + 0.5) * laneWidth,
-        width: laneWidth,
-        direction: -1, // bottom -> top
-        stopY: w.crosswalkBottom,
-      });
-    }
-  }
-
-  private drawWorld(): void {
-    const w = tuning.world;
-    const g = this.add.graphics().setDepth(0);
-
-    // Asphalt base
-    g.fillStyle(0x2b303a, 1);
-    g.fillRect(0, 0, w.width, w.height);
-
-    const roadTotalWidth =
-      w.width - w.leftSidewalkWidth - w.rightSidewalkWidth - w.medianWidth;
-    const perSideWidth = roadTotalWidth / 2;
-    const westStart = w.leftSidewalkWidth;
-    const medianStart = westStart + perSideWidth;
-    const eastStart = medianStart + w.medianWidth;
-    const rightSidewalkStart = eastStart + perSideWidth;
-
-    // Left sidewalk (start)
-    g.fillStyle(0x475569, 1);
-    g.fillRect(0, 0, w.leftSidewalkWidth, w.height);
-    g.fillStyle(0x64748b, 1);
-    g.fillRect(w.leftSidewalkWidth - 8, 0, 8, w.height);
-
-    // Central safety island (median)
-    g.fillStyle(0x334155, 1);
-    g.fillRect(medianStart, 0, w.medianWidth, w.height);
-    g.lineStyle(3, 0xfacc15, 0.75);
-    g.strokeRect(medianStart + 4, 4, w.medianWidth - 8, w.height - 8);
-
-    // Right sidewalk (finish / subway entrance)
-    g.fillStyle(0x475569, 1);
-    g.fillRect(rightSidewalkStart, 0, w.rightSidewalkWidth, w.height);
-    g.fillStyle(0x64748b, 1);
-    g.fillRect(rightSidewalkStart, 0, 8, w.height);
-
-    // Finish line zone (地铁口)
-    const finishX = w.width - w.finishOffsetFromRight;
-    g.fillStyle(0x16a34a, 0.35);
-    g.fillRect(finishX, w.crosswalkTop, w.width - finishX, w.crosswalkBottom - w.crosswalkTop);
-    g.lineStyle(4, 0x4ade80, 1);
-    g.lineBetween(finishX, w.crosswalkTop, finishX, w.crosswalkBottom);
-
-    // Checkered finish strip
-    const tile = 20;
-    for (let y = w.crosswalkTop; y < w.crosswalkBottom; y += tile) {
-      const row = Math.floor((y - w.crosswalkTop) / tile);
-      g.fillStyle(row % 2 === 0 ? 0x4ade80 : 0x052e16, 0.9);
-      g.fillRect(finishX, y, 14, Math.min(tile, w.crosswalkBottom - y));
-    }
-
-    // Crosswalk corridor subtle shading + top/bottom boundary rails
-    g.fillStyle(0x333945, 0.55);
-    g.fillRect(westStart, w.crosswalkTop, perSideWidth, w.crosswalkBottom - w.crosswalkTop);
-    g.fillRect(eastStart, w.crosswalkTop, perSideWidth, w.crosswalkBottom - w.crosswalkTop);
-
-    // Zebra stripes across both carriageways
-    const stripeHeight = 24;
-    const stripeGap = 24;
-    g.fillStyle(0xe2e8f0, 0.24);
-    for (let y = w.crosswalkTop + 14; y < w.crosswalkBottom - 16; y += stripeHeight + stripeGap) {
-      g.fillRect(westStart + 10, y, perSideWidth - 20, stripeHeight);
-      g.fillRect(eastStart + 10, y, perSideWidth - 20, stripeHeight);
-    }
-
-    // Solid white stop lines above west carriageway & below east carriageway
-    g.fillStyle(0xf8fafc, 0.9);
-    g.fillRect(westStart, w.crosswalkTop - 6, perSideWidth, 6);
-    g.fillRect(eastStart, w.crosswalkBottom, perSideWidth, 6);
-
-    // Subtle crosswalk bounds on sidewalks
-    g.lineStyle(2, 0x94a3b8, 0.45);
-    g.lineBetween(0, w.crosswalkTop, w.width, w.crosswalkTop);
-    g.lineBetween(0, w.crosswalkBottom, w.width, w.crosswalkBottom);
-
-    // Vertical dashed lane dividers & lane direction arrows
-    const laneWidth = perSideWidth / w.laneCountPerSide;
-    g.lineStyle(2, 0xcbd5e1, 0.35);
-    for (let side = 0; side < 2; side++) {
-      const startX = side === 0 ? westStart : eastStart;
-      for (let i = 1; i < w.laneCountPerSide; i++) {
-        const lx = startX + i * laneWidth;
-        for (let y = 10; y < w.height; y += 36) {
-          g.lineBetween(lx, y, lx, Math.min(y + 18, w.height));
-        }
-      }
-    }
-
-    // Subtle lane chevrons
-    for (const lane of this.lanes) {
-      const arrow = lane.direction === 1 ? '▼' : '▲';
-      const arrowY = lane.direction === 1 ? w.crosswalkTop - 36 : w.crosswalkBottom + 36;
-      this.add
-        .text(lane.centerX, arrowY, arrow, {
-          fontSize: '18px',
-          color: '#64748b',
-        })
-        .setOrigin(0.5)
-        .setDepth(2);
-    }
-
-    // Landmarks & road sign satire from design doc
-    this.add
-      .text(w.leftSidewalkWidth / 2, w.crosswalkTop + 26, '出发点\n人行道', {
-        fontSize: '16px',
-        fontStyle: 'bold',
-        color: '#e2e8f0',
-        align: 'center',
-      })
-      .setOrigin(0.5, 0)
-      .setDepth(3);
-
-    this.add
-      .text(medianStart + w.medianWidth / 2, w.crosswalkTop + 26, '深南大道\n安全岛', {
-        fontSize: '18px',
-        fontStyle: 'bold',
-        color: '#facc15',
-        align: 'center',
-      })
-      .setOrigin(0.5, 0)
-      .setDepth(3);
-
-    this.add
-      .text(medianStart + w.medianWidth / 2, w.crosswalkBottom - 36, '行人优先\n（仅供参考）', {
-        fontSize: '14px',
-        color: '#cbd5e1',
-        align: 'center',
-      })
-      .setOrigin(0.5, 1)
-      .setDepth(3);
-
-    this.add
-      .text(finishX + (w.width - finishX) / 2, w.height / 2, '地铁口\n终点', {
-        fontSize: '28px',
-        fontStyle: 'bold',
-        color: '#86efac',
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setDepth(3);
-
-    // Physical traffic light poles at left curb, median, and right curb
-    const poleXs = [
-      w.leftSidewalkWidth - 28,
-      medianStart + w.medianWidth / 2,
-      rightSidewalkStart + 28,
-    ];
-    for (const px of poleXs) {
-      this.createTrafficLightPole(px, w.crosswalkTop - 36);
-      this.createTrafficLightPole(px, w.crosswalkBottom + 36);
-    }
-  }
-
-  private createTrafficLightPole(x: number, y: number): void {
-    this.add
-      .rectangle(x, y, 56, 26, 0x0f172a)
-      .setStrokeStyle(2, 0x64748b)
-      .setDepth(15);
-
-    const pedLamp = this.add.circle(x - 13, y, 8, 0x22c55e).setDepth(16);
-    const vehLamp = this.add.circle(x + 13, y, 8, 0xef4444).setDepth(16);
-    this.signalLamps.push({ pedLamp, vehLamp });
-  }
-
   private createPlayer(): void {
     const p = tuning.player;
     this.playerContainer = this.add.container(this.playerX, this.playerY).setDepth(30);
 
-    this.playerRect = this.add
-      .rectangle(0, 0, p.width, p.height, hexToNumber(p.color))
-      .setStrokeStyle(2, 0x0f172a);
-    this.playerVisor = this.add.rectangle(p.width / 2 - 5, 0, 6, 18, 0x0f172a);
+    if (hasTexture(this, p.sprite)) {
+      this.playerImage = this.add
+        .image(0, 0, p.sprite)
+        .setDisplaySize(p.width, p.height);
+      this.playerContainer.add(this.playerImage);
+    } else {
+      this.playerRect = this.add
+        .rectangle(0, 0, p.width, p.height, hexToNumber(p.color))
+        .setStrokeStyle(2, 0x0f172a);
+      this.playerVisor = this.add.rectangle(p.width / 2 - 5, 0, 6, 18, 0x0f172a);
+      this.playerContainer.add([this.playerRect, this.playerVisor]);
+    }
 
-    this.playerContainer.add([this.playerRect, this.playerVisor]);
+    // Helmet overlay (shown when player picks up a helmet)
+    if (hasTexture(this, p.helmetSprite)) {
+      const helmetImg = this.add
+        .image(0, 0, p.helmetSprite)
+        .setDisplaySize(p.width + 6, p.height + 6)
+        .setVisible(false);
+      this.playerContainer.add(helmetImg);
+      this.playerHelmetVisual = helmetImg;
+    } else {
+      const cap = this.add
+        .arc(0, -p.height / 2 + 2, p.width * 0.45, 180, 360, false, hexToNumber(p.helmetColor))
+        .setStrokeStyle(2, 0x052e16)
+        .setVisible(false);
+      this.playerContainer.add(cap);
+      this.playerHelmetVisual = cap;
+    }
   }
 
   private createHud(): void {
     const { width } = this.scale;
     const hudDepth = 100;
 
-    // Top HUD dark backdrop bar
+    // Top HUD bar
     this.add
-      .rectangle(width / 2, 42, width, 84, 0x0f172a, 0.88)
+      .rectangle(width / 2, 42, width, 84, 0x0f172a, 0.9)
       .setScrollFactor(0)
       .setDepth(hudDepth);
 
-    // Left: Hearts + Stamina + Shout cooldown
+    // Left: Hearts + Helmet badge + Stamina + Shout cooldown
     this.heartsText = this.add
-      .text(20, 12, '', {
+      .text(20, 10, '', {
         fontSize: '24px',
         color: '#f87171',
       })
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
 
+    this.helmetHudTag = this.add
+      .text(124, 15, '头盔护盾', {
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#052e16',
+        backgroundColor: '#4ade80',
+        padding: { x: 6, y: 2 },
+      })
+      .setScrollFactor(0)
+      .setDepth(hudDepth + 1)
+      .setVisible(false);
+
     // Stamina bar
-    this.add
+    this.staminaLabel = this.add
       .text(20, 46, '体力', { fontSize: '13px', color: '#94a3b8' })
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
@@ -412,9 +358,9 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(hudDepth + 2);
 
-    // Center: Game clock + Traffic light badge + Progress bar
+    // Center: Game clock + Contextual Badge (Traffic light / Segment / Boss) + 5-segment progress bar
     this.clockText = this.add
-      .text(width / 2 - 110, 10, '08:40:00', {
+      .text(width / 2 - 122, 9, '08:40:00', {
         fontSize: '30px',
         fontStyle: 'bold',
         color: '#f8fafc',
@@ -423,14 +369,14 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
 
-    this.lightBadgeBg = this.add
-      .rectangle(width / 2 + 86, 28, 176, 30, 0x166534)
-      .setStrokeStyle(1, 0x86efac)
+    this.contextBadgeBg = this.add
+      .rectangle(width / 2 + 88, 27, 200, 30, 0x1e293b)
+      .setStrokeStyle(1.5, 0x64748b)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
-    this.lightBadgeText = this.add
-      .text(width / 2 + 86, 28, '行人绿灯 7.5s', {
-        fontSize: '15px',
+    this.contextBadgeText = this.add
+      .text(width / 2 + 88, 27, '1 城中村', {
+        fontSize: '14px',
         fontStyle: 'bold',
         color: '#ffffff',
       })
@@ -438,8 +384,8 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(hudDepth + 2);
 
-    // Progress bar to subway entrance
-    const barW = 340;
+    // 5-segment progress bar
+    const barW = 390;
     const barX = width / 2 - barW / 2;
     const barY = 64;
     this.add
@@ -452,6 +398,21 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(hudDepth + 2);
+
+    // Draw segment boundary tick marks on progress bar
+    for (let i = 1; i < this.world.segments.length; i++) {
+      const seg = this.world.segments[i];
+      const pct = Phaser.Math.Clamp(
+        (seg.startX - tuning.player.startX) / (this.world.finishX - tuning.player.startX),
+        0,
+        1,
+      );
+      this.add
+        .rectangle(barX + barW * pct, barY, 2, 12, 0x94a3b8)
+        .setScrollFactor(0)
+        .setDepth(hudDepth + 2);
+    }
+
     this.progressDot = this.add
       .circle(barX, barY, 6, 0x38bdf8)
       .setScrollFactor(0)
@@ -480,21 +441,104 @@ export class GameScene extends Phaser.Scene {
 
     this.add
       .text(width - 20, 50, 'WASD 移动 · Shift 冲刺 · 空格 喊话 · R 重开 · H 碰撞框', {
-        fontSize: '13px',
+        fontSize: '12px',
         color: '#94a3b8',
       })
       .setOrigin(1, 0)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
+
+    // Random Event banner (top center below HUD)
+    this.eventBannerContainer = this.add
+      .container(width / 2, 106)
+      .setScrollFactor(0)
+      .setDepth(hudDepth + 4)
+      .setVisible(false);
+    const evBg = this.add
+      .rectangle(0, 0, 620, 32, 0x7c2d12, 0.92)
+      .setStrokeStyle(1.5, 0xfbbf24);
+    this.eventBannerText = this.add
+      .text(0, 0, '', {
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+      })
+      .setOrigin(0.5);
+    this.eventBannerContainer.add([evBg, this.eventBannerText]);
+
+    // Bike debut / Boss notice toast
+    this.debutToastContainer = this.add
+      .container(width / 2, 144)
+      .setScrollFactor(0)
+      .setDepth(hudDepth + 4)
+      .setVisible(false);
+    const toastBg = this.add
+      .rectangle(0, 0, 440, 32, 0x1e293b, 0.96)
+      .setStrokeStyle(2, 0x38bdf8);
+    this.debutToastText = this.add
+      .text(0, 0, '', {
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#e0f2fe',
+      })
+      .setOrigin(0.5);
+    this.debutToastContainer.add([toastBg, this.debutToastText]);
+
+    // Segment 1 shout tutorial strip at bottom
+    this.tutorialBanner = this.add
+      .container(width / 2, this.scale.height - 34)
+      .setScrollFactor(0)
+      .setDepth(hudDepth + 4)
+      .setVisible(false);
+    const tutBg = this.add
+      .rectangle(0, 0, 680, 34, 0x1e293b, 0.94)
+      .setStrokeStyle(1.5, 0xfde047);
+    const tutText = this.add
+      .text(0, 0, linesConfig.ui.shoutTutorial, {
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+      })
+      .setOrigin(0.5);
+    this.tutorialBanner.add([tutBg, tutText]);
+  }
+
+  private showEventBanner(text: string): void {
+    this.eventBannerText.setText(text);
+    this.eventBannerContainer.setVisible(true);
+  }
+
+  private showDebutToast(text: string): void {
+    this.debutToastText.setText(text);
+    this.debutToastContainer.setVisible(true).setAlpha(1);
+    this.debutToastTimer = 2.6;
+  }
+
+  private enterSegment(seg: SegmentRuntime): void {
+    if (this.currentSegmentId === seg.id) return;
+    this.currentSegmentId = seg.id;
+    this.reachedSegmentId = Math.max(this.reachedSegmentId, seg.id);
+
+    this.spawner.onEnterSegment(seg);
+
+    if (seg.id === 1 && !this.tutorialDismissed) {
+      this.tutorialBanner.setVisible(true);
+    } else {
+      this.tutorialBanner.setVisible(false);
+    }
+
+    if (seg.id > 1) {
+      this.showDebutToast(`进入 ${seg.name} · ${seg.sceneDesc}`);
+    }
   }
 
   private setupCamera(): void {
     const cam = this.cameras.main;
-    cam.setBounds(0, 0, tuning.world.width, tuning.world.height);
+    cam.setBounds(0, 0, this.world.totalWidth, tuning.world.height);
     const initScrollX = Phaser.Math.Clamp(
       this.playerX - this.scale.width / 2 + tuning.world.cameraLeadX,
       0,
-      Math.max(0, tuning.world.width - this.scale.width),
+      Math.max(0, this.world.totalWidth - this.scale.width),
     );
     cam.setScroll(initScrollX, 0);
   }
@@ -506,7 +550,10 @@ export class GameScene extends Phaser.Scene {
     this.cursors = kb.createCursorKeys();
     this.wasd = kb.addKeys('W,A,S,D') as WasdKeys;
     this.shiftKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT);
-    this.spaceKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+
+    kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'SPACE', () => {
+      this.tryShout();
+    });
 
     kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'R', () => {
       this.scene.restart();
@@ -525,7 +572,6 @@ export class GameScene extends Phaser.Scene {
     const isTouch = Boolean(this.sys.game.device.input.touch);
     this.touchActive = isTouch;
 
-    // Virtual joystick graphics (shown while left-half touch drags)
     this.touchStickBase = this.add
       .circle(160, height - 140, 56, 0x0f172a, 0.45)
       .setStrokeStyle(2, 0x94a3b8, 0.7)
@@ -538,7 +584,6 @@ export class GameScene extends Phaser.Scene {
       .setDepth(121)
       .setVisible(false);
 
-    // Bottom-right Sprint & Shout buttons for touch screens
     const container = this.add.container(0, 0).setScrollFactor(0).setDepth(120);
     this.touchButtonsContainer = container;
 
@@ -578,12 +623,10 @@ export class GameScene extends Phaser.Scene {
     sprintBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => {
       this.touchSprintHeld = false;
     });
-
     shoutBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => {
       this.tryShout();
     });
 
-    // Left-half drag joystick
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (pointer.wasTouch && !this.touchActive) {
         this.touchActive = true;
@@ -642,58 +685,84 @@ export class GameScene extends Phaser.Scene {
     const dtSec = Math.min(deltaMs, 50) / 1000;
     this.elapsedRealSec += dtSec;
 
-    // 1. Update game clock
+    // 1. Update game clock (8:40 -> 9:00)
     this.gameSeconds += dtSec * tuning.clock.gameSecondsPerRealSecond;
     if (this.gameSeconds >= this.endGameSeconds) {
       this.gameSeconds = this.endGameSeconds;
+      playSfx(this, 'sfx_fail', { volume: 0.7 });
       this.finishRun('late');
       return;
     }
 
-    // 2. Update traffic light
+    // 2. Update traffic light (for Seg 3)
     this.trafficLight.update(dtSec);
 
-    // 3. Handle shout input & cooldown
+    // 3. Shout cooldown (input handled cleanly on KEY_DOWN_SPACE)
     if (this.shoutCooldown > 0) {
       this.shoutCooldown = Math.max(0, this.shoutCooldown - dtSec);
     }
-    if (this.spaceKey && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
-      this.tryShout();
-    }
 
-    // 4. Update player movement, sprint stamina, invincibility
+    // 4. Update player movement, buffs, obstacles, monologues
     this.updatePlayer(dtSec, deltaMs);
 
-    // 5. Update camera scroll (left -> right)
+    // Detect segment transitions
+    const currentSeg = this.world.getSegmentAtX(this.playerX);
+    if (currentSeg.id !== this.currentSegmentId) {
+      this.enterSegment(currentSeg);
+    }
+
+    // 5. Update camera scroll (left -> right, framing Boss arena cleanly during Boss fight)
     const cam = this.cameras.main;
-    const maxScrollX = Math.max(0, tuning.world.width - this.scale.width);
-    const targetScrollX = Phaser.Math.Clamp(
+    const maxScrollX = Math.max(0, this.world.totalWidth - this.scale.width);
+    let targetScrollX = Phaser.Math.Clamp(
       this.playerX - this.scale.width / 2 + tuning.world.cameraLeadX,
       0,
       maxScrollX,
     );
+    if (this.bossArenaCameraLock) {
+      const arenaCenter = (this.world.bossArenaLeftX + this.world.bossArenaRightX) / 2;
+      targetScrollX = Phaser.Math.Clamp(
+        arenaCenter - this.scale.width / 2 + 40,
+        0,
+        maxScrollX,
+      );
+    }
     const lerpFactor = 1 - Math.pow(1 - tuning.world.cameraFollowLerp, dtSec * 60);
     cam.scrollX = Phaser.Math.Linear(cam.scrollX, targetScrollX, lerpFactor);
 
-    // 6. Update bikes
     const camLeft = cam.scrollX;
     const camRight = cam.scrollX + this.scale.width;
-    this.spawner.update(dtSec, this.trafficLight, camLeft, camRight, this.playerX, this.playerY);
 
-    // 7. Check collisions & near-misses
+    // 6. Update random event manager & pickups
+    this.eventManager.update(dtSec, this.playerX, this.playerY, camRight, currentSeg);
+    this.world.updatePickups(dtSec);
+    this.checkPickupCollisions();
+
+    // 7. Update all bikes & Boss
+    this.spawner.update(
+      dtSec,
+      this.trafficLight,
+      camLeft,
+      camRight,
+      this.playerX,
+      this.playerY,
+      currentSeg,
+    );
+
+    // 8. Check bike collisions & near-misses
     this.checkBikeInteractions();
     if (this.isFinished) return;
 
-    // 8. Check finish condition (reached right-side subway entrance)
-    const finishX = tuning.world.width - tuning.world.finishOffsetFromRight;
-    if (this.playerX >= finishX) {
+    // 9. Check finish condition (reached subway turnstile in Segment 5)
+    if (this.world.isBossGateUnlocked() && this.playerX >= this.world.finishX) {
+      playSfx(this, 'sfx_finish_subway', { volume: 0.75 });
       this.finishRun('on_time');
       return;
     }
 
-    // 9. Update HUD, traffic signals & optional debug overlay
-    this.updateSignals();
-    this.updateHud();
+    // 10. Update HUD, signals, banners & optional debug hitboxes
+    this.updateSignals(currentSeg);
+    this.updateHud(dtSec, currentSeg);
     if (this.showDebugHitbox) {
       this.drawDebugHitboxes();
     }
@@ -702,7 +771,10 @@ export class GameScene extends Phaser.Scene {
   private updatePlayer(dtSec: number, deltaMs: number): void {
     const p = tuning.player;
 
-    // Movement vector (keyboard + touch)
+    if (this.freeSprintTimer > 0) {
+      this.freeSprintTimer = Math.max(0, this.freeSprintTimer - dtSec);
+    }
+
     let moveX = 0;
     let moveY = 0;
     if (this.cursors?.left.isDown || this.wasd?.A.isDown) moveX -= 1;
@@ -722,22 +794,27 @@ export class GameScene extends Phaser.Scene {
     }
     const isMoving = len > 0.05;
 
-    // Sprint & stamina
+    // Sprint & stamina (milk tea buff makes sprint free!)
     const shiftHeld = Boolean(this.shiftKey?.isDown || this.touchSprintHeld);
     if (!shiftHeld) {
       this.sprintExhausted = false;
     }
 
+    const freeSprint = this.freeSprintTimer > 0;
     let isSprinting = false;
-    if (shiftHeld && isMoving && !this.sprintExhausted && this.stamina > 0) {
+    if (shiftHeld && isMoving && (freeSprint || (!this.sprintExhausted && this.stamina > 0))) {
       isSprinting = true;
-      this.stamina = Math.max(0, this.stamina - p.staminaDrainPerSec * dtSec);
-      this.recoverDelayTimer = p.staminaRecoverDelaySec;
-      if (this.stamina <= 0) {
-        this.sprintExhausted = true;
+      if (!freeSprint) {
+        this.stamina = Math.max(0, this.stamina - p.staminaDrainPerSec * dtSec);
+        this.recoverDelayTimer = p.staminaRecoverDelaySec;
+        if (this.stamina <= 0) {
+          this.sprintExhausted = true;
+        }
+      } else {
+        this.stamina = p.staminaMax;
       }
-    } else if (!shiftHeld) {
-      if (this.recoverDelayTimer > 0) {
+    } else if (!shiftHeld || freeSprint) {
+      if (this.recoverDelayTimer > 0 && !freeSprint) {
         this.recoverDelayTimer = Math.max(0, this.recoverDelayTimer - dtSec);
       } else if (this.stamina < p.staminaMax) {
         this.stamina = Math.min(p.staminaMax, this.stamina + p.staminaRecoverPerSec * dtSec);
@@ -755,28 +832,72 @@ export class GameScene extends Phaser.Scene {
       this.playerY += moveY * speed * dtSec;
     }
 
-    // Clamp to playable crosswalk corridor
-    const minX = p.width / 2 + 8;
-    const maxX = tuning.world.width - p.width / 2 - 8;
-    const minY = tuning.world.crosswalkTop + p.height / 2 + 4;
-    const maxY = tuning.world.crosswalkBottom - p.height / 2 - 4;
+    // Clamp to smooth segment playable corridor (keep player inside Boss arena while Boss is active)
+    const minX = this.bossArenaCameraLock
+      ? Math.max(p.width / 2 + 8, this.world.bossArenaLeftX + p.width / 2 + 6)
+      : p.width / 2 + 8;
+    const maxX = this.world.totalWidth - p.width / 2 - 8;
     this.playerX = Phaser.Math.Clamp(this.playerX, minX, maxX);
+
+    const bounds = this.world.getPlayableBoundsAtX(this.playerX);
+    const minY = bounds.top + p.height / 2 + 4;
+    const maxY = bounds.bottom - p.height / 2 - 4;
     this.playerY = Phaser.Math.Clamp(this.playerY, minY, maxY);
 
-    this.playerContainer.setPosition(this.playerX, this.playerY);
-    this.playerRect.setFillStyle(
-      hexToNumber(isSprinting ? p.sprintColor : p.color),
+    // Resolve static obstacle & Boss gate collisions
+    const resolved = this.world.resolvePlayerCollisions(
+      this.playerX,
+      this.playerY,
+      (p.width * tuning.hitbox.ratio) / 2,
+      (p.height * tuning.hitbox.ratio) / 2,
     );
+    this.playerX = Phaser.Math.Clamp(resolved.x, minX, maxX);
+    this.playerY = Phaser.Math.Clamp(resolved.y, minY, maxY);
 
-    // Update facing visor indicator
-    if (isMoving) {
-      if (Math.abs(moveX) >= Math.abs(moveY)) {
-        this.playerVisor.setSize(6, 18);
-        this.playerVisor.setPosition(moveX >= 0 ? p.width / 2 - 5 : -p.width / 2 + 5, 0);
-      } else {
-        this.playerVisor.setSize(18, 6);
-        this.playerVisor.setPosition(0, moveY >= 0 ? p.height / 2 - 5 : -p.height / 2 + 5);
+    this.playerContainer.setPosition(this.playerX, this.playerY);
+
+    // Update facing & sprite/color state
+    if (isMoving && Math.abs(moveX) > 0.08) {
+      this.playerFacingRight = moveX >= 0;
+    }
+
+    if (this.playerImage) {
+      const targetTex =
+        this.knockbackTimer > 0 && hasTexture(this, p.hitSprite)
+          ? p.hitSprite
+          : isSprinting && hasTexture(this, p.sprintSprite)
+            ? p.sprintSprite
+            : p.sprite;
+      if (this.playerImage.texture.key !== targetTex) {
+        this.playerImage.setTexture(targetTex).setDisplaySize(p.width, p.height);
       }
+      this.playerImage.setFlipX(!this.playerFacingRight);
+    } else if (this.playerRect && this.playerVisor) {
+      const fillHex = freeSprint
+        ? '#f59e0b'
+        : isSprinting
+          ? p.sprintColor
+          : p.color;
+      this.playerRect.setFillStyle(hexToNumber(fillHex));
+      if (isMoving) {
+        if (Math.abs(moveX) >= Math.abs(moveY)) {
+          this.playerVisor.setSize(6, 18);
+          this.playerVisor.setPosition(
+            moveX >= 0 ? p.width / 2 - 5 : -p.width / 2 + 5,
+            0,
+          );
+        } else {
+          this.playerVisor.setSize(18, 6);
+          this.playerVisor.setPosition(
+            0,
+            moveY >= 0 ? p.height / 2 - 5 : -p.height / 2 + 5,
+          );
+        }
+      }
+    }
+
+    if (this.playerHelmetVisual) {
+      this.playerHelmetVisual.setVisible(this.hasHelmet);
     }
 
     // Invincibility blinking
@@ -791,6 +912,40 @@ export class GameScene extends Phaser.Scene {
         this.playerContainer.setAlpha(1);
       }
     }
+
+    // Player overhead monologue speech bubble
+    if (this.playerBubbleTimer > 0) {
+      this.playerBubbleTimer -= dtSec;
+      if (this.playerBubbleTimer <= 0 && this.playerBubble) {
+        this.playerBubble.destroy();
+        this.playerBubble = undefined;
+      }
+    }
+    this.playerMonologueTimer -= dtSec;
+    if (this.playerMonologueTimer <= 0) {
+      this.playerMonologueTimer = tuning.dialogue.playerMonologueIntervalSec;
+      const monologue = getPlayerMonologue();
+      if (monologue) {
+        this.showPlayerBubble(monologue);
+      }
+    }
+  }
+
+  private showPlayerBubble(text: string): void {
+    if (this.playerBubble) {
+      this.playerBubble.destroy();
+    }
+    this.playerBubble = buildSpeechBubble(this, text, {
+      x: 0,
+      y: -tuning.player.height / 2 - 42,
+      maxWidth: 210,
+      bgColor: 0xe0f2fe,
+      strokeColor: 0x0369a1,
+      textColor: '#0c4a6e',
+      fontSize: '12px',
+    });
+    this.playerContainer.add(this.playerBubble);
+    this.playerBubbleTimer = tuning.dialogue.bubbleDurationSec;
   }
 
   private tryShout(): void {
@@ -799,30 +954,111 @@ export class GameScene extends Phaser.Scene {
     this.shoutCooldown = tuning.shout.cooldownSec;
     this.shoutCount += 1;
 
+    if (!this.tutorialDismissed) {
+      this.tutorialDismissed = true;
+      this.tutorialBanner.setVisible(false);
+    }
+
+    playSfx(this, 'sfx_shout', { volume: 0.7 });
     const affected = this.spawner.applyShoutSlow(this.playerX, this.playerY);
 
-    // Expanding shout wave ring matching true shout radius
-    const ring = this.add
-      .circle(this.playerX, this.playerY, 14, 0xfef08a, 0.14)
-      .setStrokeStyle(3, 0xfef08a, 0.95)
-      .setDepth(45);
+    if (hasTexture(this, 'fx_shout_ring')) {
+      const ringImg = this.add
+        .image(this.playerX, this.playerY, 'fx_shout_ring')
+        .setDisplaySize(28, 28)
+        .setAlpha(0.85)
+        .setDepth(45);
+      this.tweens.add({
+        targets: ringImg,
+        displayWidth: tuning.shout.radius * 2,
+        displayHeight: tuning.shout.radius * 2,
+        alpha: 0,
+        duration: 340,
+        ease: 'Cubic.Out',
+        onComplete: () => ringImg.destroy(),
+      });
+    } else {
+      const ring = this.add
+        .circle(this.playerX, this.playerY, 14, 0xfef08a, 0.14)
+        .setStrokeStyle(3, 0xfef08a, 0.95)
+        .setDepth(45);
 
-    const targetScale = tuning.shout.radius / 14;
-    this.tweens.add({
-      targets: ring,
-      scaleX: targetScale,
-      scaleY: targetScale,
-      alpha: 0,
-      duration: 340,
-      ease: 'Cubic.Out',
-      onComplete: () => ring.destroy(),
-    });
+      const targetScale = tuning.shout.radius / 14;
+      this.tweens.add({
+        targets: ring,
+        scaleX: targetScale,
+        scaleY: targetScale,
+        alpha: 0,
+        duration: 340,
+        ease: 'Cubic.Out',
+        onComplete: () => ring.destroy(),
+      });
+    }
 
     const msg =
       affected > 0
         ? `${tuning.shout.label} (减速×${affected})`
         : tuning.shout.label;
     this.spawnFloatingText(this.playerX, this.playerY - 38, msg, '#fef08a', '18px');
+  }
+
+  private checkPickupCollisions(): void {
+    const pRadius = Math.max(tuning.player.width, tuning.player.height) * 0.45;
+    const pad = tuning.items.pickupRadiusPadding;
+
+    for (const item of this.world.pickups) {
+      if (item.collected) continue;
+      const dist = Math.hypot(this.playerX - item.x, this.playerY - item.y);
+      if (dist <= pRadius + item.size * 0.5 + pad) {
+        item.collected = true;
+        item.visual.destroy();
+        this.applyPickup(item.kind);
+      }
+    }
+  }
+
+  private applyPickup(kind: ItemKind): void {
+    this.itemsCollected[kind] += 1;
+    playSfx(this, 'sfx_pickup', { volume: 0.7 });
+    const spec = tuning.items.specs[kind];
+
+    if (kind === 'changfen') {
+      if (this.hearts < tuning.player.maxHearts) {
+        this.hearts = Math.min(
+          tuning.player.maxHearts,
+          this.hearts + tuning.items.changfenHeal,
+        );
+        this.spawnFloatingText(this.playerX, this.playerY - 34, spec.pickupText, '#4ade80', '19px');
+      } else {
+        this.score += tuning.items.changfenOverflowScore;
+        this.spawnFloatingText(
+          this.playerX,
+          this.playerY - 34,
+          `肠粉！满血 +${tuning.items.changfenOverflowScore}分`,
+          '#fde047',
+          '18px',
+        );
+      }
+    } else if (kind === 'milktea') {
+      this.stamina = tuning.player.staminaMax;
+      this.sprintExhausted = false;
+      this.freeSprintTimer = tuning.items.milkteaFreeSprintSec;
+      this.spawnFloatingText(this.playerX, this.playerY - 34, spec.pickupText, '#fbbf24', '19px');
+    } else if (kind === 'helmet') {
+      if (!this.hasHelmet) {
+        this.hasHelmet = true;
+        this.spawnFloatingText(this.playerX, this.playerY - 34, spec.pickupText, '#4ade80', '19px');
+      } else {
+        this.score += tuning.items.helmetOverflowScore;
+        this.spawnFloatingText(
+          this.playerX,
+          this.playerY - 34,
+          `已有头盔 +${tuning.items.helmetOverflowScore}分`,
+          '#86efac',
+          '18px',
+        );
+      }
+    }
   }
 
   private getPlayerHitbox(): Phaser.Geom.Rectangle {
@@ -843,21 +1079,21 @@ export class GameScene extends Phaser.Scene {
     );
 
     for (const bike of this.spawner.bikes) {
+      if (bike.state === 'pre_warn' || bike.state === 'boss_telegraph') continue;
+
       const bikeBox = this.spawner.getHitbox(bike);
 
-      // Direct collision check
       if (Phaser.Geom.Intersects.RectangleToRectangle(playerBox, bikeBox)) {
         if (this.invincibleTimer <= 0 && !bike.hasHitPlayer) {
           bike.hasHitPlayer = true;
           bike.nearMissAwarded = true;
           bike.inNearMissZone = false;
-          this.onPlayerHit(bike.x, bike.y);
+          this.onPlayerHit(bike);
           if (this.isFinished) return;
         }
         continue;
       }
 
-      // Near-miss check: enter outer 24px zone, award when cleanly exiting without collision
       if (bike.hasHitPlayer || bike.nearMissAwarded) continue;
 
       const inNearZone = Phaser.Geom.Intersects.RectangleToRectangle(nearMissBox, bikeBox);
@@ -873,15 +1109,16 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private onPlayerHit(bikeX: number, bikeY: number): void {
-    this.hearts -= 1;
-    this.hitsTaken += 1;
+  private onPlayerHit(bike: BikeEntity): void {
+    // Rider never stops: drops a speech bubble and zooms off
+    this.spawner.showRiderHitBubble(bike);
+
     this.invincibleTimer = tuning.player.invincibleDurationSec;
     this.blinkAccumulatorMs = 0;
 
     // Knockback away from bike
-    let dx = this.playerX - bikeX;
-    let dy = this.playerY - bikeY;
+    let dx = this.playerX - bike.x;
+    let dy = this.playerY - bike.y;
     const dist = Math.hypot(dx, dy);
     if (dist < 1) {
       dx = -1;
@@ -894,7 +1131,26 @@ export class GameScene extends Phaser.Scene {
     this.knockbackVy = dy * tuning.player.knockbackSpeed;
     this.knockbackTimer = tuning.player.knockbackDurationSec;
 
-    // Cartoon hit feedback (colored shapes/text only)
+    // Helmet blocks 1 hit cleanly!
+    if (this.hasHelmet) {
+      this.hasHelmet = false;
+      this.helmetBlocks += 1;
+      playSfx(this, 'sfx_helmet_block', { volume: 0.75 });
+      this.cameras.main.shake(90, 0.005);
+      this.spawnFloatingText(
+        this.playerX,
+        this.playerY - 36,
+        '头盔挡住一撞！',
+        '#4ade80',
+        '21px',
+      );
+      return;
+    }
+
+    this.hearts -= 1;
+    this.hitsTaken += 1;
+    playSfx(this, 'sfx_hit', { volume: 0.75 });
+
     this.cameras.main.shake(120, 0.007);
     this.spawnFloatingText(this.playerX, this.playerY - 34, '-1 ♥', '#f87171', '22px');
     this.tweens.add({
@@ -907,15 +1163,22 @@ export class GameScene extends Phaser.Scene {
       },
     });
 
+    const useStarImg = hasTexture(this, 'fx_star');
     for (let i = 0; i < 4; i++) {
       const angle = (Phaser.Math.TAU / 4) * i + 0.4;
-      const star = this.add
-        .text(this.playerX, this.playerY, '★', {
-          fontSize: '18px',
-          color: '#fde047',
-        })
-        .setOrigin(0.5)
-        .setDepth(50);
+      const star = useStarImg
+        ? this.add
+            .image(this.playerX, this.playerY, 'fx_star')
+            .setDisplaySize(22, 22)
+            .setDepth(50)
+        : this.add
+            .text(this.playerX, this.playerY, '★', {
+              fontSize: '18px',
+              color: '#fde047',
+            })
+            .setOrigin(0.5)
+            .setDepth(50);
+
       this.tweens.add({
         targets: star,
         x: this.playerX + Math.cos(angle) * 44,
@@ -928,6 +1191,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (this.hearts <= 0) {
+      playSfx(this, 'sfx_fail', { volume: 0.7 });
       this.finishRun('sick_leave');
     }
   }
@@ -935,6 +1199,7 @@ export class GameScene extends Phaser.Scene {
   private onNearMiss(): void {
     this.nearMissCount += 1;
     this.score += tuning.hitbox.nearMissScore;
+    playSfx(this, 'sfx_near_miss', { volume: 0.45 });
     this.spawnFloatingText(
       this.playerX,
       this.playerY - 32,
@@ -972,7 +1237,7 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private updateSignals(): void {
+  private updateSignals(currentSeg: SegmentRuntime): void {
     const phase: TrafficLightPhase = this.trafficLight.phase;
     const blinkOn = Math.floor(this.elapsedRealSec * 6) % 2 === 0;
 
@@ -996,27 +1261,48 @@ export class GameScene extends Phaser.Scene {
       badgeLabel = `行人红灯 ${this.trafficLight.remainingSec.toFixed(1)}s`;
     }
 
-    for (const lamp of this.signalLamps) {
+    for (const lamp of this.world.signalLamps) {
       lamp.pedLamp.setFillStyle(pedColor);
       lamp.vehLamp.setFillStyle(vehColor);
     }
 
-    this.lightBadgeBg.setFillStyle(badgeBg).setStrokeStyle(1, badgeStroke);
-    this.lightBadgeText.setText(badgeLabel);
+    // Center context badge adapts to segment (Traffic light in Seg 3, Boss in Seg 5, Segment badge elsewhere)
+    if (currentSeg.mechanicType === 'crosswalk') {
+      this.contextBadgeBg.setFillStyle(badgeBg).setStrokeStyle(1.5, badgeStroke);
+      this.contextBadgeText.setText(badgeLabel);
+    } else if (currentSeg.mechanicType === 'subway_boss' && this.bossHudLabel) {
+      const unlocked = this.world.isBossGateUnlocked();
+      this.contextBadgeBg
+        .setFillStyle(unlocked ? 0x166534 : 0x7f1d1d)
+        .setStrokeStyle(1.5, unlocked ? 0x4ade80 : 0xfef08a);
+      this.contextBadgeText.setText(this.bossHudLabel);
+    } else {
+      this.contextBadgeBg
+        .setFillStyle(0x1e293b)
+        .setStrokeStyle(1.5, hexToNumber(currentSeg.accentColor));
+      this.contextBadgeText.setText(currentSeg.name);
+    }
   }
 
-  private updateHud(): void {
-    // Hearts
+  private updateHud(dtSec: number, currentSeg: SegmentRuntime): void {
+    // Hearts + Helmet
     const full = '♥ '.repeat(Math.max(0, this.hearts));
     const empty = '♡ '.repeat(Math.max(0, tuning.player.maxHearts - this.hearts));
     this.heartsText.setText((full + empty).trim());
+    this.helmetHudTag.setVisible(this.hasHelmet);
 
-    // Stamina bar
+    // Stamina bar (+ Milk Tea free-sprint indicator)
     const staminaPct = Phaser.Math.Clamp(this.stamina / tuning.player.staminaMax, 0, 1);
     this.staminaBarFill.setDisplaySize(140 * staminaPct, 12);
-    this.staminaBarFill.setFillStyle(
-      this.sprintExhausted ? 0xf87171 : staminaPct < 0.25 ? 0xfacc15 : 0x38bdf8,
-    );
+    if (this.freeSprintTimer > 0) {
+      this.staminaBarFill.setFillStyle(0xf59e0b);
+      this.staminaLabel.setText(`奶茶${this.freeSprintTimer.toFixed(0)}s`).setColor('#fde047');
+    } else {
+      this.staminaLabel.setText('体力').setColor('#94a3b8');
+      this.staminaBarFill.setFillStyle(
+        this.sprintExhausted ? 0xf87171 : staminaPct < 0.25 ? 0xfacc15 : 0x38bdf8,
+      );
+    }
 
     // Shout cooldown bar
     const shoutReady = this.shoutCooldown <= 0;
@@ -1044,17 +1330,39 @@ export class GameScene extends Phaser.Scene {
     // Score & near miss
     this.scoreText.setText(`擦肩: ${this.nearMissCount}   分数: ${this.score}`);
 
-    // Progress bar
-    const finishX = tuning.world.width - tuning.world.finishOffsetFromRight;
+    // Progress bar across all 5 segments
     const pct = Phaser.Math.Clamp(
-      (this.playerX - tuning.player.startX) / (finishX - tuning.player.startX),
+      (this.playerX - tuning.player.startX) /
+        (this.world.finishX - tuning.player.startX),
       0,
       1,
     );
-    const barW = 340;
+    const barW = 390;
     const barX = this.scale.width / 2 - barW / 2;
     this.progressFill.setDisplaySize(barW * pct, 8);
     this.progressDot.setX(barX + barW * pct);
+
+    // Event countdown banner
+    if (this.eventManager.activeEvent) {
+      const meta = linesConfig.events[this.eventManager.activeEvent];
+      this.eventBannerText.setText(
+        `${meta.title} (${this.eventManager.activeRemainingSec.toFixed(1)}s) · ${meta.banner}`,
+      );
+      this.eventBannerContainer.setVisible(true);
+    }
+
+    // Debut toast fade
+    if (this.debutToastTimer > 0) {
+      this.debutToastTimer -= dtSec;
+      if (this.debutToastTimer <= 0.4) {
+        this.debutToastContainer.setAlpha(Math.max(0, this.debutToastTimer / 0.4));
+      }
+      if (this.debutToastTimer <= 0) {
+        this.debutToastContainer.setVisible(false);
+      }
+    }
+
+    void currentSeg;
   }
 
   private drawDebugHitboxes(): void {
@@ -1081,9 +1389,18 @@ export class GameScene extends Phaser.Scene {
     g.lineStyle(2, 0x4ade80, 1);
     g.strokeRect(pBox.x, pBox.y, pBox.width, pBox.height);
 
-    // Bike hitboxes (85% * hitboxScale)
+    // Static obstacles
+    g.lineStyle(1.5, 0xf59e0b, 0.85);
+    for (const obs of this.world.obstacles) {
+      const ow = obs.width * 0.92;
+      const oh = obs.height * 0.92;
+      g.strokeRect(obs.x - ow / 2, obs.y - oh / 2, ow, oh);
+    }
+
+    // Bike hitboxes (including dynamic raincoat expansion & Boss)
     g.lineStyle(2, 0xf87171, 1);
     for (const bike of this.spawner.bikes) {
+      if (bike.state === 'pre_warn') continue;
       const bBox = this.spawner.getHitbox(bike);
       g.strokeRect(bBox.x, bBox.y, bBox.width, bBox.height);
     }
@@ -1099,9 +1416,13 @@ export class GameScene extends Phaser.Scene {
       finalGameSeconds: this.gameSeconds,
       heartsLeft: Math.max(0, this.hearts),
       hitsTaken: this.hitsTaken,
+      helmetBlocks: this.helmetBlocks,
       nearMissCount: this.nearMissCount,
       score: this.score,
       shoutCount: this.shoutCount,
+      itemsCollected: { ...this.itemsCollected },
+      triggeredEvent: this.eventManager.triggeredEvent,
+      reachedSegment: this.reachedSegmentId,
     };
 
     this.scene.start('ResultScene', result);
