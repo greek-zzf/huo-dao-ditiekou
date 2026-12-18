@@ -34,8 +34,16 @@ export class EventManager {
   public triggeredEvent: RandomEventId | null = null;
   public constructionZone: ConstructionZoneInfo | null = null;
 
+  private static readonly DEV_EVENT_ORDER: RandomEventId[] = [
+    'rainstorm',
+    'checkpoint',
+    'delivery_rush',
+    'road_construction',
+  ];
+
   private planned: PlannedEvent | null = null;
   private hasTriggered = false;
+  private devEventCursor = 0;
 
   // Visual overlays
   private rainOverlay?: Phaser.GameObjects.Rectangle;
@@ -126,6 +134,33 @@ export class EventManager {
     }
   }
 
+  public forceTriggerNextEvent(
+    playerX: number,
+    playerY: number,
+    camRight: number,
+    seg: SegmentRuntime,
+  ): RandomEventId {
+    if (this.activeEvent) {
+      this.endActiveEvent();
+    }
+    this.world.clearConstructionZone();
+    this.constructionZone = null;
+
+    const eventId = EventManager.DEV_EVENT_ORDER[this.devEventCursor];
+    this.devEventCursor =
+      (this.devEventCursor + 1) % EventManager.DEV_EVENT_ORDER.length;
+    this.startEvent(eventId, playerX, playerY, camRight, seg);
+    return eventId;
+  }
+
+  public cancelActiveEvent(): void {
+    if (this.activeEvent) {
+      this.endActiveEvent();
+    }
+    this.world.clearConstructionZone();
+    this.constructionZone = null;
+  }
+
   private startEvent(
     eventId: RandomEventId,
     playerX: number,
@@ -162,7 +197,10 @@ export class EventManager {
       const midY = (seg.playableTop + seg.playableBottom) / 2;
       // Block the half opposite the player so barriers never materialize on top of player
       const blockedSide: 'top' | 'bottom' = playerY >= midY ? 'top' : 'bottom';
-      const zoneStartX = Math.min(seg.endX - 420, playerX + 260);
+      const zoneStartX = Math.max(
+        seg.startX + 80,
+        Math.min(seg.endX - 420, playerX + 200),
+      );
       this.constructionZone = this.world.spawnRoadConstructionZone(
         zoneStartX,
         seg.id,

@@ -12,12 +12,13 @@ import type {
   TrafficLightPhase,
   TuningConfig,
 } from '../types';
-import { formatGameClock, hexToNumber } from '../types';
+import { depthFromFootY, formatGameClock, hexToNumber } from '../types';
 import { hasTexture, playSfx } from '../systems/AssetManager';
 import {
   buildSpeechBubble,
   getPlayerMonologue,
   linesConfig,
+  placeBubbleAvoiding,
 } from '../systems/LineManager';
 import { TrafficLight } from '../systems/TrafficLight';
 import { WorldBuilder } from '../systems/WorldBuilder';
@@ -203,6 +204,8 @@ export class GameScene extends Phaser.Scene {
     this.enterSegment(startSeg);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.playerBubble?.destroy();
+      this.playerBubble = undefined;
       this.spawner.destroyAll();
       this.eventManager.destroyAll();
       this.world.destroyAll();
@@ -262,7 +265,9 @@ export class GameScene extends Phaser.Scene {
 
   private createPlayer(): void {
     const p = tuning.player;
-    this.playerContainer = this.add.container(this.playerX, this.playerY).setDepth(30);
+    this.playerContainer = this.add
+      .container(this.playerX, this.playerY)
+      .setDepth(depthFromFootY(this.playerY + p.height / 2));
 
     if (hasTexture(this, p.sprite)) {
       this.playerImage = this.add
@@ -448,6 +453,18 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
 
+    if (import.meta.env.DEV) {
+      this.add
+        .text(width - 20, 68, '[DEV] 1-5 跳路段 · E 依次触发 4 个随机事件', {
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#38bdf8',
+        })
+        .setOrigin(1, 0)
+        .setScrollFactor(0)
+        .setDepth(hudDepth + 1);
+    }
+
     // Random Event banner (top center below HUD)
     this.eventBannerContainer = this.add
       .container(width / 2, 106)
@@ -565,6 +582,77 @@ export class GameScene extends Phaser.Scene {
         this.debugGraphics.clear();
       }
     });
+
+    if (import.meta.env.DEV) {
+      const numKeys: Array<[string, number]> = [
+        ['ONE', 1],
+        ['TWO', 2],
+        ['THREE', 3],
+        ['FOUR', 4],
+        ['FIVE', 5],
+        ['NUMPAD_ONE', 1],
+        ['NUMPAD_TWO', 2],
+        ['NUMPAD_THREE', 3],
+        ['NUMPAD_FOUR', 4],
+        ['NUMPAD_FIVE', 5],
+      ];
+      for (const [code, segId] of numKeys) {
+        kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + code, () => {
+          this.debugJumpToSegment(segId);
+        });
+      }
+
+      kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'E', () => {
+        this.debugTriggerNextEvent();
+      });
+    }
+  }
+
+  private debugJumpToSegment(segmentId: number): void {
+    if (!import.meta.env.DEV || this.isFinished) return;
+    const seg = this.world.getSegmentById(segmentId);
+    if (!seg) return;
+
+    this.eventManager.cancelActiveEvent();
+    this.spawner.resetForSegmentJump();
+    this.world.resetBossGate();
+    this.bossHudLabel = '';
+    this.bossArenaCameraLock = false;
+    this.knockbackTimer = 0;
+
+    // Place player cleanly at the start of the target segment
+    const startOffsetX = seg.id === 1 ? tuning.player.startX : 120;
+    this.playerX = seg.startX + startOffsetX;
+    this.playerY = (seg.playableTop + seg.playableBottom) / 2;
+    this.playerContainer.setPosition(this.playerX, this.playerY);
+
+    // Snap camera immediately to target segment
+    const cam = this.cameras.main;
+    const maxScrollX = Math.max(0, this.world.totalWidth - this.scale.width);
+    const snapScrollX = Phaser.Math.Clamp(
+      this.playerX - this.scale.width / 2 + tuning.world.cameraLeadX,
+      0,
+      maxScrollX,
+    );
+    cam.setScroll(snapScrollX, 0);
+
+    // Force enterSegment even if re-jumping to the same segment
+    this.currentSegmentId = 0;
+    this.enterSegment(seg);
+    this.showDebutToast(`[DEV] 跳转至 ${seg.name}`);
+  }
+
+  private debugTriggerNextEvent(): void {
+    if (!import.meta.env.DEV || this.isFinished) return;
+    const cam = this.cameras.main;
+    const camRight = cam.scrollX + this.scale.width;
+    const currentSeg = this.world.getSegmentAtX(this.playerX);
+    this.eventManager.forceTriggerNextEvent(
+      this.playerX,
+      this.playerY,
+      camRight,
+      currentSeg,
+    );
   }
 
   private setupTouchControls(): void {
@@ -749,6 +837,22 @@ export class GameScene extends Phaser.Scene {
       currentSeg,
     );
 
+    // Keep player speech bubble clear of warnings & approaching bikes
+    if (this.playerBubble) {
+      const avoid = this.spawner.getBubbleAvoidRects(camLeft, this.playerX, this.playerY);
+      placeBubbleAvoiding(
+        this.playerBubble,
+        this.playerX,
+        this.playerY,
+        tuning.player.width / 2,
+        tuning.player.height / 2,
+        camLeft,
+        camRight,
+        avoid,
+        -1,
+      );
+    }
+
     // 8. Check bike collisions & near-misses
     this.checkBikeInteractions();
     if (this.isFinished) return;
@@ -840,21 +944,28 @@ export class GameScene extends Phaser.Scene {
     this.playerX = Phaser.Math.Clamp(this.playerX, minX, maxX);
 
     const bounds = this.world.getPlayableBoundsAtX(this.playerX);
-    const minY = bounds.top + p.height / 2 + 4;
+    const pBoxBefore = this.getPlayerHitbox();
+    const minY =
+      p.hitboxBottomAligned && this.playerImage
+        ? bounds.top + pBoxBefore.height + 4 - p.height / 2
+        : bounds.top + p.height / 2 + 4;
     const maxY = bounds.bottom - p.height / 2 - 4;
     this.playerY = Phaser.Math.Clamp(this.playerY, minY, maxY);
 
-    // Resolve static obstacle & Boss gate collisions
+    // Resolve static obstacle & Boss gate collisions using grounded hitbox
+    const pBox = this.getPlayerHitbox();
     const resolved = this.world.resolvePlayerCollisions(
-      this.playerX,
-      this.playerY,
-      (p.width * tuning.hitbox.ratio) / 2,
-      (p.height * tuning.hitbox.ratio) / 2,
+      pBox.centerX,
+      pBox.centerY,
+      pBox.width / 2,
+      pBox.height / 2,
     );
-    this.playerX = Phaser.Math.Clamp(resolved.x, minX, maxX);
-    this.playerY = Phaser.Math.Clamp(resolved.y, minY, maxY);
+    this.playerX = Phaser.Math.Clamp(this.playerX + (resolved.x - pBox.centerX), minX, maxX);
+    this.playerY = Phaser.Math.Clamp(this.playerY + (resolved.y - pBox.centerY), minY, maxY);
 
-    this.playerContainer.setPosition(this.playerX, this.playerY);
+    this.playerContainer
+      .setPosition(this.playerX, this.playerY)
+      .setDepth(depthFromFootY(this.playerY + p.height / 2));
 
     // Update facing & sprite/color state
     if (isMoving && Math.abs(moveX) > 0.08) {
@@ -935,17 +1046,30 @@ export class GameScene extends Phaser.Scene {
     if (this.playerBubble) {
       this.playerBubble.destroy();
     }
+    const cam = this.cameras.main;
     this.playerBubble = buildSpeechBubble(this, text, {
-      x: 0,
-      y: -tuning.player.height / 2 - 42,
-      maxWidth: 210,
+      x: this.playerX,
+      y: this.playerY - tuning.player.height / 2 - 42,
+      maxCharsPerLine: 12,
       bgColor: 0xe0f2fe,
       strokeColor: 0x0369a1,
       textColor: '#0c4a6e',
       fontSize: '12px',
+      depth: 70,
     });
-    this.playerContainer.add(this.playerBubble);
     this.playerBubbleTimer = tuning.dialogue.bubbleDurationSec;
+    const avoid = this.spawner.getBubbleAvoidRects(cam.scrollX, this.playerX, this.playerY);
+    placeBubbleAvoiding(
+      this.playerBubble,
+      this.playerX,
+      this.playerY,
+      tuning.player.width / 2,
+      tuning.player.height / 2,
+      cam.scrollX,
+      cam.scrollX + this.scale.width,
+      avoid,
+      -1,
+    );
   }
 
   private tryShout(): void {
@@ -1003,12 +1127,13 @@ export class GameScene extends Phaser.Scene {
   }
 
   private checkPickupCollisions(): void {
-    const pRadius = Math.max(tuning.player.width, tuning.player.height) * 0.45;
+    const pBox = this.getPlayerHitbox();
+    const pRadius = Math.max(pBox.width, pBox.height) * 0.5;
     const pad = tuning.items.pickupRadiusPadding;
 
     for (const item of this.world.pickups) {
       if (item.collected) continue;
-      const dist = Math.hypot(this.playerX - item.x, this.playerY - item.y);
+      const dist = Math.hypot(pBox.centerX - item.x, pBox.centerY - item.y);
       if (dist <= pRadius + item.size * 0.5 + pad) {
         item.collected = true;
         item.visual.destroy();
@@ -1062,10 +1187,17 @@ export class GameScene extends Phaser.Scene {
   }
 
   private getPlayerHitbox(): Phaser.Geom.Rectangle {
+    const p = tuning.player;
     const ratio = tuning.hitbox.ratio;
-    const w = tuning.player.width * ratio;
-    const h = tuning.player.height * ratio;
-    return new Phaser.Geom.Rectangle(this.playerX - w / 2, this.playerY - h / 2, w, h);
+    const [sx, sy] = p.hitboxScale ?? [1, 1];
+    const w = p.width * ratio * sx;
+    const h = p.height * ratio * sy;
+    const offsetX = (p.hitboxOffsetX ?? 0) * (this.playerFacingRight ? 1 : -1);
+    if (p.hitboxBottomAligned && this.playerImage) {
+      const footY = this.playerY + p.height / 2;
+      return new Phaser.Geom.Rectangle(this.playerX + offsetX - w / 2, footY - h, w, h);
+    }
+    return new Phaser.Geom.Rectangle(this.playerX + offsetX - w / 2, this.playerY - h / 2, w, h);
   }
 
   private checkBikeInteractions(): void {

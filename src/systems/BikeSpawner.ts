@@ -16,14 +16,19 @@ import type {
   TuningConfig,
   WrongWayBikeBehavior,
 } from '../types';
-import { hexToNumber } from '../types';
+import { depthFromFootY, hexToNumber } from '../types';
 import {
   hasTexture,
   playSfx,
   startLoopSfx,
   stopAndDestroySound,
 } from './AssetManager';
-import { buildSpeechBubble, getRiderLine } from './LineManager';
+import {
+  buildSpeechBubble,
+  getRiderLine,
+  placeBubbleAvoiding,
+} from './LineManager';
+import type { BubbleAvoidRect } from './LineManager';
 import type { EventManager } from './EventManager';
 import type { TrafficLight } from './TrafficLight';
 import type { WorldBuilder } from './WorldBuilder';
@@ -87,6 +92,7 @@ export interface BikeEntity {
 
   // Pre-warn
   preWarnTimer: number;
+  warnOffsetY: number;
   // Red light
   baseX: number;
   stopY: number;
@@ -172,7 +178,7 @@ export class BikeSpawner {
     }
     this.bikeMap = map;
 
-    this.bossDashGraphics = this.scene.add.graphics().setDepth(12);
+    this.bossDashGraphics = this.scene.add.graphics().setDepth(86);
   }
 
   public onEnterSegment(seg: SegmentRuntime): void {
@@ -209,16 +215,17 @@ export class BikeSpawner {
       if (bike.warnTag) {
         bike.warnTag.setText('查车！掉头!').setVisible(true);
       } else {
+        bike.warnOffsetY = -bike.visualHeight / 2 - 20;
         const tag = this.scene.add
-          .text(0, -bike.visualHeight / 2 - 20, '查车！掉头!', {
+          .text(bike.x, bike.y + bike.warnOffsetY, '查车！掉头!', {
             fontSize: '12px',
             fontStyle: 'bold',
             color: '#ffffff',
             backgroundColor: '#dc2626',
             padding: { x: 5, y: 2 },
           })
-          .setOrigin(0.5);
-        bike.container.add(tag);
+          .setOrigin(0.5)
+          .setDepth(89);
         bike.warnTag = tag;
       }
     }
@@ -345,14 +352,19 @@ export class BikeSpawner {
         currentSeg,
       );
 
-      bike.container.setPosition(bike.x, bike.y);
+      bike.container
+        .setPosition(bike.x, bike.y)
+        .setDepth(depthFromFootY(bike.y + (bike.visualHeight * bike.dynamicScaleY) / 2));
+      this.syncBikeOverlays(bike);
 
-      // Update speech bubble timer
+      // Update speech bubble timer & smart anti-overlap placement
       if (bike.speechTimer > 0) {
         bike.speechTimer -= dtSec;
         if (bike.speechTimer <= 0 && bike.speechBubble) {
           bike.speechBubble.destroy();
           bike.speechBubble = undefined;
+        } else if (bike.speechBubble) {
+          this.positionBikeBubble(bike, camLeft, camRight, playerX, playerY);
         }
       }
 
@@ -493,13 +505,31 @@ export class BikeSpawner {
     this.spawnHorizontalBike(cfg, seg, camLeft, camRight, playerY);
   }
 
-  private getSpawnYRange(seg: SegmentRuntime, refX: number, halfH: number): [number, number] {
+  private getSpawnYRange(
+    seg: SegmentRuntime,
+    refX: number,
+    cfg: BikeConfig,
+  ): [number, number] {
     const construction = this.events.getConstructionBandAtX(refX);
     const top = construction ? construction.openTop : seg.playableTop;
     const bottom = construction ? construction.openBottom : seg.playableBottom;
+    const halfH = cfg.height / 2;
+    if (cfg.hitboxBottomAligned && hasTexture(this.scene, cfg.sprite)) {
+      const hbH = cfg.height * this.tuning.hitbox.ratio * cfg.hitboxScale[1];
+      const minY = top + hbH + 6 - halfH;
+      const maxY = Math.max(minY + 4, bottom - 6 - halfH);
+      return [minY, maxY];
+    }
     const minY = top + halfH + 10;
     const maxY = Math.max(minY + 4, bottom - halfH - 10);
     return [minY, maxY];
+  }
+
+  private getVerticalDimensions(cfg: BikeConfig): [number, number] {
+    if (cfg.id === 'red_light') {
+      return [cfg.width, cfg.height];
+    }
+    return [Math.min(cfg.width, cfg.height), Math.max(cfg.width, cfg.height)];
   }
 
   private spawnAlleyNormal(
@@ -508,8 +538,7 @@ export class BikeSpawner {
     cornerX: number,
     dir: 1 | -1,
   ): void {
-    const vW = cfg.height; // rotated vertical dims
-    const vH = cfg.width;
+    const [vW, vH] = this.getVerticalDimensions(cfg);
     const spawnY =
       dir === 1
         ? seg.playableTop - vH / 2 - 42
@@ -544,8 +573,7 @@ export class BikeSpawner {
     if (candidates.length === 0) return false;
 
     Phaser.Utils.Array.Shuffle(candidates);
-    const vW = cfg.id === 'red_light' ? cfg.width : cfg.height;
-    const vH = cfg.id === 'red_light' ? cfg.height : cfg.width;
+    const [vW, vH] = this.getVerticalDimensions(cfg);
 
     for (const lane of candidates) {
       const spawnY =
@@ -603,8 +631,7 @@ export class BikeSpawner {
       Math.max(0, this.tuning.spawning.maxActiveBikes - this.bikes.length),
     );
 
-    const vW = cfg.id === 'red_light' ? cfg.width : cfg.height;
-    const vH = cfg.id === 'red_light' ? cfg.height : cfg.width;
+    const [vW, vH] = this.getVerticalDimensions(cfg);
 
     for (let i = 0; i < packCount; i++) {
       const lane = candidates[i];
@@ -638,16 +665,17 @@ export class BikeSpawner {
       entity.vy = lane.direction * cfg.speed;
 
       const warnY = lane.direction === 1 ? vH / 2 + 16 : -vH / 2 - 16;
+      entity.warnOffsetY = warnY;
       const warnTag = this.scene.add
-        .text(0, warnY, '蓄势!', {
+        .text(lane.centerX, spawnY + warnY, '蓄势!', {
           fontSize: '12px',
           fontStyle: 'bold',
           color: '#ffffff',
           backgroundColor: '#dc2626',
           padding: { x: 4, y: 1 },
         })
-        .setOrigin(0.5);
-      entity.container.add(warnTag);
+        .setOrigin(0.5)
+        .setDepth(89);
       entity.warnTag = warnTag;
 
       this.bikes.push(entity);
@@ -681,7 +709,7 @@ export class BikeSpawner {
     const [minY, maxY] = this.getSpawnYRange(
       seg,
       dir === -1 ? camRight - 80 : camLeft + 80,
-      cfg.height / 2,
+      cfg,
     );
 
     let spawnY: number;
@@ -782,8 +810,9 @@ export class BikeSpawner {
       entity.telegraphTimer = beh.telegraphSec;
       entity.willUTurn = Math.random() < beh.uTurnChance;
 
+      entity.warnOffsetY = -cfg.height / 2 - 20;
       const warnTag = this.scene.add
-        .text(0, -cfg.height / 2 - 20, beh.popupText, {
+        .text(spawnX, spawnY + entity.warnOffsetY, beh.popupText, {
           fontSize: '13px',
           fontStyle: 'bold',
           color: '#1e1b4b',
@@ -791,8 +820,8 @@ export class BikeSpawner {
           padding: { x: 6, y: 2 },
         })
         .setOrigin(0.5)
+        .setDepth(89)
         .setVisible(false);
-      entity.container.add(warnTag);
       entity.warnTag = warnTag;
 
       // Red countdown timer above head during delivery_rush (or subtle timer normally)
@@ -802,7 +831,7 @@ export class BikeSpawner {
         rushCfg.countdownMaxSec,
       );
       const cdTag = this.scene.add
-        .text(0, -cfg.height / 2 - 38, '', {
+        .text(spawnX, spawnY - cfg.height / 2 - 40, '', {
           fontSize: '12px',
           fontStyle: 'bold',
           color: '#ffffff',
@@ -810,8 +839,8 @@ export class BikeSpawner {
           padding: { x: 5, y: 1 },
         })
         .setOrigin(0.5)
+        .setDepth(90)
         .setVisible(this.events.isDeliveryRush());
-      entity.container.add(cdTag);
       entity.countdownTag = cdTag;
     }
 
@@ -877,7 +906,9 @@ export class BikeSpawner {
     segmentId: number,
     state: BikeState,
   ): BikeEntity {
-    const container = this.scene.add.container(x, y).setDepth(cfg.id === 'boss' ? 28 : 20);
+    const container = this.scene.add
+      .container(x, y)
+      .setDepth(depthFromFootY(y + visualHeight / 2));
     const visualRoot = this.scene.add.container(0, 0);
     container.add(visualRoot);
 
@@ -901,16 +932,14 @@ export class BikeSpawner {
       visualRoot.add(capeVisual);
     }
 
-    if (hasTexture(this.scene, cfg.sprite)) {
-      const img = this.scene.add.image(0, 0, cfg.sprite);
-      // Apply canonical orientation transform:
-      // red_light PNG faces DOWN; all other bike PNGs face LEFT
-      if (cfg.id === 'red_light') {
-        img.setDisplaySize(visualWidth, visualHeight);
-        if (orientation === 'up') img.setFlipY(true);
-      } else {
-        img.setDisplaySize(cfg.width, cfg.height);
-        this.applyImageOrientation(img, orientation);
+    const spriteKey = this.resolveSpriteKey(cfg, orientation);
+    if (spriteKey && hasTexture(this.scene, spriteKey)) {
+      const img = this.scene.add
+        .image(0, 0, spriteKey)
+        .setDisplaySize(visualWidth, visualHeight);
+      // Oblique top-down: only horizontal right uses flipX; up/down use dedicated PNGs (no rotation, no flipY)
+      if (orientation === 'right') {
+        img.setFlipX(true);
       }
       visualRoot.add(img);
       bodyImage = img;
@@ -1039,7 +1068,7 @@ export class BikeSpawner {
     }
 
     const slowTag = this.scene.add
-      .text(0, -visualHeight / 2 - 14, '减速!', {
+      .text(x, y - visualHeight / 2 - 14, '减速!', {
         fontSize: '13px',
         fontStyle: 'bold',
         color: '#fef08a',
@@ -1047,8 +1076,8 @@ export class BikeSpawner {
         padding: { x: 4, y: 1 },
       })
       .setOrigin(0.5)
+      .setDepth(85)
       .setVisible(false);
-    container.add(slowTag);
 
     return {
       config: cfg,
@@ -1080,6 +1109,7 @@ export class BikeSpawner {
       nearMissAwarded: false,
       passedPlayerCheck: false,
       preWarnTimer: 0,
+      warnOffsetY: -visualHeight / 2 - 20,
       baseX: x,
       stopY: 0,
       surgeCountdown: 0,
@@ -1108,20 +1138,17 @@ export class BikeSpawner {
     };
   }
 
-  private applyImageOrientation(
-    img: Phaser.GameObjects.Image,
+  private resolveSpriteKey(
+    cfg: BikeConfig,
     orientation: BikeOrientation,
-  ): void {
-    img.setAngle(0);
-    img.setFlipX(false);
-    img.setFlipY(false);
-    if (orientation === 'right') {
-      img.setFlipX(true);
-    } else if (orientation === 'down') {
-      img.setAngle(-90);
-    } else if (orientation === 'up') {
-      img.setAngle(90);
+  ): string {
+    if (orientation === 'down') {
+      return cfg.verticalSprites?.down ?? '';
     }
+    if (orientation === 'up') {
+      return cfg.verticalSprites?.up ?? '';
+    }
+    return cfg.sprite;
   }
 
   private flipEntityDirection(bike: BikeEntity): void {
@@ -1133,10 +1160,15 @@ export class BikeSpawner {
     }
 
     if (bike.bodyImage) {
-      if (bike.config.id === 'red_light') {
-        bike.bodyImage.setFlipY(bike.orientation === 'up');
+      if (bike.axis === 'horizontal') {
+        bike.bodyImage.setFlipX(bike.orientation === 'right');
       } else {
-        this.applyImageOrientation(bike.bodyImage, bike.orientation);
+        const nextKey = this.resolveSpriteKey(bike.config, bike.orientation);
+        if (nextKey && hasTexture(this.scene, nextKey)) {
+          bike.bodyImage
+            .setTexture(nextKey)
+            .setDisplaySize(bike.visualWidth, bike.visualHeight);
+        }
       }
     } else {
       if (bike.axis === 'horizontal') {
@@ -1194,25 +1226,124 @@ export class BikeSpawner {
     return c;
   }
 
+  private syncBikeOverlays(bike: BikeEntity): void {
+    const topY = bike.y - (bike.visualHeight * bike.dynamicScaleY) / 2;
+    bike.slowTag.setPosition(bike.x, topY - 14);
+    if (bike.warnTag) {
+      const wy = Math.max(96, bike.y + bike.warnOffsetY);
+      bike.warnTag.setPosition(bike.x, wy);
+    }
+    if (bike.countdownTag) {
+      const cy = Math.max(96, topY - 40);
+      bike.countdownTag.setPosition(bike.x, cy);
+    }
+  }
+
+  public getBubbleAvoidRects(
+    camLeft: number,
+    playerX: number,
+    playerY: number,
+    excludeBike?: BikeEntity,
+  ): BubbleAvoidRect[] {
+    const rects: BubbleAvoidRect[] = [];
+
+    // 1. Boss dash warning band & label
+    if (this.bossDashLabel?.visible) {
+      const b = this.bossDashLabel.getBounds();
+      rects.push({ x: b.x, y: b.y, w: b.width, h: b.height });
+    }
+
+    for (const bike of this.bikes) {
+      // 2. All active warning badges (never let a bubble cover warnings)
+      if (bike.warnTag?.visible) {
+        const b = bike.warnTag.getBounds();
+        rects.push({ x: b.x - 4, y: b.y - 4, w: b.width + 8, h: b.height + 8 });
+      }
+      if (bike.countdownTag?.visible) {
+        const b = bike.countdownTag.getBounds();
+        rects.push({ x: b.x - 4, y: b.y - 4, w: b.width + 8, h: b.height + 8 });
+      }
+      if (bike.edgeWarnContainer?.visible) {
+        const wx = camLeft + bike.edgeWarnContainer.x;
+        const wy = bike.edgeWarnContainer.y;
+        rects.push({ x: wx - 56, y: wy - 20, w: 112, h: 40 });
+      }
+
+      if (bike === excludeBike || bike.state === 'pre_warn') continue;
+
+      // 3. Approaching bikes (moving toward the player) must never be hidden by a speech bubble
+      const approachingX =
+        (bike.vx < -1 && bike.x > playerX - 60) ||
+        (bike.vx > 1 && bike.x < playerX + 60);
+      const approachingY =
+        (bike.vy < -1 && bike.y > playerY - 60) ||
+        (bike.vy > 1 && bike.y < playerY + 60);
+      if (approachingX || approachingY) {
+        const vw = bike.visualWidth * bike.dynamicScaleX;
+        const vh = bike.visualHeight * bike.dynamicScaleY;
+        rects.push({
+          x: bike.x - vw / 2 - 6,
+          y: bike.y - vh / 2 - 6,
+          w: vw + 12,
+          h: vh + 12,
+        });
+      }
+    }
+
+    return rects;
+  }
+
+  private positionBikeBubble(
+    bike: BikeEntity,
+    camLeft: number,
+    camRight: number,
+    playerX: number,
+    playerY: number,
+  ): void {
+    if (!bike.speechBubble) return;
+    const avoid = this.getBubbleAvoidRects(camLeft, playerX, playerY, bike);
+    // Prefer placing bubble away from travel direction (trailing side) if shifting sideways
+    const preferSide: -1 | 1 = bike.direction === -1 ? 1 : -1;
+    placeBubbleAvoiding(
+      bike.speechBubble,
+      bike.x,
+      bike.y,
+      (bike.visualWidth * bike.dynamicScaleX) / 2,
+      (bike.visualHeight * bike.dynamicScaleY) / 2,
+      camLeft,
+      camRight,
+      avoid,
+      preferSide,
+    );
+  }
+
   private attachSpeechBubble(bike: BikeEntity, text: string, force: boolean): void {
     if (!force && bike.speechBubble) return;
     if (bike.speechBubble) {
       bike.speechBubble.destroy();
     }
+    const cam = this.scene.cameras.main;
     const offsetY = -(bike.visualHeight * bike.dynamicScaleY) / 2 - 42;
     const bubble = buildSpeechBubble(this.scene, text, {
-      x: 0,
-      y: offsetY,
-      maxWidth: 210,
+      x: bike.x,
+      y: bike.y + offsetY,
+      maxCharsPerLine: bike.config.id === 'boss' ? 14 : 12,
       bgColor: bike.config.id === 'boss' ? 0xfef08a : 0xffffff,
       strokeColor: bike.config.id === 'boss' ? 0x991b1b : 0x0f172a,
       textColor: '#0f172a',
       fontSize: bike.config.id === 'boss' ? '14px' : '12px',
+      depth: 70,
     });
-    bike.container.add(bubble);
     bike.speechBubble = bubble;
     bike.speechTimer = this.tuning.dialogue.bubbleDurationSec;
     this.globalBubbleCooldown = 2.4;
+    this.positionBikeBubble(
+      bike,
+      cam.scrollX,
+      cam.scrollX + this.scene.scale.width,
+      bike.x,
+      bike.y,
+    );
   }
 
   private updateBikeEntity(
@@ -1516,8 +1647,14 @@ export class BikeSpawner {
 
         const bounds = this.world.getPlayableBoundsAtX(bike.x);
         const construction = this.events.getConstructionBandAtX(bike.x);
-        const minY = (construction ? construction.openTop : bounds.top) + bike.visualHeight / 2 + 10;
-        const maxY = (construction ? construction.openBottom : bounds.bottom) - bike.visualHeight / 2 - 10;
+        const openTop = construction ? construction.openTop : bounds.top;
+        const openBottom = construction ? construction.openBottom : bounds.bottom;
+        const hb = this.getHitbox(bike);
+        const minY =
+          bike.config.hitboxBottomAligned && bike.bodyImage
+            ? openTop + hb.height + 6 - bike.visualHeight / 2
+            : openTop + bike.visualHeight / 2 + 10;
+        const maxY = openBottom - bike.visualHeight / 2 - 10;
 
         let dir: 1 | -1;
         if (Math.abs(playerY - bike.y) > 26) {
@@ -1723,13 +1860,11 @@ export class BikeSpawner {
       bike.capeVisual.setFillStyle(capeColor, capeAlpha);
     }
     if (bike.bodyImage) {
-      const baseScaleX = bike.config.width / bike.bodyImage.width;
-      const baseScaleY = bike.config.height / bike.bodyImage.height;
-      const localX = bike.axis === 'horizontal' ? bike.dynamicScaleX : bike.dynamicScaleY;
-      const localY = bike.axis === 'horizontal' ? bike.dynamicScaleY : bike.dynamicScaleX;
+      const baseScaleX = bike.visualWidth / bike.bodyImage.width;
+      const baseScaleY = bike.visualHeight / bike.bodyImage.height;
       bike.bodyImage.setScale(
-        baseScaleX * (1 + (localX - 1) * 0.65),
-        baseScaleY * (1 + (localY - 1) * 0.65),
+        baseScaleX * (1 + (bike.dynamicScaleX - 1) * 0.65),
+        baseScaleY * (1 + (bike.dynamicScaleY - 1) * 0.65),
       );
     }
   }
@@ -1757,11 +1892,11 @@ export class BikeSpawner {
 
     if (bike.state === 'boss_telegraph') {
       bike.bossStateTimer -= dtSec;
-      // Lock Boss at arena edge vibrating along sweepY
+      // Lock Boss visibly inside arena edge vibrating along sweepY
       const edgeX =
         bike.direction === -1
-          ? arenaRight + bike.visualWidth * 0.35
-          : arenaLeft - bike.visualWidth * 0.35;
+          ? arenaRight - bike.visualWidth * 0.48
+          : arenaLeft + bike.visualWidth * 0.48;
       bike.x = edgeX + Math.sin(this.scene.time.now * 0.05) * 4;
       bike.y = Phaser.Math.Linear(bike.y, bike.bossSweepY, Math.min(1, dtSec * 10));
 
@@ -1887,7 +2022,7 @@ export class BikeSpawner {
           padding: { x: 10, y: 4 },
         })
         .setOrigin(0.5)
-        .setDepth(13);
+        .setDepth(87);
     } else {
       this.bossDashLabel.setPosition((leftX + rightX) / 2, y).setText(labelStr).setVisible(true);
     }
@@ -1910,7 +2045,15 @@ export class BikeSpawner {
       ratio *
       bike.config.hitboxScale[1] *
       bike.dynamicScaleY;
-    return new Phaser.Geom.Rectangle(bike.x - w / 2, bike.y - h / 2, w, h);
+    const offsetX =
+      (bike.config.hitboxOffsetX ?? 0) *
+      (bike.orientation === 'right' ? -1 : 1) *
+      bike.dynamicScaleX;
+    if (bike.config.hitboxBottomAligned && bike.bodyImage) {
+      const footY = bike.y + (bike.visualHeight * bike.dynamicScaleY) / 2;
+      return new Phaser.Geom.Rectangle(bike.x + offsetX - w / 2, footY - h, w, h);
+    }
+    return new Phaser.Geom.Rectangle(bike.x + offsetX - w / 2, bike.y - h / 2, w, h);
   }
 
   public applyShoutSlow(originX: number, originY: number): number {
@@ -1966,8 +2109,25 @@ export class BikeSpawner {
   private destroyBike(bike: BikeEntity): void {
     stopAndDestroySound(bike.loopSound);
     bike.loopSound = null;
+    bike.slowTag.destroy();
+    bike.warnTag?.destroy();
+    bike.countdownTag?.destroy();
+    bike.speechBubble?.destroy();
     bike.edgeWarnContainer?.destroy();
     bike.container.destroy();
+  }
+
+  public resetForSegmentJump(): void {
+    for (const bike of this.bikes) {
+      this.destroyBike(bike);
+    }
+    this.bikes.length = 0;
+    this.introQueue.length = 0;
+    this.introHoldTimer = 0;
+    this.spawnTimerMs = 500;
+    this.bossTriggered = false;
+    this.bossDefeated = false;
+    this.clearBossDashLine();
   }
 
   public destroyAll(): void {

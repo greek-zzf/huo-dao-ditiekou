@@ -24,8 +24,12 @@ export const IMAGE_ASSET_KEYS: string[] = Array.from(
     tuning.player.sprintSprite,
     tuning.player.hitSprite,
     tuning.player.helmetSprite,
-    // Bikes (9 types + Boss)
-    ...bikes.map((b) => b.sprite),
+    // Bikes (9 types + Boss, plus dedicated vertical _down / _up sprites where needed)
+    ...bikes.flatMap((b) =>
+      [b.sprite, b.verticalSprites?.down, b.verticalSprites?.up].filter(
+        (k): k is string => Boolean(k),
+      ),
+    ),
     // Items
     ...Object.values(tuning.items.specs).map((i) => i.sprite),
     // Static Obstacles

@@ -118,6 +118,9 @@ export interface TuningConfig {
   player: {
     width: number;
     height: number;
+    hitboxScale?: [number, number];
+    hitboxBottomAligned?: boolean;
+    hitboxOffsetX?: number;
     color: string;
     sprintColor: string;
     helmetColor: string;
@@ -322,10 +325,16 @@ export interface BikeConfig {
   width: number;
   height: number;
   hitboxScale: [number, number];
+  hitboxBottomAligned?: boolean;
+  hitboxOffsetX?: number;
   color: string;
   accentColor: string;
   warning: string;
   sprite: string;
+  verticalSprites?: {
+    down: string;
+    up: string;
+  };
   sfx: string;
   firstSegment: number;
   spawnIntervalMs: number;
@@ -447,6 +456,14 @@ export interface RunResult {
 
 export function hexToNumber(hex: string): number {
   return Number.parseInt(hex.replace('#', ''), 16);
+}
+
+/**
+ * Maps ground-contact Y (foot/wheel bottom in world space) to a Phaser depth in [20, 40],
+ * cleanly above road/landmarks (<=19) and below FX/weather/HUD (>=42).
+ */
+export function depthFromFootY(footY: number): number {
+  return 20 + Math.max(0, Math.min(1000, footY)) * 0.02;
 }
 
 export function formatGameClock(totalGameSeconds: number): string {

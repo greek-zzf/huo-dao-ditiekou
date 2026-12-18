@@ -11,8 +11,10 @@
     "boundaryTransitionWidth": 120
   },
   "player": {
-    "width": 36,
-    "height": 44,
+    "width": 48,
+    "height": 62,
+    "hitboxScale": [0.76, 0.56],
+    "hitboxBottomAligned": true,
     "color": "#38bdf8",
     "sprintColor": "#facc15",
     "helmetColor": "#22c55e",

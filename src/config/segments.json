@@ -31,7 +31,7 @@
     "allowedEvents": [],
     "alley": {
       "cornerSpacing": 420,
-      "cornerWidth": 108
+      "cornerWidth": 124
     }
   },
   {
@@ -175,7 +175,7 @@
     "allowedEvents": [],
     "bossArena": {
       "bottleneckWidth": 420,
-      "triggerOffsetX": 520,
+      "triggerOffsetX": 460,
       "gateOffsetFromRight": 240,
       "finishOffsetFromRight": 180
     }

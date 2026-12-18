@@ -9,7 +9,7 @@ import type {
   StaticObstacleEntity,
   TuningConfig,
 } from '../types';
-import { hexToNumber } from '../types';
+import { depthFromFootY, hexToNumber } from '../types';
 import { hasTexture, playSfx } from './AssetManager';
 import { getSignText, linesConfig } from './LineManager';
 
@@ -44,6 +44,7 @@ export class WorldBuilder {
   private bossGateBarRect?: Phaser.GameObjects.Rectangle;
   private bossGateStatusText?: Phaser.GameObjects.Text;
   private bossGateUnlocked = false;
+  private constructionOverlay?: Phaser.GameObjects.Graphics;
 
   private nextObstacleId = 1;
   private nextPickupId = 1;
@@ -386,15 +387,17 @@ export class WorldBuilder {
 
   private drawSegmentLandmarks(seg: SegmentRuntime, worldH: number): void {
     // Ground segment milestone header at start of each segment
+    const headerY =
+      seg.mechanicType === 'subway_boss' ? seg.playableTop - 32 : seg.playableTop + 12;
     this.scene.add
-      .text(seg.startX + 24, seg.playableTop + 12, `${seg.name}  ·  ${seg.sceneDesc}`, {
+      .text(seg.startX + 24, headerY, `${seg.name}  ·  ${seg.sceneDesc}`, {
         fontSize: '14px',
         fontStyle: 'bold',
         color: '#e2e8f0',
         backgroundColor: '#0f172acc',
         padding: { x: 8, y: 4 },
       })
-      .setDepth(4);
+      .setDepth(19);
 
     if (seg.signLocation === 'sign_bike_lane') {
       const signX = seg.startX + 440;
@@ -712,7 +715,9 @@ export class WorldBuilder {
     temporary = false,
   ): StaticObstacleEntity {
     const spec = this.tuning.obstacles.specs[kind];
-    const container = this.scene.add.container(x, y).setDepth(14);
+    const container = this.scene.add
+      .container(x, y)
+      .setDepth(depthFromFootY(y + spec.height / 2));
 
     if (hasTexture(this.scene, spec.sprite)) {
       const img = this.scene.add
@@ -878,6 +883,7 @@ export class WorldBuilder {
     }
 
     // Visual shaded construction overlay over the sealed zone
+    this.constructionOverlay?.destroy();
     const g = this.scene.add.graphics().setDepth(3);
     g.fillStyle(0xf59e0b, 0.14);
     if (blockedSide === 'top') {
@@ -885,6 +891,7 @@ export class WorldBuilder {
     } else {
       g.fillRect(startX + evCfg.taperLengthPx, openBottom, endX - startX - evCfg.taperLengthPx, blockedH);
     }
+    this.constructionOverlay = g;
 
     return {
       startX,
@@ -893,6 +900,18 @@ export class WorldBuilder {
       openBottom,
       blockedSide,
     };
+  }
+
+  public clearConstructionZone(): void {
+    this.constructionOverlay?.destroy();
+    this.constructionOverlay = undefined;
+    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+      const obs = this.obstacles[i];
+      if (obs.temporary && obs.kind === 'construction_barrier') {
+        obs.visual.destroy();
+        this.obstacles.splice(i, 1);
+      }
+    }
   }
 
   private populateSegmentPickups(seg: SegmentRuntime): void {
@@ -942,7 +961,9 @@ export class WorldBuilder {
 
   private addPickup(kind: ItemKind, x: number, y: number): PickupEntity {
     const spec = this.tuning.items.specs[kind];
-    const container = this.scene.add.container(x, y).setDepth(16);
+    const container = this.scene.add
+      .container(x, y)
+      .setDepth(depthFromFootY(y + spec.size / 2));
 
     // Glowing halo ring
     const halo = this.scene.add
@@ -1011,6 +1032,25 @@ export class WorldBuilder {
         alpha: 0,
         duration: 450,
       });
+    }
+  }
+
+  public resetBossGate(): void {
+    this.bossGateUnlocked = false;
+    if (this.bossGateBarRect) {
+      this.scene.tweens.killTweensOf(this.bossGateBarRect);
+      this.bossGateBarRect
+        .setAlpha(1)
+        .setFillStyle(0xef4444, 0.72)
+        .setStrokeStyle(2, 0xfef08a);
+    }
+    if (this.bossGateStatusText) {
+      this.bossGateStatusText
+        .setText(linesConfig.ui.bossGateLocked)
+        .setStyle({
+          color: '#fef08a',
+          backgroundColor: '#7f1d1dee',
+        });
     }
   }
 
@@ -1093,6 +1133,8 @@ export class WorldBuilder {
   }
 
   public destroyAll(): void {
+    this.constructionOverlay?.destroy();
+    this.constructionOverlay = undefined;
     for (const obs of this.obstacles) {
       obs.visual.destroy();
     }
