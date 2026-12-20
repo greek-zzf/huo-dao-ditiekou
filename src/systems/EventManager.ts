@@ -6,10 +6,12 @@ import {
   startLoopSfx,
   stopAndDestroySound,
 } from './AssetManager';
+import type { ManagedLoopSound } from './AssetManager';
 import { linesConfig } from './LineManager';
+import { Rng } from './SeededRandom';
 import type { ConstructionZoneInfo, WorldBuilder } from './WorldBuilder';
 
-interface PlannedEvent {
+export interface PlannedEvent {
   eventId: RandomEventId;
   segmentId: number;
   triggerX: number;
@@ -50,7 +52,7 @@ export class EventManager {
   private rainTile?: Phaser.GameObjects.TileSprite;
   private rainGraphics?: Phaser.GameObjects.Graphics;
   private rainDrops: RainDrop[] = [];
-  private rainSound: Phaser.Sound.BaseSound | null = null;
+  private rainSound: ManagedLoopSound | null = null;
 
   private checkpointProp?: Phaser.GameObjects.Container;
 
@@ -58,49 +60,64 @@ export class EventManager {
   private readonly tuning: TuningConfig;
   private readonly world: WorldBuilder;
   private readonly callbacks: EventCallbacks;
+  private readonly rng: Rng;
+  private readonly routePossibleEvents: Set<RandomEventId> | null;
 
   constructor(
     scene: Phaser.Scene,
     tuning: TuningConfig,
     world: WorldBuilder,
     callbacks: EventCallbacks,
+    rng: Rng = Rng.unseeded(),
+    routePossibleEvents?: RandomEventId[],
   ) {
     this.scene = scene;
     this.tuning = tuning;
     this.world = world;
     this.callbacks = callbacks;
+    this.rng = rng;
+    this.routePossibleEvents =
+      routePossibleEvents && routePossibleEvents.length > 0
+        ? new Set(routePossibleEvents)
+        : null;
     this.planRunEvent();
+  }
+
+  public getPlannedEvent(): Readonly<PlannedEvent> | null {
+    return this.planned;
   }
 
   private planRunEvent(): void {
     const cfg = this.tuning.events;
-    if (Math.random() > cfg.triggerChance) {
+    if (this.rng.next() > cfg.triggerChance) {
       this.planned = null;
       return;
     }
 
-    const eligible = this.world.segments.filter(
-      (s) =>
-        s.id >= cfg.minSegment &&
-        s.id <= cfg.maxSegment &&
-        s.allowedEvents.length > 0,
-    );
+    const eligible = this.world.segments
+      .filter((s) => s.id >= cfg.minSegment && s.id <= cfg.maxSegment)
+      .map((s) => ({
+        seg: s,
+        events: this.routePossibleEvents
+          ? s.allowedEvents.filter((ev) => this.routePossibleEvents!.has(ev))
+          : s.allowedEvents,
+      }))
+      .filter((entry) => entry.events.length > 0);
     if (eligible.length === 0) return;
 
-    const chosenSeg = eligible[Math.floor(Math.random() * eligible.length)];
-    const chosenEvent =
-      chosenSeg.allowedEvents[
-        Math.floor(Math.random() * chosenSeg.allowedEvents.length)
-      ];
-    const progress = Phaser.Math.FloatBetween(
+    const chosen = this.rng.pick(eligible);
+    if (!chosen) return;
+    const chosenEvent = this.rng.pick(chosen.events);
+    if (!chosenEvent) return;
+    const progress = this.rng.floatBetween(
       cfg.triggerProgressMin,
       cfg.triggerProgressMax,
     );
 
     this.planned = {
       eventId: chosenEvent,
-      segmentId: chosenSeg.id,
-      triggerX: chosenSeg.startX + chosenSeg.width * progress,
+      segmentId: chosen.seg.id,
+      triggerX: chosen.seg.startX + chosen.seg.width * progress,
     };
   }
 
@@ -179,7 +196,7 @@ export class EventManager {
       const cfg = this.tuning.events.rainstorm;
       this.activeRemainingSec = cfg.durationSec;
       this.createRainVisuals();
-      this.rainSound = startLoopSfx(this.scene, 'sfx_rain_loop', 0.35);
+      this.rainSound = startLoopSfx(this.scene, 'sfx_rain_loop');
     } else if (eventId === 'checkpoint') {
       const cfg = this.tuning.events.checkpoint;
       this.activeRemainingSec = cfg.durationSec;
@@ -276,13 +293,13 @@ export class EventManager {
    */
   private createCheckpointBackdrop(camRight: number, seg: SegmentRuntime): void {
     const propX = Math.min(seg.endX - 90, camRight - 72);
-    const propY = seg.playableTop - 22;
+    const propY = seg.playableTop - 36;
     const container = this.scene.add.container(propX, propY).setDepth(17);
 
     if (hasTexture(this.scene, 'prop_checkpoint')) {
       const img = this.scene.add
         .image(0, 0, 'prop_checkpoint')
-        .setDisplaySize(80, 130);
+        .setDisplaySize(118, 88);
       container.add(img);
     } else {
       const board = this.scene.add

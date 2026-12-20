@@ -34,6 +34,42 @@
         justify-content: center;
       }
 
+      #game-container canvas {
+        touch-action: none;
+      }
+
+      #wechat-banner {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 9000;
+        min-height: 36px;
+        padding: 6px 12px;
+        background: rgba(120, 53, 15, 0.94);
+        border-bottom: 1px solid #facc15;
+        color: #fef08a;
+        font-size: 13px;
+        font-weight: 600;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      #wechat-banner button {
+        border: 1px solid rgba(254, 240, 138, 0.5);
+        background: rgba(15, 23, 42, 0.5);
+        color: #fef08a;
+        border-radius: 999px;
+        width: 24px;
+        height: 24px;
+        line-height: 20px;
+        font-size: 15px;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+
       #rotate-hint {
         display: none;
         position: fixed;
@@ -66,11 +102,27 @@
     </style>
   </head>
   <body>
+    <div id="wechat-banner" role="status">
+      <span>建议点右上角，在浏览器打开，玩起来更顺</span>
+      <button id="wechat-banner-close" type="button" aria-label="关闭提示">×</button>
+    </div>
     <div id="game-container"></div>
     <div id="rotate-hint">
       <h2>请横屏游玩《活到地铁口》</h2>
       <p>旋转手机至横屏即可开始（左半屏拖动移动，右下角冲刺与喊话）</p>
     </div>
+    <script>
+      if (/MicroMessenger/i.test(navigator.userAgent)) {
+        var banner = document.getElementById('wechat-banner');
+        var closeBtn = document.getElementById('wechat-banner-close');
+        if (banner) banner.style.display = 'flex';
+        if (closeBtn && banner) {
+          closeBtn.addEventListener('click', function () {
+            banner.style.display = 'none';
+          });
+        }
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

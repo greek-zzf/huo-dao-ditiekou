@@ -11,6 +11,7 @@ import type {
   PassengerBikeBehavior,
   RaincoatBikeBehavior,
   RedLightBikeBehavior,
+  RouteBossConfig,
   SegmentRuntime,
   SidewalkBikeBehavior,
   TuningConfig,
@@ -23,6 +24,7 @@ import {
   startLoopSfx,
   stopAndDestroySound,
 } from './AssetManager';
+import type { ManagedLoopSound } from './AssetManager';
 import {
   buildSpeechBubble,
   getRiderLine,
@@ -30,6 +32,7 @@ import {
 } from './LineManager';
 import type { BubbleAvoidRect } from './LineManager';
 import type { EventManager } from './EventManager';
+import { Rng } from './SeededRandom';
 import type { TrafficLight } from './TrafficLight';
 import type { WorldBuilder } from './WorldBuilder';
 
@@ -66,7 +69,7 @@ export interface BikeEntity {
   capeVisual?: Phaser.GameObjects.Rectangle;
   speechBubble?: Phaser.GameObjects.Container;
   speechTimer: number;
-  loopSound?: Phaser.Sound.BaseSound | null;
+  loopSound?: ManagedLoopSound | null;
 
   axis: 'horizontal' | 'vertical';
   orientation: BikeOrientation;
@@ -142,6 +145,10 @@ export class BikeSpawner {
   private readonly world: WorldBuilder;
   private readonly events: EventManager;
   private readonly callbacks: SpawnerCallbacks;
+  private readonly baseRng: Rng;
+  private readonly bossConfig: RouteBossConfig;
+  private trafficRng: Rng;
+  private readonly enteredSegments = new Set<number>();
 
   private readonly introducedBikes = new Set<BikeId>();
   private readonly introQueue: BikeId[] = [];
@@ -165,12 +172,17 @@ export class BikeSpawner {
     world: WorldBuilder,
     events: EventManager,
     callbacks: SpawnerCallbacks,
+    baseRng: Rng = Rng.unseeded(),
+    bossConfig: RouteBossConfig = { id: 'boss', name: '电鸡之王' },
   ) {
     this.scene = scene;
     this.tuning = tuning;
     this.world = world;
     this.events = events;
     this.callbacks = callbacks;
+    this.baseRng = baseRng;
+    this.bossConfig = bossConfig;
+    this.trafficRng = baseRng.fork('traffic:init');
 
     const map = {} as Record<BikeId, BikeConfig>;
     for (const cfg of bikeConfigs) {
@@ -182,9 +194,17 @@ export class BikeSpawner {
   }
 
   public onEnterSegment(seg: SegmentRuntime): void {
+    if (!this.enteredSegments.has(seg.id)) {
+      this.enteredSegments.add(seg.id);
+      this.trafficRng = this.baseRng.fork(`traffic:seg-${seg.id}`);
+      if (seg.id > 1) {
+        this.spawnTimerMs = 500;
+        this.deliveryRushTimerMs = 900;
+      }
+    }
     // Queue any newly introduced bikes for solo debut (except Boss, which has its own arena trigger)
     for (const bikeId of seg.newBikes) {
-      if (bikeId === 'boss') continue;
+      if (bikeId === this.bossConfig.id || bikeId === 'boss') continue;
       if (!this.introducedBikes.has(bikeId) && !this.introQueue.includes(bikeId)) {
         this.introQueue.push(bikeId);
       }
@@ -293,7 +313,7 @@ export class BikeSpawner {
       this.spawnTimerMs -= dtMs;
       if (this.spawnTimerMs <= 0) {
         const jitter = currentSeg.spawnIntervalJitter;
-        const factor = Phaser.Math.FloatBetween(1 - jitter, 1 + jitter);
+        const factor = this.trafficRng.floatBetween(1 - jitter, 1 + jitter);
         this.spawnTimerMs = (currentSeg.spawnIntervalMs * factor) / rateMul;
 
         const maxCap = Math.min(
@@ -329,7 +349,7 @@ export class BikeSpawner {
           const delCfg = this.bikeMap.delivery;
           const rushMul = this.tuning.events.delivery_rush.deliverySpawnMultiplier;
           this.deliveryRushTimerMs =
-            (delCfg.spawnIntervalMs / rushMul) * Phaser.Math.FloatBetween(0.7, 1.15);
+            (delCfg.spawnIntervalMs / rushMul) * this.trafficRng.floatBetween(0.7, 1.15);
           if (this.bikes.length < this.tuning.spawning.maxActiveBikes) {
             this.spawnHorizontalBike(delCfg, currentSeg, camLeft, camRight, playerY);
           }
@@ -428,7 +448,7 @@ export class BikeSpawner {
       // Dart out from the nearest alley corner ahead of player
       const cornerX =
         seg.alleyCornerXs.find((cx) => cx > playerX + 180) ?? playerX + 340;
-      const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+      const dir: 1 | -1 = this.trafficRng.next() < 0.5 ? 1 : -1;
       this.spawnAlleyNormal(cfg, seg, cornerX, dir);
       return;
     }
@@ -452,7 +472,7 @@ export class BikeSpawner {
     // During rainstorm, replace all non-boss spawns with raincoat bikes!
     if (this.events.isRainstorm()) {
       const rainCfg = this.bikeMap.raincoat;
-      if (seg.mechanicType === 'crosswalk' && Math.random() < 0.55) {
+      if (seg.mechanicType === 'crosswalk' && this.trafficRng.next() < 0.55) {
         this.trySpawnVerticalCrosswalkBike(rainCfg, camLeft, camRight, seg);
       } else {
         this.spawnHorizontalBike(rainCfg, seg, camLeft, camRight, playerY);
@@ -462,7 +482,7 @@ export class BikeSpawner {
 
     // Weighted random pick from segment's bikePool
     const totalWeight = seg.bikePool.reduce((sum, e) => sum + e.weight, 0);
-    let roll = Math.random() * totalWeight;
+    let roll = this.trafficRng.next() * totalWeight;
     let chosenId: BikeId = seg.bikePool[0].id;
     for (const entry of seg.bikePool) {
       roll -= entry.weight;
@@ -478,13 +498,13 @@ export class BikeSpawner {
     // Segment 1: normal bikes dart out of alley corners or drive down alley
     if (seg.mechanicType === 'village_alley' && chosenId === 'normal') {
       const beh = cfg.behavior as NormalBikeBehavior;
-      if (Math.random() < beh.alleyCornerChance && seg.alleyCornerXs.length > 0) {
+      if (this.trafficRng.next() < beh.alleyCornerChance && seg.alleyCornerXs.length > 0) {
         const visibleCorners = seg.alleyCornerXs.filter(
           (cx) => cx >= camLeft + 40 && cx <= camRight + 160 && Math.abs(cx - playerX) > 90,
         );
         if (visibleCorners.length > 0) {
-          const cx = visibleCorners[Math.floor(Math.random() * visibleCorners.length)];
-          const dir: 1 | -1 = Math.random() < 0.5 ? 1 : -1;
+          const cx = this.trafficRng.pick(visibleCorners) ?? visibleCorners[0];
+          const dir: 1 | -1 = this.trafficRng.next() < 0.5 ? 1 : -1;
           this.spawnAlleyNormal(cfg, seg, cx, dir);
           return;
         }
@@ -525,7 +545,18 @@ export class BikeSpawner {
     return [minY, maxY];
   }
 
-  private getVerticalDimensions(cfg: BikeConfig): [number, number] {
+  private getVerticalDimensions(
+    cfg: BikeConfig,
+    orientation: 'down' | 'up' = 'down',
+  ): [number, number] {
+    const key = this.resolveSpriteKey(cfg, orientation);
+    const targetH = cfg.id === 'passenger' ? 90 : 86;
+    if (key && hasTexture(this.scene, key)) {
+      const frame = this.scene.textures.getFrame(key);
+      if (frame && frame.height > 0) {
+        return [Math.round((targetH * frame.width) / frame.height), targetH];
+      }
+    }
     if (cfg.id === 'red_light') {
       return [cfg.width, cfg.height];
     }
@@ -538,12 +569,12 @@ export class BikeSpawner {
     cornerX: number,
     dir: 1 | -1,
   ): void {
-    const [vW, vH] = this.getVerticalDimensions(cfg);
+    const orientation: BikeOrientation = dir === 1 ? 'down' : 'up';
+    const [vW, vH] = this.getVerticalDimensions(cfg, orientation);
     const spawnY =
       dir === 1
         ? seg.playableTop - vH / 2 - 42
         : seg.playableBottom + vH / 2 + 42;
-    const orientation: BikeOrientation = dir === 1 ? 'down' : 'up';
 
     const entity = this.createEntity(
       cfg,
@@ -559,7 +590,7 @@ export class BikeSpawner {
       'driving',
     );
     entity.vy = dir * cfg.speed * 0.92;
-    playSfx(this.scene, cfg.sfx, { volume: 0.35 });
+    playSfx(this.scene, cfg.sfx);
     this.bikes.push(entity);
   }
 
@@ -572,17 +603,16 @@ export class BikeSpawner {
     const candidates = this.getVisibleLanes(camLeft, camRight, seg.id);
     if (candidates.length === 0) return false;
 
-    Phaser.Utils.Array.Shuffle(candidates);
-    const [vW, vH] = this.getVerticalDimensions(cfg);
+    this.trafficRng.shuffle(candidates);
 
     for (const lane of candidates) {
+      const orientation: BikeOrientation = lane.direction === 1 ? 'down' : 'up';
+      const [vW, vH] = this.getVerticalDimensions(cfg, orientation);
       const spawnY =
         lane.direction === 1
           ? -vH / 2 - 14
           : this.tuning.world.height + vH / 2 + 14;
       if (!this.hasLaneSpaceAtSpawn(lane, spawnY)) continue;
-
-      const orientation: BikeOrientation = lane.direction === 1 ? 'down' : 'up';
       const entity = this.createEntity(
         cfg,
         lane.centerX,
@@ -616,25 +646,26 @@ export class BikeSpawner {
     const candidates = this.getVisibleLanes(camLeft, camRight, seg.id);
     if (candidates.length === 0) return;
 
-    candidates.sort((a, b) => {
-      const scoreA = Math.abs(a.centerX - (playerX + 260)) + Phaser.Math.Between(-160, 160);
-      const scoreB = Math.abs(b.centerX - (playerX + 260)) + Phaser.Math.Between(-160, 160);
-      return scoreA - scoreB;
-    });
+    const scored = candidates.map((lane) => ({
+      lane,
+      score: Math.abs(lane.centerX - (playerX + 260)) + this.trafficRng.between(-160, 160),
+    }));
+    scored.sort((a, b) => a.score - b.score);
+    const orderedCandidates = scored.map((entry) => entry.lane);
 
     const rateMul = Math.max(0.5, this.tuning.spawning.spawnRateMultiplier);
     const basePack =
-      overrideCount ?? Phaser.Math.Between(redBeh.packMin, redBeh.packMax);
+      overrideCount ?? this.trafficRng.between(redBeh.packMin, redBeh.packMax);
     const packCount = Math.min(
-      candidates.length,
+      orderedCandidates.length,
       Math.max(1, Math.round(basePack * rateMul)),
       Math.max(0, this.tuning.spawning.maxActiveBikes - this.bikes.length),
     );
 
-    const [vW, vH] = this.getVerticalDimensions(cfg);
-
     for (let i = 0; i < packCount; i++) {
-      const lane = candidates[i];
+      const lane = orderedCandidates[i];
+      const orientation: BikeOrientation = lane.direction === 1 ? 'down' : 'up';
+      const [vW, vH] = this.getVerticalDimensions(cfg, orientation);
       const spawnY =
         lane.direction === 1
           ? -vH / 2 - 12 - i * 14
@@ -642,7 +673,6 @@ export class BikeSpawner {
       const stopOffset = vH / 2 + 14;
       const stopY =
         lane.direction === 1 ? lane.stopY - stopOffset : lane.stopY + stopOffset;
-      const orientation: BikeOrientation = lane.direction === 1 ? 'down' : 'up';
 
       const entity = this.createEntity(
         cfg,
@@ -660,8 +690,8 @@ export class BikeSpawner {
       entity.stopY = stopY;
       entity.baseX = lane.centerX;
       entity.surgeCountdown =
-        redBeh.surgeDelaySec + Phaser.Math.Between(0, redBeh.surgeJitterMs) / 1000;
-      entity.wobblePhase = Math.random() * Phaser.Math.TAU;
+        redBeh.surgeDelaySec + this.trafficRng.between(0, redBeh.surgeJitterMs) / 1000;
+      entity.wobblePhase = this.trafficRng.next() * Phaser.Math.TAU;
       entity.vy = lane.direction * cfg.speed;
 
       const warnY = lane.direction === 1 ? vH / 2 + 16 : -vH / 2 - 16;
@@ -697,13 +727,13 @@ export class BikeSpawner {
     if (forcedDir !== undefined) {
       dir = forcedDir;
     } else if (cfg.id === 'sidewalk') {
-      dir = Math.random() < 0.5 ? -1 : 1; // both directions equally
+      dir = this.trafficRng.next() < 0.5 ? -1 : 1; // both directions equally
     } else if (cfg.id === 'wrong_way') {
-      dir = Math.random() < 0.8 ? -1 : 1; // mostly oncoming edge-hugging
+      dir = this.trafficRng.next() < 0.8 ? -1 : 1; // mostly oncoming edge-hugging
     } else if (cfg.id === 'dj' || cfg.id === 'cargo') {
-      dir = Math.random() < 0.65 ? -1 : 1;
+      dir = this.trafficRng.next() < 0.65 ? -1 : 1;
     } else {
-      dir = Math.random() < 0.72 ? -1 : 1;
+      dir = this.trafficRng.next() < 0.72 ? -1 : 1;
     }
 
     const [minY, maxY] = this.getSpawnYRange(
@@ -715,18 +745,19 @@ export class BikeSpawner {
     let spawnY: number;
     if (cfg.id === 'wrong_way') {
       const beh = cfg.behavior as WrongWayBikeBehavior;
-      const hugTop = Math.random() < 0.5;
+      const hugTop = this.trafficRng.next() < 0.5;
       spawnY = hugTop
         ? Phaser.Math.Clamp(minY + beh.edgeOffset * 0.4, minY, maxY)
         : Phaser.Math.Clamp(maxY - beh.edgeOffset * 0.4, minY, maxY);
-    } else if (Math.random() < 0.55) {
+    } else if (!this.trafficRng.isSeeded && this.trafficRng.next() < 0.55) {
       spawnY = Phaser.Math.Clamp(
-        playerY + Phaser.Math.Between(-110, 110),
+        playerY + this.trafficRng.between(-110, 110),
         minY,
         maxY,
       );
     } else {
-      spawnY = Phaser.Math.FloatBetween(minY, maxY);
+      // Seeded daily runs sample Y purely from the daily PRNG so lanes stay identical every run
+      spawnY = this.trafficRng.floatBetween(minY, maxY);
     }
 
     const orientation: BikeOrientation = dir === -1 ? 'left' : 'right';
@@ -793,22 +824,22 @@ export class BikeSpawner {
         label,
         isRed ? 0xdc2626 : 0xf59e0b,
       );
-      playSfx(this.scene, cfg.sfx, { volume: 0.55 });
+      playSfx(this.scene, cfg.sfx);
     } else if (cfg.id === 'dj') {
-      entity.loopSound = startLoopSfx(this.scene, cfg.sfx, 0.06);
+      entity.loopSound = startLoopSfx(this.scene, cfg.sfx, 0.0);
     } else if (cfg.id !== 'normal' && cfg.id !== 'passenger') {
-      playSfx(this.scene, cfg.sfx, { volume: 0.35 });
+      playSfx(this.scene, cfg.sfx);
     }
 
     // Delivery setup
     if (cfg.id === 'delivery') {
       const beh = cfg.behavior as DeliveryBikeBehavior;
-      entity.popupTimer = Phaser.Math.FloatBetween(
+      entity.popupTimer = this.trafficRng.floatBetween(
         beh.popupDelayMinSec,
         beh.popupDelayMaxSec,
       );
       entity.telegraphTimer = beh.telegraphSec;
-      entity.willUTurn = Math.random() < beh.uTurnChance;
+      entity.willUTurn = this.trafficRng.next() < beh.uTurnChance;
 
       entity.warnOffsetY = -cfg.height / 2 - 20;
       const warnTag = this.scene.add
@@ -826,7 +857,7 @@ export class BikeSpawner {
 
       // Red countdown timer above head during delivery_rush (or subtle timer normally)
       const rushCfg = this.tuning.events.delivery_rush;
-      entity.deliveryCountdownSec = Phaser.Math.Between(
+      entity.deliveryCountdownSec = this.trafficRng.between(
         rushCfg.countdownMinSec,
         rushCfg.countdownMaxSec,
       );
@@ -847,7 +878,7 @@ export class BikeSpawner {
     // Cargo setup
     if (cfg.id === 'cargo') {
       const beh = cfg.behavior as CargoBikeBehavior;
-      entity.cargoDropTimer = Phaser.Math.FloatBetween(
+      entity.cargoDropTimer = this.trafficRng.floatBetween(
         beh.dropDelayMinSec,
         beh.dropDelayMaxSec,
       );
@@ -857,13 +888,16 @@ export class BikeSpawner {
   }
 
   private spawnBoss(seg: SegmentRuntime, playerY: number): void {
-    const cfg = this.bikeMap.boss;
+    const cfg = this.bikeMap[this.bossConfig.id] ?? this.bikeMap.boss;
     const beh = cfg.behavior as BossBikeBehavior;
-    const midY = Phaser.Math.Clamp(
-      playerY,
-      seg.playableTop + cfg.height / 2 + 12,
-      seg.playableBottom - cfg.height / 2 - 12,
-    );
+    const hbH = cfg.hitboxBottomAligned
+      ? cfg.height * this.tuning.hitbox.ratio * cfg.hitboxScale[1]
+      : cfg.height;
+    const minBossY = cfg.hitboxBottomAligned
+      ? seg.playableTop + hbH + 8 - cfg.height / 2
+      : seg.playableTop + cfg.height / 2 + 12;
+    const maxBossY = seg.playableBottom - cfg.height / 2 - 8;
+    const midY = Phaser.Math.Clamp(playerY, minBossY, Math.max(minBossY + 4, maxBossY));
     const spawnX = this.world.bossArenaRightX + cfg.width / 2 + 90;
 
     const entity = this.createEntity(
@@ -920,8 +954,7 @@ export class BikeSpawner {
 
     if (cfg.id === 'cargo') {
       const cBeh = cfg.behavior as CargoBikeBehavior;
-      cargoType =
-        cBeh.cargoTypes[Math.floor(Math.random() * cBeh.cargoTypes.length)] ?? '冰箱';
+      cargoType = this.trafficRng.pick(cBeh.cargoTypes) ?? '冰箱';
     }
 
     // Raincoat billowing aura / cape layer (visible in both PNG and greybox mode)
@@ -1124,11 +1157,11 @@ export class BikeSpawner {
       hasSwerved: false,
       deliveryCountdownSec: 90,
       cargoType,
-      cargoWobblePhase: Math.random() * Phaser.Math.TAU,
+      cargoWobblePhase: this.trafficRng.next() * Phaser.Math.TAU,
       cargoDropTimer: 2,
       cargoDroppedCount: 0,
       djWaveTimer: 0,
-      capeTimer: Math.random() * 1.4,
+      capeTimer: this.trafficRng.next() * 1.4,
       checkpointPauseTimer: 0,
       checkpointSpeedMul: 1,
       bossRound: 0,
@@ -1165,6 +1198,10 @@ export class BikeSpawner {
       } else {
         const nextKey = this.resolveSpriteKey(bike.config, bike.orientation);
         if (nextKey && hasTexture(this.scene, nextKey)) {
+          const frame = this.scene.textures.getFrame(nextKey);
+          if (frame && frame.height > 0) {
+            bike.visualWidth = Math.round((bike.visualHeight * frame.width) / frame.height);
+          }
           bike.bodyImage
             .setTexture(nextKey)
             .setDisplaySize(bike.visualWidth, bike.visualHeight);
@@ -1737,7 +1774,7 @@ export class BikeSpawner {
         Math.hypot(bike.x - playerX, bike.y - playerY) >= beh.dropSafeDistanceFromPlayer;
       if (bike.cargoDropTimer <= 0 && onScreen && safeFromPlayer) {
         const dropX = bike.x - bike.direction * (bike.visualWidth * 0.45);
-        const dropY = bike.y + Phaser.Math.Between(-16, 16);
+        const dropY = bike.y + this.trafficRng.between(-16, 16);
         const dropped = this.world.spawnDroppedCargo(
           dropX,
           dropY,
@@ -1773,8 +1810,8 @@ export class BikeSpawner {
     // Proximity audio volume attenuation ("音乐由远到近，是唯一预警")
     const dist = Math.hypot(bike.x - playerX, bike.y - playerY);
     const proximity = Phaser.Math.Clamp(1 - dist / beh.maxAudioRangePx, 0, 1);
-    if (bike.loopSound && 'setVolume' in bike.loopSound) {
-      (bike.loopSound as Phaser.Sound.WebAudioSound).setVolume(0.05 + proximity * 0.85);
+    if (bike.loopSound) {
+      bike.loopSound.setVolume(Math.pow(proximity, 1.8) * 0.5);
     }
 
     // Visual sound-wave & music notes scaling up with proximity (NO arrow icon!)
@@ -1900,11 +1937,12 @@ export class BikeSpawner {
       bike.x = edgeX + Math.sin(this.scene.time.now * 0.05) * 4;
       bike.y = Phaser.Math.Linear(bike.y, bike.bossSweepY, Math.min(1, dtSec * 10));
 
+      const hb = this.getHitbox(bike);
       this.drawBossDashLine(
         arenaLeft,
         arenaRight,
-        bike.bossSweepY,
-        bike.visualHeight * 0.92,
+        hb.centerY,
+        Math.max(hb.height, bike.visualHeight * 0.44),
         bike.bossRound,
         bike.bossMaxRounds,
         bike.direction,
@@ -1978,8 +2016,11 @@ export class BikeSpawner {
       beh.telegraphBaseSec - (bike.bossRound - 1) * beh.telegraphStepReductionSec,
     );
 
-    const minY = seg.playableTop + bike.visualHeight / 2 + 12;
-    const maxY = seg.playableBottom - bike.visualHeight / 2 - 12;
+    const hb = this.getHitbox(bike);
+    const minY = bike.config.hitboxBottomAligned && bike.bodyImage
+      ? seg.playableTop + hb.height + 8 - bike.visualHeight / 2
+      : seg.playableTop + bike.visualHeight / 2 + 12;
+    const maxY = Math.max(minY + 4, seg.playableBottom - bike.visualHeight / 2 - 8);
     bike.bossSweepY = Phaser.Math.Clamp(playerY, minY, maxY);
 
     const line = getRiderLine('boss');
@@ -2011,7 +2052,7 @@ export class BikeSpawner {
     }
 
     const arrow = dir === -1 ? '◀◀◀' : '▶▶▶';
-    const labelStr = `${arrow} 电鸡之王横扫预警 (${round}/${maxRounds}) ${arrow}`;
+    const labelStr = `${arrow} ${this.bossConfig.name}横扫预警 (${round}/${maxRounds}) ${arrow}`;
     if (!this.bossDashLabel) {
       this.bossDashLabel = this.scene.add
         .text((leftX + rightX) / 2, y, labelStr, {
@@ -2122,6 +2163,7 @@ export class BikeSpawner {
       this.destroyBike(bike);
     }
     this.bikes.length = 0;
+    this.enteredSegments.clear();
     this.introQueue.length = 0;
     this.introHoldTimer = 0;
     this.spawnTimerMs = 500;

@@ -1,25 +1,39 @@
 import Phaser from 'phaser';
 import rawTuning from '../config/tuning.json';
 import rawBikes from '../config/bikes.json';
-import rawSegments from '../config/segments.json';
 import type {
   BikeConfig,
   EndingType,
   ItemKind,
+  RouteConfig,
+  RunContext,
   RunResult,
-  SegmentConfig,
   SegmentRuntime,
   TrafficLightPhase,
   TuningConfig,
 } from '../types';
 import { depthFromFootY, formatGameClock, hexToNumber } from '../types';
-import { hasTexture, playSfx } from '../systems/AssetManager';
+import {
+  attachMuteToggleUI,
+  hasTexture,
+  playSfx,
+  unlockAudioOnGesture,
+} from '../systems/AssetManager';
+import {
+  createRunContext,
+  createTodayDailyContext,
+  getDailySeedString,
+  getDevDateOverride,
+  getRouteById,
+  recordRoutePlayed,
+} from '../systems/DailyRouteManager';
 import {
   buildSpeechBubble,
   getPlayerMonologue,
   linesConfig,
   placeBubbleAvoiding,
 } from '../systems/LineManager';
+import { Rng } from '../systems/SeededRandom';
 import { TrafficLight } from '../systems/TrafficLight';
 import { WorldBuilder } from '../systems/WorldBuilder';
 import { EventManager } from '../systems/EventManager';
@@ -28,7 +42,6 @@ import type { BikeEntity } from '../systems/BikeSpawner';
 
 const tuning = rawTuning as TuningConfig;
 const bikeConfigs = rawBikes as BikeConfig[];
-const segmentConfigs = rawSegments as SegmentConfig[];
 
 interface WasdKeys {
   W: Phaser.Input.Keyboard.Key;
@@ -38,6 +51,10 @@ interface WasdKeys {
 }
 
 export class GameScene extends Phaser.Scene {
+  private runContext!: RunContext;
+  private route!: RouteConfig;
+  private runRng!: Rng;
+
   private world!: WorldBuilder;
   private trafficLight!: TrafficLight;
   private eventManager!: EventManager;
@@ -64,6 +81,7 @@ export class GameScene extends Phaser.Scene {
   private hasHelmet = false;
   private hitsTaken = 0;
   private helmetBlocks = 0;
+  private firstHitSegment: number | null = null;
   private invincibleTimer = 0;
   private blinkAccumulatorMs = 0;
   private knockbackTimer = 0;
@@ -107,6 +125,7 @@ export class GameScene extends Phaser.Scene {
   private touchVecX = 0;
   private touchVecY = 0;
   private touchSprintHeld = false;
+  private touchSprintPointerId: number | null = null;
   private touchStickBase?: Phaser.GameObjects.Arc;
   private touchStickKnob?: Phaser.GameObjects.Arc;
   private touchButtonsContainer?: Phaser.GameObjects.Container;
@@ -141,27 +160,75 @@ export class GameScene extends Phaser.Scene {
     super('GameScene');
   }
 
+  public init(data?: Partial<RunContext>): void {
+    this.runContext =
+      data && (data.routeId || data.date || data.mode)
+        ? createRunContext({
+            date: data.date,
+            routeId: data.routeId,
+            mode: data.mode,
+            isChallenge: data.isChallenge,
+          })
+        : createTodayDailyContext();
+    this.route = getRouteById(this.runContext.routeId);
+  }
+
   public create(): void {
+    if (!this.runContext || !this.route) {
+      this.runContext = createTodayDailyContext();
+      this.route = getRouteById(this.runContext.routeId);
+    }
+
+    if (this.runContext.mode === 'daily') {
+      recordRoutePlayed(this.runContext.date, this.runContext.routeId);
+    }
+
+    const dailySeed =
+      this.runContext.mode === 'daily'
+        ? getDailySeedString(this.runContext.date, this.runContext.routeId)
+        : null;
+    this.runRng = dailySeed ? Rng.fromSeed(dailySeed) : Rng.unseeded();
+
     this.resetState();
 
-    this.world = new WorldBuilder(this, tuning, segmentConfigs);
+    this.world = new WorldBuilder(
+      this,
+      tuning,
+      this.route.segments,
+      this.runRng.fork('world'),
+    );
     this.world.buildWorld();
 
-    this.eventManager = new EventManager(this, tuning, this.world, {
-      onEventStart: (eventId, title, banner) => {
-        this.showEventBanner(`${title} · ${banner}`);
-        if (eventId === 'rainstorm') {
-          this.spawner.onRainstormStart();
-        }
+    this.eventManager = new EventManager(
+      this,
+      tuning,
+      this.world,
+      {
+        onEventStart: (eventId, title, banner) => {
+          this.showEventBanner(`${title} · ${banner}`);
+          if (eventId === 'rainstorm') {
+            this.spawner.onRainstormStart();
+          }
+        },
+        onEventEnd: () => {
+          this.eventBannerContainer.setVisible(false);
+        },
+        onCheckpointTrigger: (telegraphSec, reverseSpeedMul) => {
+          this.spawner.triggerCheckpointChaos(telegraphSec, reverseSpeedMul);
+        },
       },
-      onEventEnd: () => {
-        this.eventBannerContainer.setVisible(false);
-      },
-      onCheckpointTrigger: (telegraphSec, reverseSpeedMul) => {
-        this.spawner.triggerCheckpointChaos(telegraphSec, reverseSpeedMul);
-      },
-    });
+      this.runRng.fork('event'),
+      this.route.possibleEvents,
+    );
 
+    if (import.meta.env.DEV) {
+      const planned = this.eventManager.getPlannedEvent();
+      console.info(
+        `[DEV] Run: mode=${this.runContext.mode} date=${this.runContext.date} route=${this.route.id}(${this.route.name}) seed=${dailySeed ?? 'random'} plannedEvent=${planned ? `${planned.eventId}@seg${planned.segmentId}:x=${Math.round(planned.triggerX)}` : 'none'}`,
+      );
+    }
+
+    const bossName = this.route.boss.name;
     this.spawner = new BikeSpawner(
       this,
       tuning,
@@ -174,11 +241,11 @@ export class GameScene extends Phaser.Scene {
         },
         onBossRoundChange: (round, total, phase) => {
           if (phase === 'intro') {
-            this.bossHudLabel = 'Boss：电鸡之王登场!';
+            this.bossHudLabel = `Boss：${bossName}登场!`;
             this.bossArenaCameraLock = true;
-            this.showDebutToast('Boss：电鸡之王！躲过 3 轮横扫冲进闸机');
+            this.showDebutToast(`Boss：${bossName}！躲过 3 轮横扫冲进闸机`);
           } else if (phase === 'telegraph' || phase === 'dash') {
-            this.bossHudLabel = `电鸡之王 横扫 ${round}/${total}`;
+            this.bossHudLabel = `${bossName} 横扫 ${round}/${total}`;
           } else {
             this.bossHudLabel = '闸机已开！冲刺打卡!';
             this.bossArenaCameraLock = false;
@@ -189,6 +256,8 @@ export class GameScene extends Phaser.Scene {
           this.showDebutToast(linesConfig.ui.bossGateOpen);
         },
       },
+      this.runRng,
+      this.route.boss,
     );
 
     this.createPlayer();
@@ -225,6 +294,7 @@ export class GameScene extends Phaser.Scene {
     this.hasHelmet = false;
     this.hitsTaken = 0;
     this.helmetBlocks = 0;
+    this.firstHitSegment = null;
     this.invincibleTimer = 0;
     this.blinkAccumulatorMs = 0;
     this.knockbackTimer = 0;
@@ -261,6 +331,7 @@ export class GameScene extends Phaser.Scene {
     this.touchVecX = 0;
     this.touchVecY = 0;
     this.touchSprintHeld = false;
+    this.touchSprintPointerId = null;
   }
 
   private createPlayer(): void {
@@ -282,15 +353,16 @@ export class GameScene extends Phaser.Scene {
       this.playerContainer.add([this.playerRect, this.playerVisor]);
     }
 
-    // Helmet overlay (shown when player picks up a helmet)
-    if (hasTexture(this, p.helmetSprite)) {
-      const helmetImg = this.add
-        .image(0, 0, p.helmetSprite)
-        .setDisplaySize(p.width + 6, p.height + 6)
+    // Helmet overlay (only used in greybox mode when player_helmet sprite is unavailable;
+    // when the full-character player_helmet texture exists, updatePlayer swaps texture cleanly).
+    if (!this.playerImage && !hasTexture(this, p.helmetSprite)) {
+      const cap = this.add
+        .arc(0, -p.height / 2 + 2, p.width * 0.45, 180, 360, false, hexToNumber(p.helmetColor))
+        .setStrokeStyle(2, 0x052e16)
         .setVisible(false);
-      this.playerContainer.add(helmetImg);
-      this.playerHelmetVisual = helmetImg;
-    } else {
+      this.playerContainer.add(cap);
+      this.playerHelmetVisual = cap;
+    } else if (!hasTexture(this, p.helmetSprite)) {
       const cap = this.add
         .arc(0, -p.height / 2 + 2, p.width * 0.45, 180, 360, false, hexToNumber(p.helmetColor))
         .setStrokeStyle(2, 0x052e16)
@@ -330,6 +402,29 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(hudDepth + 1)
       .setVisible(false);
+
+    // Route & Date / Mode indicator pill in top HUD
+    const routeHudLabel =
+      this.runContext.mode === 'archive'
+        ? `往期重玩 · ${this.route.name}（不计成绩）`
+        : this.runContext.isChallenge
+          ? `⚔ ${this.runContext.date} · ${this.route.name}`
+          : `${this.runContext.date} · ${this.route.name}`;
+    this.add
+      .text(216, 15, routeHudLabel, {
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color:
+          this.runContext.mode === 'archive'
+            ? '#fdba74'
+            : this.runContext.isChallenge
+              ? '#fde047'
+              : '#93c5fd',
+        backgroundColor: '#1e293bcc',
+        padding: { x: 6, y: 2 },
+      })
+      .setScrollFactor(0)
+      .setDepth(hudDepth + 1);
 
     // Stamina bar
     this.staminaLabel = this.add
@@ -433,7 +528,9 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
 
-    // Right: Score + Near miss + Key hints
+    // Right: Score + Near miss + Key hints + Mute toggle
+    attachMuteToggleUI(this, 926, 27, hudDepth + 2);
+
     this.scoreText = this.add
       .text(width - 20, 14, '擦肩: 0   分数: 0', {
         fontSize: '20px',
@@ -445,7 +542,7 @@ export class GameScene extends Phaser.Scene {
       .setDepth(hudDepth + 1);
 
     this.add
-      .text(width - 20, 50, 'WASD 移动 · Shift 冲刺 · 空格 喊话 · R 重开 · H 碰撞框', {
+      .text(width - 20, 50, 'WASD 移动 · Shift 冲刺 · 空格 喊话 · R 重开 · H 框 · M 静音', {
         fontSize: '12px',
         color: '#94a3b8',
       })
@@ -454,8 +551,10 @@ export class GameScene extends Phaser.Scene {
       .setDepth(hudDepth + 1);
 
     if (import.meta.env.DEV) {
+      const devOverride = getDevDateOverride();
+      const devDateSuffix = devOverride ? ` · 模拟日期 ${devOverride}` : '';
       this.add
-        .text(width - 20, 68, '[DEV] 1-5 跳路段 · E 依次触发 4 个随机事件', {
+        .text(width - 20, 68, `[DEV] 1-5 跳路段 · E 依次触发 4 个随机事件${devDateSuffix}`, {
           fontSize: '11px',
           fontStyle: 'bold',
           color: '#38bdf8',
@@ -564,6 +663,9 @@ export class GameScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (!kb) return;
 
+    this.input.once(Phaser.Input.Events.POINTER_DOWN, () => unlockAudioOnGesture(this));
+    kb.once(Phaser.Input.Keyboard.Events.ANY_KEY_DOWN, () => unlockAudioOnGesture(this));
+
     this.cursors = kb.createCursorKeys();
     this.wasd = kb.addKeys('W,A,S,D') as WasdKeys;
     this.shiftKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT);
@@ -573,7 +675,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'R', () => {
-      this.scene.restart();
+      this.scene.restart(this.runContext);
     });
 
     kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'H', () => {
@@ -676,24 +778,24 @@ export class GameScene extends Phaser.Scene {
     this.touchButtonsContainer = container;
 
     const sprintBtn = this.add
-      .circle(width - 196, height - 96, 48, 0x0ea5e9, 0.65)
-      .setStrokeStyle(2, 0xbae6fd)
+      .circle(width - 216, height - 98, 54, 0x0ea5e9, 0.72)
+      .setStrokeStyle(3, 0xbae6fd)
       .setInteractive();
     const sprintLabel = this.add
-      .text(width - 196, height - 96, '冲刺', {
-        fontSize: '18px',
+      .text(width - 216, height - 98, '冲刺', {
+        fontSize: '20px',
         fontStyle: 'bold',
         color: '#ffffff',
       })
       .setOrigin(0.5);
 
     const shoutBtn = this.add
-      .circle(width - 82, height - 122, 48, 0xeab308, 0.75)
-      .setStrokeStyle(2, 0xfef08a)
+      .circle(width - 86, height - 126, 54, 0xeab308, 0.80)
+      .setStrokeStyle(3, 0xfef08a)
       .setInteractive();
     const shoutLabel = this.add
-      .text(width - 82, height - 122, '喊话', {
-        fontSize: '18px',
+      .text(width - 86, height - 126, '喊话', {
+        fontSize: '20px',
         fontStyle: 'bold',
         color: '#1e293b',
       })
@@ -702,17 +804,24 @@ export class GameScene extends Phaser.Scene {
     container.add([sprintBtn, sprintLabel, shoutBtn, shoutLabel]);
     container.setVisible(isTouch);
 
-    sprintBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => {
+    sprintBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       this.touchSprintHeld = true;
+      this.touchSprintPointerId = pointer.id;
+      sprintBtn.setScale(0.94);
     });
-    sprintBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+    const releaseSprint = (pointer: Phaser.Input.Pointer) => {
+      if (this.touchSprintPointerId !== null && pointer.id !== this.touchSprintPointerId) return;
       this.touchSprintHeld = false;
-    });
-    sprintBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => {
-      this.touchSprintHeld = false;
-    });
+      this.touchSprintPointerId = null;
+      sprintBtn.setScale(1);
+    };
+    sprintBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, releaseSprint);
+    this.input.on(Phaser.Input.Events.POINTER_UP, releaseSprint);
+    this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, releaseSprint);
     shoutBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => {
+      shoutBtn.setScale(0.94);
       this.tryShout();
+      this.time.delayedCall(120, () => shoutBtn.setScale(1));
     });
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
@@ -976,11 +1085,22 @@ export class GameScene extends Phaser.Scene {
       const targetTex =
         this.knockbackTimer > 0 && hasTexture(this, p.hitSprite)
           ? p.hitSprite
-          : isSprinting && hasTexture(this, p.sprintSprite)
-            ? p.sprintSprite
-            : p.sprite;
+          : this.hasHelmet && hasTexture(this, p.helmetSprite)
+            ? p.helmetSprite
+            : isSprinting && hasTexture(this, p.sprintSprite)
+              ? p.sprintSprite
+              : p.sprite;
       if (this.playerImage.texture.key !== targetTex) {
-        this.playerImage.setTexture(targetTex).setDisplaySize(p.width, p.height);
+        const frame = this.textures.getFrame(targetTex);
+        const targetH = targetTex === p.helmetSprite ? 68 : p.height;
+        const targetW =
+          frame && frame.height > 0
+            ? Math.round((targetH * frame.width) / frame.height)
+            : p.width;
+        this.playerImage
+          .setTexture(targetTex)
+          .setDisplaySize(targetW, targetH)
+          .setY((p.height - targetH) / 2);
       }
       this.playerImage.setFlipX(!this.playerFacingRight);
     } else if (this.playerRect && this.playerVisor) {
@@ -1281,6 +1401,9 @@ export class GameScene extends Phaser.Scene {
 
     this.hearts -= 1;
     this.hitsTaken += 1;
+    if (this.firstHitSegment === null) {
+      this.firstHitSegment = this.currentSegmentId;
+    }
     playSfx(this, 'sfx_hit', { volume: 0.75 });
 
     this.cameras.main.shake(120, 0.007);
@@ -1521,12 +1644,11 @@ export class GameScene extends Phaser.Scene {
     g.lineStyle(2, 0x4ade80, 1);
     g.strokeRect(pBox.x, pBox.y, pBox.width, pBox.height);
 
-    // Static obstacles
+    // Static obstacles (grounded bottom-aligned footprint)
     g.lineStyle(1.5, 0xf59e0b, 0.85);
     for (const obs of this.world.obstacles) {
-      const ow = obs.width * 0.92;
-      const oh = obs.height * 0.92;
-      g.strokeRect(obs.x - ow / 2, obs.y - oh / 2, ow, oh);
+      const box = this.world.getObstacleHitbox(obs);
+      g.strokeRect(box.x, box.y, box.width, box.height);
     }
 
     // Bike hitboxes (including dynamic raincoat expansion & Boss)
@@ -1555,6 +1677,12 @@ export class GameScene extends Phaser.Scene {
       itemsCollected: { ...this.itemsCollected },
       triggeredEvent: this.eventManager.triggeredEvent,
       reachedSegment: this.reachedSegmentId,
+      firstHitSegment: this.firstHitSegment,
+      date: this.runContext.date,
+      routeId: this.runContext.routeId,
+      routeName: this.runContext.routeName,
+      mode: this.runContext.mode,
+      isChallenge: this.runContext.isChallenge,
     };
 
     this.scene.start('ResultScene', result);

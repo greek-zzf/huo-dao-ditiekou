@@ -1,0 +1,162 @@
+{
+  "bg_seg1_village": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_seg2_sidewalk": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_seg3_crosswalk": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_seg4_huaqiangbei": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_seg5_subway": {
+    "w": 1280,
+    "h": 720
+  },
+  "bike_boss": {
+    "w": 122,
+    "h": 164
+  },
+  "bike_cargo": {
+    "w": 156,
+    "h": 222
+  },
+  "bike_delivery": {
+    "w": 74,
+    "h": 86
+  },
+  "bike_dj": {
+    "w": 73,
+    "h": 86
+  },
+  "bike_normal": {
+    "w": 60,
+    "h": 86
+  },
+  "bike_normal_down": {
+    "w": 46,
+    "h": 86
+  },
+  "bike_normal_up": {
+    "w": 43,
+    "h": 86
+  },
+  "bike_passenger": {
+    "w": 77,
+    "h": 86
+  },
+  "bike_passenger_down": {
+    "w": 57,
+    "h": 90
+  },
+  "bike_passenger_up": {
+    "w": 43,
+    "h": 90
+  },
+  "bike_raincoat": {
+    "w": 72,
+    "h": 86
+  },
+  "bike_raincoat_down": {
+    "w": 68,
+    "h": 86
+  },
+  "bike_raincoat_up": {
+    "w": 67,
+    "h": 86
+  },
+  "bike_red_light_down": {
+    "w": 47,
+    "h": 86
+  },
+  "bike_red_light_up": {
+    "w": 58,
+    "h": 86
+  },
+  "bike_sidewalk": {
+    "w": 70,
+    "h": 86
+  },
+  "bike_wrong_way": {
+    "w": 71,
+    "h": 86
+  },
+  "fx_rain": {
+    "w": 256,
+    "h": 256
+  },
+  "fx_shout_ring": {
+    "w": 128,
+    "h": 128
+  },
+  "fx_star": {
+    "w": 33,
+    "h": 32
+  },
+  "item_changfen": {
+    "w": 36,
+    "h": 34
+  },
+  "item_helmet": {
+    "w": 33,
+    "h": 34
+  },
+  "item_milktea": {
+    "w": 23,
+    "h": 38
+  },
+  "obstacle_barrier": {
+    "w": 120,
+    "h": 70
+  },
+  "obstacle_courier_trike": {
+    "w": 92,
+    "h": 88
+  },
+  "obstacle_dropped_cargo": {
+    "w": 56,
+    "h": 46
+  },
+  "obstacle_parked_ebike": {
+    "w": 56,
+    "h": 52
+  },
+  "obstacle_shared_bike": {
+    "w": 60,
+    "h": 48
+  },
+  "player": {
+    "w": 48,
+    "h": 62
+  },
+  "player_helmet": {
+    "w": 32,
+    "h": 68
+  },
+  "player_hit": {
+    "w": 56,
+    "h": 62
+  },
+  "player_sprint": {
+    "w": 69,
+    "h": 62
+  },
+  "prop_checkpoint": {
+    "w": 118,
+    "h": 88
+  },
+  "prop_subway_gate": {
+    "w": 133,
+    "h": 180
+  },
+  "prop_traffic_light": {
+    "w": 75,
+    "h": 32
+  }
+}

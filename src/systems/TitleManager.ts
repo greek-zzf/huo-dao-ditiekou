@@ -1,0 +1,184 @@
+import rawTitles from '../config/titles.json';
+import rawTuning from '../config/tuning.json';
+import type {
+  RoastCondition,
+  RunResult,
+  TitleCondition,
+  TitleEntry,
+  TitlesConfig,
+  TuningConfig,
+} from '../types';
+import { getRouteById } from './DailyRouteManager';
+
+export const titlesConfig = rawTitles as TitlesConfig;
+const tuning = rawTuning as TuningConfig;
+
+function getEndGameSeconds(): number {
+  return tuning.clock.endHour * 3600 + tuning.clock.endMinute * 60;
+}
+
+export function getTotalItemsCollected(result: RunResult): number {
+  return (
+    (result.itemsCollected.changfen ?? 0) +
+    (result.itemsCollected.milktea ?? 0) +
+    (result.itemsCollected.helmet ?? 0)
+  );
+}
+
+/**
+ * Returns minutes early matching the HH:MM clock displayed on the share card
+ * (e.g. 08:57 -> 3 minutes before 09:00).
+ */
+export function getMinutesEarly(result: RunResult): number {
+  const endClockMin = tuning.clock.endHour * 60 + tuning.clock.endMinute;
+  const finishClockMin = Math.floor(Math.max(0, result.finalGameSeconds) / 60);
+  return Math.max(0, endClockMin - finishClockMin);
+}
+
+export function formatClockHHMM(totalGameSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalGameSeconds));
+  const hours = Math.floor(clamped / 3600);
+  const minutes = Math.floor((clamped % 3600) / 60);
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+export function getSegmentShortName(segmentId: number, routeId?: string): string {
+  const route = getRouteById(routeId);
+  return (
+    route.segments.find((s) => s.id === segmentId)?.shortName ??
+    `第${segmentId}段`
+  );
+}
+
+function matchesTitleCondition(condition: TitleCondition, result: RunResult): boolean {
+  const totalItems = getTotalItemsCollected(result);
+  const remainGameSec = Math.max(0, getEndGameSeconds() - result.finalGameSeconds);
+
+  switch (condition) {
+    case 'zero_hit_fast':
+      return (
+        result.ending === 'on_time' &&
+        result.hitsTaken === 0 &&
+        result.elapsedRealSec <= titlesConfig.fastTimeThresholdSec
+      );
+    case 'no_items_on_time':
+      return result.ending === 'on_time' && totalItems === 0;
+    case 'changfen_3_plus':
+      return (result.itemsCollected.changfen ?? 0) >= 3;
+    case 'rainstorm_on_time':
+      return result.ending === 'on_time' && result.triggeredEvent === 'rainstorm';
+    case 'near_miss_20_plus':
+      return result.nearMissCount >= 20;
+    case 'boss_ko':
+      return result.ending === 'sick_leave' && result.reachedSegment >= 5;
+    case 'last_minute_on_time':
+      return (
+        result.ending === 'on_time' &&
+        remainGameSec < titlesConfig.lastMinuteThresholdSec
+      );
+    case 'shout_over_10':
+      return result.shoutCount > 10;
+    case 'helmet_blocked':
+      return result.helmetBlocks > 0;
+    case 'saw_checkpoint':
+      return result.triggeredEvent === 'checkpoint';
+    case 'first_hit_seg1':
+      return result.firstHitSegment === 1;
+    case 'ending_sick_leave':
+      return result.ending === 'sick_leave';
+    case 'ending_late':
+      return result.ending === 'late';
+    case 'fallback':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Evaluates titles allowed for this ending in descending priority order
+ * so praise titles never appear on failure runs and vice versa.
+ */
+export function resolveTitleForRun(result: RunResult): TitleEntry {
+  const sorted = [...titlesConfig.titles]
+    .filter((entry) => entry.allowedEndings.includes(result.ending))
+    .sort((a, b) => b.priority - a.priority);
+
+  for (const entry of sorted) {
+    if (matchesTitleCondition(entry.condition, result)) {
+      return entry;
+    }
+  }
+
+  return (
+    sorted[sorted.length - 1] ?? {
+      id: result.ending === 'on_time' ? 'survivor' : result.ending,
+      title:
+        result.ending === 'on_time'
+          ? '今天活着到了'
+          : result.ending === 'sick_leave'
+            ? '来了就是深圳人，撞了也是'
+            : '全勤奖已阵亡',
+      subtitle: '',
+      priority: 1,
+      condition: 'fallback',
+      allowedEndings: [result.ending],
+    }
+  );
+}
+
+function matchesRoastCondition(when: RoastCondition | undefined, result: RunResult): boolean {
+  if (!when) return true;
+  if (when.endings && !when.endings.includes(result.ending)) return false;
+
+  const totalItems = getTotalItemsCollected(result);
+  const minutesEarly = getMinutesEarly(result);
+  const changfen = result.itemsCollected.changfen ?? 0;
+
+  if (when.minNearMiss !== undefined && result.nearMissCount < when.minNearMiss) return false;
+  if (when.maxNearMiss !== undefined && result.nearMissCount > when.maxNearMiss) return false;
+  if (when.minHits !== undefined && result.hitsTaken < when.minHits) return false;
+  if (when.maxHits !== undefined && result.hitsTaken > when.maxHits) return false;
+  if (when.minMinutesEarly !== undefined && minutesEarly < when.minMinutesEarly) return false;
+  if (when.maxMinutesEarly !== undefined && minutesEarly > when.maxMinutesEarly) return false;
+  if (when.minChangfen !== undefined && changfen < when.minChangfen) return false;
+  if (when.minShout !== undefined && result.shoutCount < when.minShout) return false;
+  if (when.maxItems !== undefined && totalItems > when.maxItems) return false;
+  if (when.maxElapsedSec !== undefined && result.elapsedRealSec > when.maxElapsedSec) return false;
+  return true;
+}
+
+/**
+ * Picks a roast template whose declarative numeric & ending conditions match the run.
+ */
+export function formatResultRoast(result: RunResult): string {
+  const remainGameSec = Math.max(0, Math.round(getEndGameSeconds() - result.finalGameSeconds));
+  const minutesEarly = getMinutesEarly(result);
+  const segName = getSegmentShortName(result.reachedSegment, result.routeId);
+
+  const matched = titlesConfig.roasts.filter((r) => matchesRoastCondition(r.when, result));
+  const endingFallback = titlesConfig.roasts.filter(
+    (r) => !r.when?.endings || r.when.endings.includes(result.ending),
+  );
+  const pool =
+    matched.length > 0
+      ? matched
+      : endingFallback.length > 0
+        ? endingFallback
+        : titlesConfig.roasts;
+
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  const template =
+    picked?.text ?? '离地铁口只差一段路，全勤奖说它等不了。';
+
+  return template
+    .replace(/\{擦肩次数\}|\{nearMiss\}/g, String(result.nearMissCount))
+    .replace(/\{被撞次数\}/g, String(result.hitsTaken))
+    .replace(/\{用时\}/g, result.elapsedRealSec.toFixed(1))
+    .replace(/\{分钟\}/g, String(minutesEarly))
+    .replace(/\{段号\}/g, String(result.reachedSegment))
+    .replace(/\{肠粉数\}/g, String(result.itemsCollected.changfen ?? 0))
+    .replace(/\{喊话次数\}/g, String(result.shoutCount))
+    .replace(/\{到达路段\}/g, segName)
+    .replace(/\{剩余秒数\}/g, String(remainGameSec));
+}

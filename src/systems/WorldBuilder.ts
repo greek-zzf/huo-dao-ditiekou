@@ -12,6 +12,7 @@ import type {
 import { depthFromFootY, hexToNumber } from '../types';
 import { hasTexture, playSfx } from './AssetManager';
 import { getSignText, linesConfig } from './LineManager';
+import { Rng } from './SeededRandom';
 
 export interface SignalLampPair {
   pedLamp: Phaser.GameObjects.Arc;
@@ -51,14 +52,17 @@ export class WorldBuilder {
 
   private readonly scene: Phaser.Scene;
   private readonly tuning: TuningConfig;
+  private readonly rng: Rng;
 
   constructor(
     scene: Phaser.Scene,
     tuning: TuningConfig,
     segmentConfigs: SegmentConfig[],
+    rng: Rng = Rng.unseeded(),
   ) {
     this.scene = scene;
     this.tuning = tuning;
+    this.rng = rng;
     this.computeLayout(segmentConfigs);
   }
 
@@ -484,7 +488,7 @@ export class WorldBuilder {
       if (hasTexture(this.scene, 'prop_subway_gate')) {
         this.scene.add
           .image(this.finishX + 75, midY, 'prop_subway_gate')
-          .setDisplaySize(120, 240)
+          .setDisplaySize(133, 180)
           .setDepth(6);
       } else {
         // Stylized subway turnstiles in greybox
@@ -555,15 +559,17 @@ export class WorldBuilder {
     if (hasTexture(this.scene, 'prop_traffic_light')) {
       this.scene.add
         .image(x, y, 'prop_traffic_light')
-        .setDisplaySize(56, 26)
+        .setDisplaySize(75, 32)
         .setDepth(15);
-    } else {
-      this.scene.add
-        .rectangle(x, y, 56, 26, 0x0f172a)
-        .setStrokeStyle(2, 0x64748b)
-        .setDepth(15);
+      const pedLamp = this.scene.add.circle(x - 23, y, 8.5, 0x22c55e).setDepth(16);
+      const vehLamp = this.scene.add.circle(x + 23, y, 8.5, 0xef4444).setDepth(16);
+      this.signalLamps.push({ pedLamp, vehLamp });
+      return;
     }
-
+    this.scene.add
+      .rectangle(x, y, 56, 26, 0x0f172a)
+      .setStrokeStyle(2, 0x64748b)
+      .setDepth(15);
     const pedLamp = this.scene.add.circle(x - 13, y, 8, 0x22c55e).setDepth(16);
     const vehLamp = this.scene.add.circle(x + 13, y, 8, 0xef4444).setDepth(16);
     this.signalLamps.push({ pedLamp, vehLamp });
@@ -577,13 +583,20 @@ export class WorldBuilder {
       const midY = (seg.playableTop + seg.playableBottom) / 2;
       const seamHalf = 74; // ~148px clear center seam ("只留一条缝")
 
-      for (let x = seg.startX + 46; x < seg.startX + bw - 30; x += spec.width + 14) {
-        // Two rows on top, two rows on bottom
-        for (let y = seg.playableTop + spec.height / 2 + 4; y < midY - seamHalf - spec.height / 2; y += spec.height + 8) {
-          this.addObstacle('parked_ebike', x + Phaser.Math.Between(-4, 4), y, seg.id);
+      for (let x = seg.startX + 46; x < seg.startX + bw - 26; x += spec.width + 6) {
+        // Upper parked cluster (respecting ground footprint)
+        const topEdge = seg.playableTop + spec.height / 2 + 4;
+        const topInner = midY - seamHalf - spec.height / 2;
+        this.addObstacle('parked_ebike', x + this.rng.between(-3, 3), topEdge, seg.id);
+        if (topInner - topEdge >= 32) {
+          this.addObstacle('parked_ebike', x + this.rng.between(-3, 3), topInner, seg.id);
         }
-        for (let y = midY + seamHalf + spec.height / 2; y < seg.playableBottom - spec.height / 2 - 4; y += spec.height + 8) {
-          this.addObstacle('parked_ebike', x + Phaser.Math.Between(-4, 4), y, seg.id);
+        // Lower parked cluster
+        const botInner = midY + seamHalf + spec.height / 2;
+        const botEdge = seg.playableBottom - spec.height / 2 - 4;
+        this.addObstacle('parked_ebike', x + this.rng.between(-3, 3), botInner, seg.id);
+        if (botEdge - botInner >= 32) {
+          this.addObstacle('parked_ebike', x + this.rng.between(-3, 3), botEdge, seg.id);
         }
       }
       return;
@@ -597,7 +610,7 @@ export class WorldBuilder {
     }
     if (flatList.length === 0) return;
 
-    Phaser.Utils.Array.Shuffle(flatList);
+    this.rng.shuffle(flatList);
 
     // Safe X intervals for obstacles inside this segment
     let minX = seg.startX + 260;
@@ -625,11 +638,11 @@ export class WorldBuilder {
         let x: number;
         if (crosswalkZones.length > 0) {
           const z = crosswalkZones[i % crosswalkZones.length];
-          x = Phaser.Math.FloatBetween(z[0], z[1]);
+          x = this.rng.floatBetween(z[0], z[1]);
         } else {
           const slotStart = minX + i * slotStep;
           const slotEnd = Math.min(maxX, slotStart + slotStep - 30);
-          x = Phaser.Math.FloatBetween(slotStart, Math.max(slotStart + 10, slotEnd));
+          x = this.rng.floatBetween(slotStart, Math.max(slotStart + 10, slotEnd));
         }
 
         const marginY = spec.height / 2 + 12;
@@ -637,11 +650,11 @@ export class WorldBuilder {
         let y: number;
         if (kind === 'construction_barrier') {
           y =
-            Math.random() < 0.5
-              ? seg.playableTop + marginY + Phaser.Math.FloatBetween(0, 32)
-              : seg.playableBottom - marginY - Phaser.Math.FloatBetween(0, 32);
+            this.rng.next() < 0.5
+              ? seg.playableTop + marginY + this.rng.floatBetween(0, 32)
+              : seg.playableBottom - marginY - this.rng.floatBetween(0, 32);
         } else {
-          y = Phaser.Math.FloatBetween(
+          y = this.rng.floatBetween(
             seg.playableTop + marginY,
             seg.playableBottom - marginY,
           );
@@ -915,7 +928,7 @@ export class WorldBuilder {
   }
 
   private populateSegmentPickups(seg: SegmentRuntime): void {
-    const count = Phaser.Math.Between(seg.items.countMin, seg.items.countMax);
+    const count = this.rng.between(seg.items.countMin, seg.items.countMax);
     if (count <= 0 || seg.items.pool.length === 0) return;
 
     const minX =
@@ -930,12 +943,12 @@ export class WorldBuilder {
     const step = (maxX - minX) / Math.max(1, count);
     for (let i = 0; i < count; i++) {
       const kind: ItemKind =
-        seg.items.pool[Math.floor(Math.random() * seg.items.pool.length)];
+        this.rng.pick(seg.items.pool) ?? seg.items.pool[0];
       const spec = this.tuning.items.specs[kind];
 
       for (let attempt = 0; attempt < 20; attempt++) {
-        const x = Phaser.Math.FloatBetween(minX + i * step, minX + (i + 1) * step);
-        const y = Phaser.Math.FloatBetween(
+        const x = this.rng.floatBetween(minX + i * step, minX + (i + 1) * step);
+        const y = this.rng.floatBetween(
           seg.playableTop + 42,
           seg.playableBottom - 42,
         );
@@ -972,9 +985,15 @@ export class WorldBuilder {
     container.add(halo);
 
     if (hasTexture(this.scene, spec.sprite)) {
+      const frame = this.scene.textures.getFrame(spec.sprite);
+      const dispH = spec.size + 4;
+      const dispW =
+        frame && frame.height > 0
+          ? Math.round((dispH * frame.width) / frame.height)
+          : spec.size;
       const img = this.scene.add
         .image(0, 0, spec.sprite)
-        .setDisplaySize(spec.size, spec.size);
+        .setDisplaySize(dispW, dispH);
       container.add(img);
     } else {
       const badge = this.scene.add
@@ -998,7 +1017,7 @@ export class WorldBuilder {
       size: spec.size,
       collected: false,
       visual: container,
-      bobPhase: Math.random() * Phaser.Math.TAU,
+      bobPhase: this.rng.next() * Phaser.Math.TAU,
     };
     this.pickups.push(entity);
     return entity;
@@ -1090,6 +1109,31 @@ export class WorldBuilder {
   }
 
   /**
+   * Bottom-aligned ground-contact collision box for static obstacles so tall sprites
+   * (courier trike, construction barriers, parked bikes) only block their lower footprint.
+   */
+  public getObstacleHitbox(obs: StaticObstacleEntity): Phaser.Geom.Rectangle {
+    const scaleYMap: Record<ObstacleKind, number> = {
+      shared_bike: 0.56,
+      parked_ebike: 0.54,
+      construction_barrier: 0.52,
+      courier_trike: 0.50,
+      dropped_cargo: 0.62,
+    };
+    const scaleXMap: Record<ObstacleKind, number> = {
+      shared_bike: 0.86,
+      parked_ebike: 0.84,
+      construction_barrier: 0.92,
+      courier_trike: 0.86,
+      dropped_cargo: 0.88,
+    };
+    const w = obs.width * (scaleXMap[obs.kind] ?? 0.88);
+    const h = obs.height * (scaleYMap[obs.kind] ?? 0.56);
+    const footY = obs.y + obs.height / 2;
+    return new Phaser.Geom.Rectangle(obs.x - w / 2, footY - h, w, h);
+  }
+
+  /**
    * Resolves AABB collision between the player and all static obstacles (and locked Boss gate).
    */
   public resolvePlayerCollisions(
@@ -1110,10 +1154,11 @@ export class WorldBuilder {
     }
 
     for (const obs of this.obstacles) {
-      const ox = obs.x;
-      const oy = obs.y;
-      const ohw = obs.width * 0.46;
-      const ohh = obs.height * 0.46;
+      const box = this.getObstacleHitbox(obs);
+      const ox = box.centerX;
+      const oy = box.centerY;
+      const ohw = box.width / 2;
+      const ohh = box.height / 2;
 
       const dx = outX - ox;
       const dy = outY - oy;

@@ -113,8 +113,8 @@
     "minPassableGap": 118,
     "specs": {
       "shared_bike": {
-        "width": 48,
-        "height": 32,
+        "width": 60,
+        "height": 48,
         "color": "#84cc16",
         "accentColor": "#ecfccb",
         "label": "共享单车",
@@ -122,7 +122,7 @@
       },
       "construction_barrier": {
         "width": 120,
-        "height": 44,
+        "height": 70,
         "color": "#f59e0b",
         "accentColor": "#1e293b",
         "label": "施工围挡",
@@ -130,23 +130,23 @@
       },
       "courier_trike": {
         "width": 92,
-        "height": 56,
+        "height": 88,
         "color": "#64748b",
         "accentColor": "#f97316",
         "label": "快递三轮",
         "sprite": "obstacle_courier_trike"
       },
       "dropped_cargo": {
-        "width": 48,
-        "height": 44,
+        "width": 56,
+        "height": 46,
         "color": "#e2e8f0",
         "accentColor": "#fb923c",
         "label": "掉落货物",
         "sprite": "obstacle_dropped_cargo"
       },
       "parked_ebike": {
-        "width": 48,
-        "height": 32,
+        "width": 56,
+        "height": 52,
         "color": "#475569",
         "accentColor": "#cbd5e1",
         "label": "停放电鸡",

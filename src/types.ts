@@ -400,6 +400,32 @@ export interface SegmentConfig {
   bossArena?: SegmentBossConfig;
 }
 
+export interface RouteBossConfig {
+  id: BikeId;
+  name: string;
+}
+
+export interface RouteConfig {
+  id: string;
+  name: string;
+  subtitle: string;
+  boss: RouteBossConfig;
+  possibleEvents: RandomEventId[];
+  segments: SegmentConfig[];
+}
+
+export type RunMode = 'daily' | 'archive';
+
+export interface RunContext {
+  date: string;
+  routeId: string;
+  routeName: string;
+  bossId: BikeId;
+  bossName: string;
+  mode: RunMode;
+  isChallenge?: boolean;
+}
+
 export interface SegmentRuntime extends SegmentConfig {
   startX: number;
   endX: number;
@@ -452,6 +478,105 @@ export interface RunResult {
   itemsCollected: Record<ItemKind, number>;
   triggeredEvent: RandomEventId | null;
   reachedSegment: number;
+  firstHitSegment: number | null;
+  date: string;
+  routeId: string;
+  routeName: string;
+  mode: RunMode;
+  isChallenge?: boolean;
+}
+
+export type TitleCondition =
+  | 'zero_hit_fast'
+  | 'no_items_on_time'
+  | 'changfen_3_plus'
+  | 'rainstorm_on_time'
+  | 'near_miss_20_plus'
+  | 'boss_ko'
+  | 'last_minute_on_time'
+  | 'shout_over_10'
+  | 'helmet_blocked'
+  | 'saw_checkpoint'
+  | 'first_hit_seg1'
+  | 'ending_sick_leave'
+  | 'ending_late'
+  | 'fallback';
+
+export interface TitleEntry {
+  id: string;
+  title: string;
+  subtitle: string;
+  priority: number;
+  condition: TitleCondition;
+  allowedEndings: EndingType[];
+}
+
+export interface RoastCondition {
+  endings?: EndingType[];
+  minNearMiss?: number;
+  maxNearMiss?: number;
+  minHits?: number;
+  maxHits?: number;
+  minMinutesEarly?: number;
+  maxMinutesEarly?: number;
+  minChangfen?: number;
+  minShout?: number;
+  maxItems?: number;
+  maxElapsedSec?: number;
+}
+
+export interface RoastTemplate {
+  id: string;
+  text: string;
+  when?: RoastCondition;
+}
+
+export type ShareCardVariant = 'wechat' | 'xiaohongshu';
+
+export interface TitlesConfig {
+  fastTimeThresholdSec: number;
+  lastMinuteThresholdSec: number;
+  titles: TitleEntry[];
+  roasts: RoastTemplate[];
+}
+
+export interface ShareConfig {
+  authorName: string;
+  authorUrl: string;
+  gameUrl: string;
+  displayUrl: string;
+  cardFooterTip: string;
+}
+
+export interface ChallengeInfo {
+  ending: EndingType;
+  elapsedRealSec: number;
+  hitsTaken: number;
+  nearMissCount: number;
+  date: string;
+  routeId: string;
+}
+
+export interface BestRecord {
+  ending: EndingType;
+  elapsedRealSec: number;
+  hitsTaken: number;
+  nearMissCount: number;
+  score: number;
+  reachedSegment: number;
+  title: string;
+  savedAt: number;
+  date?: string;
+  routeId?: string;
+  routeName?: string;
+}
+
+export interface PlayedRouteHistory {
+  routeId: string;
+  firstPlayedDate: string;
+  lastPlayedDate: string;
+  playedDates: string[];
+  playCount: number;
 }
 
 export function hexToNumber(hex: string): number {

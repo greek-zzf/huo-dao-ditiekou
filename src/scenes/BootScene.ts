@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import rawTuning from '../config/tuning.json';
 import type { TuningConfig } from '../types';
-import { probeAvailableAssets, queueAvailableAssets } from '../systems/AssetManager';
+import { initMuteState, probeAvailableAssets, queueAvailableAssets, unlockAudioOnGesture } from '../systems/AssetManager';
 import { getLoadingTip, linesConfig } from '../systems/LineManager';
 
 const tuning = rawTuning as TuningConfig;
@@ -15,6 +15,7 @@ export class BootScene extends Phaser.Scene {
 
   public create(): void {
     this.transitioned = false;
+    initMuteState(this);
     const { width, height } = this.scale;
     this.cameras.main.setBackgroundColor(tuning.display.backgroundColor);
 
@@ -77,6 +78,7 @@ export class BootScene extends Phaser.Scene {
     // Allow instant skip if player presses any key or clicks after assets ready
     let assetsReady = false;
     const trySkip = () => {
+      unlockAudioOnGesture(this);
       if (assetsReady) this.goTitle();
     };
     this.input.once(Phaser.Input.Events.POINTER_DOWN, trySkip);

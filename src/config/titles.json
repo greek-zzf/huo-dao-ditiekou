@@ -1,0 +1,210 @@
+{
+  "fastTimeThresholdSec": 85,
+  "lastMinuteThresholdSec": 60,
+  "titles": [
+    {
+      "id": "flash",
+      "title": "深南大道闪电侠",
+      "subtitle": "0 撞击飞速打卡，连外卖小哥都看不清你尾灯",
+      "priority": 100,
+      "condition": "zero_hit_fast",
+      "allowedEndings": ["on_time"]
+    },
+    {
+      "id": "fasting",
+      "title": "空腹通勤人",
+      "subtitle": "一路上啥都没吃啥都没捡，全靠早八怨气硬扛",
+      "priority": 92,
+      "condition": "no_items_on_time",
+      "allowedEndings": ["on_time"]
+    },
+    {
+      "id": "changfen_life",
+      "title": "肠粉续命",
+      "subtitle": "一局干了 3 份以上肠粉，与其说上班不如说觅食",
+      "priority": 88,
+      "condition": "changfen_3_plus",
+      "allowedEndings": ["on_time"]
+    },
+    {
+      "id": "rain_hero",
+      "title": "风雨无阻打工人",
+      "subtitle": "突降暴雨都没挡住你打卡，公司应该发把伞",
+      "priority": 85,
+      "condition": "rainstorm_on_time",
+      "allowedEndings": ["on_time"]
+    },
+    {
+      "id": "dancer",
+      "title": "电鸡缝里的舞者",
+      "subtitle": "和电鸡贴身擦肩 20 次以上，步法堪比街舞决赛",
+      "priority": 80,
+      "condition": "near_miss_20_plus",
+      "allowedEndings": ["on_time"]
+    },
+    {
+      "id": "boss_ko",
+      "title": "倒在了地铁口",
+      "subtitle": "都看见闸机了，偏偏被电鸡之王送回医院",
+      "priority": 76,
+      "condition": "boss_ko",
+      "allowedEndings": ["sick_leave"]
+    },
+    {
+      "id": "last_minute",
+      "title": "卡点之王",
+      "subtitle": "离 9:00 不到 1 分钟压哨打卡，心脏和全勤奖都抖了一下",
+      "priority": 72,
+      "condition": "last_minute_on_time",
+      "allowedEndings": ["on_time"]
+    },
+    {
+      "id": "loud_voice",
+      "title": "嗓门比喇叭大",
+      "subtitle": "一路喊了超过 10 嗓子，嗓子哑了但路让开了",
+      "priority": 68,
+      "condition": "shout_over_10",
+      "allowedEndings": ["on_time"]
+    },
+    {
+      "id": "helmet_wisdom",
+      "title": "行人戴头盔，深圳人的智慧",
+      "subtitle": "用头盔硬吃一撞毫发无伤，防御力拉满",
+      "priority": 64,
+      "condition": "helmet_blocked",
+      "allowedEndings": ["on_time"]
+    },
+    {
+      "id": "checkpoint_witness",
+      "title": "见证电鸡集体掉头",
+      "subtitle": "亲眼目睹前方查车名场面，全场一秒切倒车档",
+      "priority": 60,
+      "condition": "saw_checkpoint",
+      "allowedEndings": ["on_time"]
+    },
+    {
+      "id": "seg1_hit",
+      "title": "出门就是一个下马威",
+      "subtitle": "还没走出城中村就被拐角电鸡教育了一顿",
+      "priority": 55,
+      "condition": "first_hit_seg1",
+      "allowedEndings": ["sick_leave", "late"]
+    },
+    {
+      "id": "sick_leave",
+      "title": "来了就是深圳人，撞了也是",
+      "subtitle": "集齐 3 次卡通撞飞，今日打卡改为请病假",
+      "priority": 30,
+      "condition": "ending_sick_leave",
+      "allowedEndings": ["sick_leave"]
+    },
+    {
+      "id": "late",
+      "title": "全勤奖已阵亡",
+      "subtitle": "9:00 铃响时你还在路上，这个月白干了",
+      "priority": 20,
+      "condition": "ending_late",
+      "allowedEndings": ["late"]
+    },
+    {
+      "id": "survivor",
+      "title": "今天活着到了",
+      "subtitle": "没啥花哨的，平安走进地铁口就是胜利",
+      "priority": 10,
+      "condition": "fallback",
+      "allowedEndings": ["on_time"]
+    }
+  ],
+  "roasts": [
+    {
+      "id": "roast_win_nearmiss_colleagues",
+      "text": "今天你和 {擦肩次数} 辆电鸡擦肩而过，比这个月和同事说的话还多。",
+      "when": { "endings": ["on_time"], "minNearMiss": 10 }
+    },
+    {
+      "id": "roast_win_early_delivery",
+      "text": "提前 {分钟} 分钟打卡，今天的你比外卖还快。",
+      "when": { "endings": ["on_time"], "minMinutesEarly": 1 }
+    },
+    {
+      "id": "roast_win_zero_hit",
+      "text": "0 次被撞、{擦肩次数} 次险过，建议深南大道给你发个荣誉走位证。",
+      "when": { "endings": ["on_time"], "maxHits": 0 }
+    },
+    {
+      "id": "roast_win_hits_hard",
+      "text": "一路被撞 {被撞次数} 次还准时打卡，这全勤奖拿得比命还硬。",
+      "when": { "endings": ["on_time"], "minHits": 1 }
+    },
+    {
+      "id": "roast_win_last_minute",
+      "text": "离 9:00 只剩 {剩余秒数} 秒压哨进站，连闸机都为你松了一口气。",
+      "when": { "endings": ["on_time"], "maxMinutesEarly": 1 }
+    },
+    {
+      "id": "roast_win_changfen",
+      "text": "这趟早高峰干了 {肠粉数} 份肠粉，打卡成功一半靠腿，一半靠米浆。",
+      "when": { "endings": ["on_time"], "minChangfen": 1 }
+    },
+    {
+      "id": "roast_win_loud",
+      "text": "一路喊了 {喊话次数} 声“看路啊”，喇叭听了都想给你让半条道。",
+      "when": { "endings": ["on_time"], "minShout": 5 }
+    },
+    {
+      "id": "roast_win_no_items",
+      "text": "空腹走完 {用时} 秒早高峰还准时打卡，打工人真是铁打的。",
+      "when": { "endings": ["on_time"], "maxItems": 0 }
+    },
+    {
+      "id": "roast_win_base",
+      "text": "用了 {用时} 秒平安走进地铁口，今天的工资保住了。",
+      "when": { "endings": ["on_time"] }
+    },
+    {
+      "id": "roast_sick_warmup",
+      "text": "在深圳通勤，被撞 {被撞次数} 次只能算热身。",
+      "when": { "endings": ["sick_leave"], "minHits": 3 }
+    },
+    {
+      "id": "roast_sick_segment",
+      "text": "倒在第 {段号} 段·{到达路段}，老板问怎么请假，你说被冰箱电鸡逼停了。",
+      "when": { "endings": ["sick_leave"] }
+    },
+    {
+      "id": "roast_sick_nearmiss",
+      "text": "都躲过 {擦肩次数} 辆电鸡了，还是在第 {段号} 段·{到达路段}交代了。",
+      "when": { "endings": ["sick_leave"], "minNearMiss": 10 }
+    },
+    {
+      "id": "roast_sick_fast_ko",
+      "text": "才坚持 {用时} 秒就被撞满 {被撞次数} 次，今天还是点份肠粉躺平吧。",
+      "when": { "endings": ["sick_leave"], "maxElapsedSec": 35 }
+    },
+    {
+      "id": "roast_sick_base",
+      "text": "被撞 {被撞次数} 次原地冒星星，今日份病假条已自动生成。",
+      "when": { "endings": ["sick_leave"] }
+    },
+    {
+      "id": "roast_late_close",
+      "text": "离地铁口只差一段路，全勤奖说它等不了。",
+      "when": { "endings": ["late"] }
+    },
+    {
+      "id": "roast_late_segment",
+      "text": "9:00 准点响起，第 {段号} 段·{到达路段}成了你全勤奖的终点。",
+      "when": { "endings": ["late"] }
+    },
+    {
+      "id": "roast_late_hits",
+      "text": "路上被撞 {被撞次数} 次耽误了行程，晚到一分钟，扣钱一整天。",
+      "when": { "endings": ["late"], "minHits": 1 }
+    },
+    {
+      "id": "roast_late_nearmiss",
+      "text": "躲了 {擦肩次数} 辆电鸡还是没跑赢 9:00，建议明天早出门 5 分钟。",
+      "when": { "endings": ["late"], "minNearMiss": 10 }
+    }
+  ]
+}

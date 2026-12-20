@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 """
-Process raw illustrations from art-raw/ into game-ready transparent @2x PNGs in public/assets/.
+Process all raw illustrations from art-raw/ into game-ready WebP assets in public/assets/.
 
-Features:
-1. Handles JPEG-saved-as-PNG white backgrounds with configurable near-white tolerance.
-2. Edge-connected flood-fill background removal (preserves white shirts, eyes, helmets, fridge).
-3. Anti-fringe defringing along outer edges to avoid white halos on dark road backgrounds.
-4. Tight crop to visible content + proportional scaling (no transparent padding to force aspect ratio).
+Handles:
+1. Backgrounds (bg_seg*): Resize to 1280x720 (no bg removal, no crop), apply perspective
+   tile-straightening on sidewalk & subway plaza strips so horizontal TileSprite looping
+   has no V-shaped seam, encode as compact WebP.
+2. Rain FX (fx_rain): Convert dark charcoal background to transparent alpha via luminance
+   keying so diagonal white rain streaks overlay cleanly without darkening the whole screen.
+3. Shout Ring FX (fx_shout_ring): Global near-white removal so enclosed interior ring gaps
+   are truly transparent.
+4. All sprites (player, bikes, items, obstacles, props, fx_star): Edge-connected flood-fill
+   white background removal + targeted interior hole punching (wheel spokes, frames, chin
+   straps, barrier legs) + anti-fringe defringing + tight crop + proportional @2x WebP export.
+5. Prints exact @1x game dimensions and total size against the 3 MB combined budget.
 """
 
 from __future__ import annotations
@@ -14,31 +21,111 @@ from __future__ import annotations
 import argparse
 from collections import deque
 from pathlib import Path
+import json
 import numpy as np
 from PIL import Image
 
-# Target in-game @1x heights (output PNGs are rendered at @2x for crisp display).
-# Scaled so every character's head/face width is unified (~29px @1x).
-# Width is computed strictly from each image's cropped aspect ratio.
-TARGET_GAME_HEIGHTS: dict[str, int] = {
-    "player": 62,
-    "bike_normal": 86,
-    "bike_delivery": 86,
-    "bike_cargo": 222,
+BG_KEYS = {
+    "bg_seg1_village",
+    "bg_seg2_sidewalk",
+    "bg_seg3_crosswalk",
+    "bg_seg4_huaqiangbei",
+    "bg_seg5_subway",
 }
 
-# Optional safe zones (normalized x0, y0, x1, y1 within the cropped sprite bbox)
-# where enclosed pure-white (mean RGB >= 247, chroma <= 6) pockets are punched as
-# transparent background holes (e.g., wheel spokes, scooter frame/leg gaps, rear racks).
-# Keeps eyes, teeth, white shirts, headlights, fridge, and mattress completely intact.
+# Perspective tile straightening for backgrounds whose floor tiles slant outward from center.
+# (y_top_720, y_bot_720, d_top_ref, d_bot_ref, y_ref_bot, n_tiles_out)
+BG_TILE_UNWARP: dict[str, tuple[int, int, float, float, int, int]] = {
+    "bg_seg2_sidewalk": (221, 577, 61.0, 69.0, 544, 18),
+    "bg_seg5_subway": (272, 646, 59.0, 87.0, 611, 14),
+}
+
+GLOBAL_WHITE_KEYS = {"fx_shout_ring"}
+DARK_LUMA_ALPHA_KEYS = {"fx_rain"}
+
+# Target in-game @1x heights (output WebP assets are rendered at @2x for crisp display).
+# Scaled so human heads/bodies match consistently across player, bikes, and riders.
+# Width is ALWAYS computed strictly from each image's cropped aspect ratio.
+TARGET_GAME_HEIGHTS: dict[str, int] = {
+    # Player
+    "player": 62,
+    "player_sprint": 62,
+    "player_hit": 62,
+    "player_helmet": 68,
+    # Horizontal bikes
+    "bike_normal": 86,
+    "bike_delivery": 86,
+    "bike_sidewalk": 86,
+    "bike_wrong_way": 86,
+    "bike_dj": 86,
+    "bike_passenger": 86,
+    "bike_raincoat": 86,
+    "bike_cargo": 222,
+    "bike_boss": 164,
+    # Vertical bikes (dedicated _down / _up sprites)
+    "bike_normal_down": 86,
+    "bike_normal_up": 86,
+    "bike_red_light_down": 86,
+    "bike_red_light_up": 86,
+    "bike_passenger_down": 90,
+    "bike_passenger_up": 90,
+    "bike_raincoat_down": 86,
+    "bike_raincoat_up": 86,
+    # Items
+    "item_changfen": 34,
+    "item_milktea": 38,
+    "item_helmet": 34,
+    # Static obstacles
+    "obstacle_shared_bike": 48,
+    "obstacle_parked_ebike": 52,
+    "obstacle_dropped_cargo": 46,
+    "obstacle_barrier": 70,
+    "obstacle_courier_trike": 88,
+    # World props
+    "prop_checkpoint": 88,
+    "prop_subway_gate": 180,
+    "prop_traffic_light": 32,
+    # FX
+    "fx_star": 32,
+    "fx_shout_ring": 128,
+}
+
+# Safe normalized zones (x0, y0, x1, y1) inside the cropped bbox where enclosed
+# pure neutral white pockets (min RGB >= 247, chroma <= 6) are punched transparent.
 INTERIOR_HOLE_ZONES: dict[str, list[tuple[float, float, float, float]]] = {
     "bike_normal": [(0.0, 0.44, 1.0, 1.0)],
     "bike_delivery": [(0.0, 0.44, 1.0, 1.0)],
+    "bike_sidewalk": [(0.0, 0.46, 1.0, 1.0)],
+    "bike_wrong_way": [(0.0, 0.46, 1.0, 1.0)],
+    "bike_dj": [(0.0, 0.48, 1.0, 1.0)],
+    "bike_passenger": [(0.0, 0.56, 1.0, 1.0)],
+    "bike_raincoat": [(0.0, 0.56, 1.0, 1.0)],
+    "bike_normal_down": [(0.0, 0.56, 1.0, 1.0)],
+    "bike_normal_up": [(0.0, 0.56, 1.0, 1.0)],
+    "bike_red_light_down": [(0.0, 0.56, 1.0, 1.0)],
+    "bike_red_light_up": [(0.0, 0.56, 1.0, 1.0)],
+    "bike_passenger_down": [(0.0, 0.62, 1.0, 1.0)],
+    "bike_passenger_up": [(0.0, 0.62, 1.0, 1.0)],
+    "bike_raincoat_down": [(0.0, 0.62, 1.0, 1.0)],
+    "bike_raincoat_up": [(0.0, 0.62, 1.0, 1.0)],
     "bike_cargo": [
-        (0.0, 0.68, 1.0, 1.0),    # front/rear wheels, spokes, lower bike frame
-        (0.0, 0.60, 0.32, 0.68),  # gap between handlebar, arms, and front fork
-        (0.56, 0.62, 1.0, 0.68),  # rear rack bars below cargo
+        (0.0, 0.68, 1.0, 1.0),
+        (0.0, 0.60, 0.32, 0.68),
+        (0.56, 0.62, 1.0, 0.68),
     ],
+    "bike_boss": [
+        (0.0, 0.60, 1.0, 1.0),
+    ],
+    "obstacle_shared_bike": [(0.0, 0.0, 1.0, 1.0)],
+    "obstacle_barrier": [(0.0, 0.32, 1.0, 1.0)],
+    "obstacle_parked_ebike": [(0.0, 0.35, 1.0, 1.0)],
+    "obstacle_courier_trike": [(0.0, 0.52, 1.0, 1.0)],
+    "item_helmet": [(0.15, 0.55, 0.85, 1.0)],
+    "prop_checkpoint": [(0.0, 0.30, 1.0, 1.0)],
+    "player": [(0.0, 0.55, 1.0, 1.0)],
+    "player_sprint": [(0.0, 0.55, 1.0, 1.0)],
+    "player_hit": [(0.0, 0.55, 1.0, 1.0)],
+    "player_helmet": [(0.0, 0.55, 1.0, 1.0)],
 }
 
 
@@ -114,15 +201,14 @@ def punch_interior_holes(
                 visited[cy, cx + 1] = True
                 q.append((cy, cx + 1))
 
-        if len(pts) < 40:
+        if len(pts) < 35:
             continue
         cy_mean = sum(p[0] for p in pts) / len(pts)
         cx_mean = sum(p[1] for p in pts) / len(pts)
         nx = (cx_mean - x0) / cw
         ny = (cy_mean - y0) / ch
 
-        in_zone = any(zx0 <= nx <= zx1 and zy0 <= ny <= zy1 for zx0, zy0, zx1, zy1 in zones)
-        if not in_zone:
+        if not any(zx0 <= nx <= zx1 and zy0 <= ny <= zy1 for zx0, zy0, zx1, zy1 in zones):
             continue
 
         ys_arr = [p[0] for p in pts]
@@ -130,8 +216,7 @@ def punch_interior_holes(
         mean_rgb = rgb[ys_arr, xs_arr].mean(axis=0)
         mean_min = float(mean_rgb.min())
         mean_chroma = float(mean_rgb.max() - mean_rgb.min())
-        # Pure neutral white interior background pocket (excludes shaded headlights / shirts / cargo)
-        if mean_min >= 247.0 and mean_chroma <= 6.0:
+        if mean_min >= 246.0 and mean_chroma <= 7.0:
             out_bg[ys_arr, xs_arr] = True
 
     return out_bg
@@ -143,6 +228,7 @@ def remove_white_background(
     chroma_tol: int = 24,
     defringe_passes: int = 2,
     hole_zones: list[tuple[float, float, float, float]] | None = None,
+    global_white: bool = False,
 ) -> Image.Image:
     rgb = np.array(img.convert("RGB"), dtype=np.int16)
     h, w, _ = rgb.shape
@@ -151,36 +237,33 @@ def remove_white_background(
     max_c = np.maximum(np.maximum(r, g), b)
     min_c = np.minimum(np.minimum(r, g), b)
     chroma = max_c - min_c
-
-    # Near-white predicate with tolerance for JPEG compression artifacts
     near_white = (min_c >= 255 - tol) & (chroma <= chroma_tol)
 
-    # Seed flood-fill from all 4 outer borders
-    border_seeds: list[tuple[int, int]] = []
-    for x in range(w):
-        if near_white[0, x]:
-            border_seeds.append((0, x))
-        if near_white[h - 1, x]:
-            border_seeds.append((h - 1, x))
-    for y in range(h):
-        if near_white[y, 0]:
-            border_seeds.append((y, 0))
-        if near_white[y, w - 1]:
-            border_seeds.append((y, w - 1))
+    if global_white:
+        bg = near_white
+    else:
+        border_seeds: list[tuple[int, int]] = []
+        for x in range(w):
+            if near_white[0, x]:
+                border_seeds.append((0, x))
+            if near_white[h - 1, x]:
+                border_seeds.append((h - 1, x))
+        for y in range(h):
+            if near_white[y, 0]:
+                border_seeds.append((y, 0))
+            if near_white[y, w - 1]:
+                border_seeds.append((y, w - 1))
 
-    bg = flood_fill_mask(near_white, border_seeds)
-    if hole_zones:
-        bg = punch_interior_holes(rgb, bg, near_white, hole_zones)
+        bg = flood_fill_mask(near_white, border_seeds)
+        if hole_zones:
+            bg = punch_interior_holes(rgb, bg, near_white, hole_zones)
 
     alpha = np.where(bg, 0, 255).astype(np.uint8)
     out_rgb = rgb.astype(np.float32)
 
-    # Soft defringing on 1-2px outer anti-aliased halo pixels adjacent to removed background.
-    # For thick dark outlines blended with white, un-premultiply white contribution so edges stay crisp.
     luma = 0.299 * out_rgb[:, :, 0] + 0.587 * out_rgb[:, :, 1] + 0.114 * out_rgb[:, :, 2]
     for _ in range(defringe_passes):
         transparent = alpha == 0
-        # 4-connected neighbor of any transparent pixel
         adj = np.zeros((h, w), dtype=bool)
         adj[1:, :] |= transparent[:-1, :]
         adj[:-1, :] |= transparent[1:, :]
@@ -188,22 +271,39 @@ def remove_white_background(
         adj[:, :-1] |= transparent[:, 1:]
 
         edge = adj & (~transparent)
-        # Light achromatic fringe pixels along the boundary
         fringe = edge & (chroma <= chroma_tol + 12) & (luma >= 140)
         if not np.any(fringe):
             break
 
-        # Map luma [140..255] -> alpha [220..0] smoothly, and darken residual white spill
         t = np.clip((255.0 - luma[fringe]) / (255.0 - 110.0), 0.0, 1.0)
         new_a = np.where(luma[fringe] >= 255 - tol - 14, 0, (t * 255.0)).astype(np.uint8)
         alpha[fringe] = np.minimum(alpha[fringe], new_a)
 
-        # Darken remaining semi-transparent fringe pixels to suppress white halo on dark roads
         semi = fringe & (alpha > 0) & (alpha < 240)
         out_rgb[semi] *= 0.45
 
     rgba = np.dstack([np.clip(out_rgb, 0, 255).astype(np.uint8), alpha])
     return Image.fromarray(rgba)
+
+
+def convert_dark_rain_to_alpha(src_path: Path, dst_path: Path, size: int = 256, quality: int = 86) -> tuple[tuple[int, int], tuple[int, int], int]:
+    raw = Image.open(src_path).convert("RGB")
+    raw_size = raw.size
+    resized = raw.resize((size, size), Image.Resampling.LANCZOS)
+    arr = np.array(resized, dtype=np.float32)
+    luma = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+    # Background sits around luma 30..44; streaks are bright grey/white above ~65.
+    bg_level = float(np.percentile(luma, 70)) + 14.0
+    streak = np.clip((luma - bg_level) / max(1.0, 200.0 - bg_level), 0.0, 1.0)
+    alpha = np.clip(streak * 235.0, 0, 255).astype(np.uint8)
+    out = np.zeros((size, size, 4), dtype=np.uint8)
+    out[:, :, 0] = 205
+    out[:, :, 1] = 232
+    out[:, :, 2] = 255
+    out[:, :, 3] = alpha
+    out_img = Image.fromarray(out)
+    out_img.save(dst_path, format="WEBP", quality=quality, method=6)
+    return raw_size, (size, size), dst_path.stat().st_size
 
 
 def crop_to_content(img: Image.Image, pad: int = 2) -> Image.Image:
@@ -220,17 +320,57 @@ def crop_to_content(img: Image.Image, pad: int = 2) -> Image.Image:
     return img.crop((x0, y0, x1, y1))
 
 
-def process_one(
+def process_background(
+    key: str,
+    src_path: Path,
+    dst_path: Path,
+    out_w: int = 1280,
+    out_h: int = 720,
+    quality: int = 82,
+) -> tuple[tuple[int, int], tuple[int, int], int]:
+    raw = Image.open(src_path).convert("RGB")
+    raw_size = raw.size
+    resized = raw.resize((out_w, out_h), Image.Resampling.LANCZOS)
+
+    unwarp = BG_TILE_UNWARP.get(key)
+    if unwarp is not None:
+        y_top, y_bot, d_top, d_bot, y_ref_bot, n_tiles_out = unwarp
+        arr = np.array(resized, dtype=np.float32)
+        straight = arr.copy()
+        cx = out_w / 2.0
+        span_top = n_tiles_out * d_top
+        slope = (d_bot / d_top - 1.0) / max(1.0, float(y_ref_bot - y_top))
+        for y in range(y_top, min(out_h, y_bot + 1)):
+            m = 1.0 + (y - y_top) * slope
+            xs = (np.arange(out_w, dtype=np.float32) / out_w - 0.5) * (span_top * m) + cx
+            xs = np.clip(xs, 0.0, out_w - 1.001)
+            x0 = np.floor(xs).astype(np.int32)
+            x1 = np.minimum(out_w - 1, x0 + 1)
+            frac = (xs - x0)[:, None]
+            straight[y] = arr[y, x0] * (1.0 - frac) + arr[y, x1] * frac
+        resized = Image.fromarray(np.clip(straight, 0, 255).astype(np.uint8))
+
+    resized.save(dst_path, format="WEBP", quality=quality, method=6)
+    return raw_size, (out_w, out_h), dst_path.stat().st_size
+
+
+def process_sprite(
+    key: str,
     src_path: Path,
     dst_path: Path,
     game_height: int,
     scale_factor: int = 2,
     tol: int = 32,
-    hole_zones: list[tuple[float, float, float, float]] | None = None,
-) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int]]:
+    quality: int = 88,
+) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int], int]:
     raw = Image.open(src_path)
     raw_size = raw.size
-    cutout = remove_white_background(raw, tol=tol, hole_zones=hole_zones)
+    cutout = remove_white_background(
+        raw,
+        tol=tol,
+        hole_zones=INTERIOR_HOLE_ZONES.get(key),
+        global_white=key in GLOBAL_WHITE_KEYS,
+    )
     cropped = crop_to_content(cutout, pad=2)
     cw, ch = cropped.size
 
@@ -240,42 +380,83 @@ def process_one(
 
     resized = cropped.resize(out_size, Image.Resampling.LANCZOS)
     dst_path.parent.mkdir(parents=True, exist_ok=True)
-    resized.save(dst_path, format="PNG", optimize=True)
-    return raw_size, (cw, ch), game_size
+    resized.save(dst_path, format="WEBP", quality=quality, method=6)
+    return raw_size, (cw, ch), game_size, dst_path.stat().st_size
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Process art-raw images into public/assets PNGs")
+    parser = argparse.ArgumentParser(description="Process art-raw images into optimized public/assets WebPs")
     parser.add_argument("--src", type=Path, default=Path("art-raw"))
     parser.add_argument("--dst", type=Path, default=Path("public/assets"))
     parser.add_argument("--tol", type=int, default=32, help="Near-white background tolerance (0-255)")
     parser.add_argument("--scale", type=int, default=2, help="Asset pixel density multiplier (default 2 = @2x)")
+    parser.add_argument("--bg-quality", type=int, default=82, help="WebP quality for backgrounds")
+    parser.add_argument("--sprite-quality", type=int, default=88, help="WebP quality for sprites")
     args = parser.parse_args()
+
+    args.dst.mkdir(parents=True, exist_ok=True)
+
+    # Remove old PNGs in public/assets that are replaced by WebP to avoid dead weight
+    stale_pngs = sorted(p for p in args.dst.iterdir() if p.is_file() and p.suffix.lower() == ".png")
+    for p in stale_pngs:
+        p.unlink()
 
     files = sorted(p for p in args.src.iterdir() if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"})
     if not files:
         print(f"No images found in {args.src}")
         return
 
-    print(f"{'Asset':<18} {'Raw':<12} {'Cropped':<12} {'@1x Game':<12} {'@2x PNG':<12}")
-    print("-" * 70)
+    print(f"{'Asset':<24} {'Kind':<7} {'Raw':<11} {'@1x Game':<10} {'Output':<11} {'Size':>9}")
+    print("-" * 78)
+
+    total_img_bytes = 0
+    manifest: dict[str, dict[str, int]] = {}
+
     for src_path in files:
         key = src_path.stem
-        game_h = TARGET_GAME_HEIGHTS.get(key, 96)
-        dst_path = args.dst / f"{key}.png"
-        raw_sz, crop_sz, game_sz = process_one(
-            src_path,
-            dst_path,
-            game_height=game_h,
-            scale_factor=args.scale,
-            tol=args.tol,
-            hole_zones=INTERIOR_HOLE_ZONES.get(key),
-        )
-        out_sz = (game_sz[0] * args.scale, game_sz[1] * args.scale)
+        dst_path = args.dst / f"{key}.webp"
+
+        if key in BG_KEYS:
+            raw_sz, out_sz, sz = process_background(key, src_path, dst_path, quality=args.bg_quality)
+            kind = "BG"
+            game_sz = out_sz
+        elif key in DARK_LUMA_ALPHA_KEYS:
+            raw_sz, out_sz, sz = convert_dark_rain_to_alpha(src_path, dst_path, size=256, quality=args.sprite_quality)
+            kind = "FX"
+            game_sz = out_sz
+        else:
+            game_h = TARGET_GAME_HEIGHTS.get(key, 86)
+            raw_sz, _crop_sz, game_sz, sz = process_sprite(
+                key,
+                src_path,
+                dst_path,
+                game_height=game_h,
+                scale_factor=args.scale,
+                tol=args.tol,
+                quality=args.sprite_quality,
+            )
+            out_sz = (game_sz[0] * args.scale, game_sz[1] * args.scale)
+            kind = "SPRITE"
+
+        total_img_bytes += sz
+        manifest[key] = {"w": game_sz[0], "h": game_sz[1]}
         print(
-            f"{key:<18} {raw_sz[0]}x{raw_sz[1]:<7} {crop_sz[0]}x{crop_sz[1]:<7} "
-            f"{game_sz[0]}x{game_sz[1]:<7} {out_sz[0]}x{out_sz[1]}"
+            f"{key:<24} {kind:<7} {raw_sz[0]}x{raw_sz[1]:<6} "
+            f"{game_sz[0]}x{game_sz[1]:<5} {out_sz[0]}x{out_sz[1]:<6} {sz/1024:7.1f} KB"
         )
+
+    audio_bytes = sum(p.stat().st_size for p in args.dst.iterdir() if p.is_file() and p.suffix.lower() == ".mp3")
+    combined_bytes = total_img_bytes + audio_bytes
+    print("-" * 78)
+    print(f"Images ({len(files)} webp): {total_img_bytes/1024:.1f} KB ({total_img_bytes/1024/1024:.3f} MB)")
+    print(f"Audio  (mp3)     : {audio_bytes/1024:.1f} KB ({audio_bytes/1024/1024:.3f} MB)")
+    print(f"Combined Total   : {combined_bytes/1024:.1f} KB ({combined_bytes/1024/1024:.3f} MB) / 3.000 MB budget ({combined_bytes/(3*1024*1024)*100:.1f}%)")
+
+    # Save dimension manifest into scratch or stdout summary only when requested
+    if args.dst.exists():
+        summary_path = Path("art/processed-sizes.json")
+        summary_path.parent.mkdir(parents=True, exist_ok=True)
+        summary_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

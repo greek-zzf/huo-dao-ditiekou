@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>音效试听台（仅开发模式）— 活到地铁口</title>
+    <style>
+      :root {
+        --bg: #12151a;
+        --panel: #1b2029;
+        --card: #212734;
+        --card-hover: #293142;
+        --border: #313a4d;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --accent: #4ade80;
+        --accent-dim: rgba(74, 222, 128, 0.14);
+        --loop: #38bdf8;
+        --loop-dim: rgba(56, 189, 248, 0.16);
+        --warn: #fbbf24;
+        --danger: #f87171;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+        line-height: 1.45;
+        padding: 24px 20px 64px;
+      }
+
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+
+      .title-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      h1 {
+        font-size: 24px;
+        letter-spacing: 0.3px;
+      }
+
+      .dev-badge {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--warn);
+        background: rgba(251, 191, 36, 0.12);
+        border: 1px solid rgba(251, 191, 36, 0.35);
+        padding: 2px 9px;
+        border-radius: 999px;
+      }
+
+      .subtitle {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 4px;
+      }
+
+      .toolbar {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px 16px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 22px;
+        position: sticky;
+        top: 12px;
+        z-index: 20;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      }
+
+      .stats {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 18px;
+        font-size: 13px;
+      }
+
+      .stat strong {
+        color: var(--text);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .budget-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .budget-bar {
+        width: 110px;
+        height: 8px;
+        background: #0f172a;
+        border-radius: 999px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+      }
+
+      .budget-fill {
+        height: 100%;
+        width: 0%;
+        background: var(--accent);
+        transition: width 0.25s ease, background 0.25s ease;
+      }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .vol-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      input[type="range"] {
+        width: 110px;
+        accent-color: var(--accent);
+      }
+
+      button {
+        font: inherit;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--text);
+        padding: 7px 13px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+      }
+
+      button:hover:not(:disabled) {
+        background: var(--card-hover);
+        border-color: #4b5563;
+      }
+
+      button:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+
+      button:disabled {
+        opacity: 0.42;
+        cursor: not-allowed;
+      }
+
+      .btn-danger {
+        color: #fecaca;
+        border-color: rgba(248, 113, 113, 0.35);
+        background: rgba(248, 113, 113, 0.12);
+      }
+
+      .btn-danger:hover:not(:disabled) {
+        background: rgba(248, 113, 113, 0.22);
+      }
+
+      section {
+        margin-bottom: 26px;
+      }
+
+      .section-title {
+        font-size: 15px;
+        font-weight: 700;
+        color: #cbd5e1;
+        margin-bottom: 10px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .section-count {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(295px, 1fr));
+        gap: 12px;
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        position: relative;
+        overflow: hidden;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .card.ready:hover {
+        background: var(--card-hover);
+      }
+
+      .card.missing {
+        opacity: 0.56;
+        border-style: dashed;
+      }
+
+      .card.playing {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.28);
+      }
+
+      .card.looping {
+        border-color: var(--loop);
+        box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+      }
+
+      .progress {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        height: 3px;
+        width: 0%;
+        background: var(--accent);
+        pointer-events: none;
+      }
+
+      .card.looping .progress {
+        background: var(--loop);
+      }
+
+      .card-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+      }
+
+      .card-title {
+        font-size: 15px;
+        font-weight: 600;
+      }
+
+      .key {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+
+      .badges {
+        display: flex;
+        gap: 5px;
+        flex-shrink: 0;
+      }
+
+      .badge {
+        font-size: 11px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        font-weight: 600;
+      }
+
+      .badge-loop {
+        color: var(--loop);
+        background: var(--loop-dim);
+        border: 1px solid rgba(56, 189, 248, 0.3);
+      }
+
+      .badge-ready {
+        color: var(--accent);
+        background: var(--accent-dim);
+      }
+
+      .badge-raw {
+        color: var(--warn);
+        background: rgba(251, 191, 36, 0.14);
+      }
+
+      .badge-missing {
+        color: var(--muted);
+        background: rgba(148, 163, 184, 0.14);
+      }
+
+      .desc {
+        font-size: 13px;
+        color: #cbd5e1;
+      }
+
+      .meta {
+        display: flex;
+        gap: 12px;
+        font-size: 12px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 2px;
+      }
+
+      .btn-play {
+        flex: 1;
+        font-weight: 600;
+      }
+
+      .btn-play.active-sfx {
+        background: var(--accent-dim);
+        border-color: var(--accent);
+        color: #bbf7d0;
+      }
+
+      .btn-play.active-loop {
+        background: var(--loop-dim);
+        border-color: var(--loop);
+        color: #bae6fd;
+      }
+
+      .btn-seam {
+        font-size: 12px;
+        padding: 7px 10px;
+      }
+
+      .error-box {
+        background: rgba(248, 113, 113, 0.12);
+        border: 1px solid rgba(248, 113, 113, 0.35);
+        color: #fecaca;
+        border-radius: 10px;
+        padding: 12px 14px;
+        font-size: 13px;
+        margin-bottom: 18px;
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <div class="title-row">
+            <h1>《活到地铁口》音效试听台</h1>
+            <span class="dev-badge">仅开发模式可用 · 生产构建不包含</span>
+          </div>
+          <p class="subtitle">
+            使用 Web Audio API 解码播放（与 Phaser 一致）。放入新文件到 <code>audio-raw/</code> 后运行 <code>npm run audio</code>，再点「刷新列表」试听。
+          </p>
+        </div>
+      </header>
+
+      <div id="error-box" class="error-box"></div>
+
+      <div class="toolbar">
+        <div class="stats">
+          <div class="stat">已就绪 <strong id="ready-count">-</strong></div>
+          <div class="stat budget-wrap">
+            <span>总大小 <strong id="total-size">-</strong> / 1.00 MB</span>
+            <span class="budget-bar"><span id="budget-fill" class="budget-fill"></span></span>
+          </div>
+        </div>
+        <div class="controls">
+          <label class="vol-wrap">
+            音量
+            <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" />
+            <span id="vol-label" style="width: 34px; text-align: right; font-variant-numeric: tabular-nums;">80%</span>
+          </label>
+          <button id="btn-stop-all" class="btn-danger" type="button">全部停止</button>
+          <button id="btn-refresh" type="button">刷新列表</button>
+        </div>
+      </div>
+
+      <main id="content"></main>
+    </div>
+
+    <script type="module">
+      const BUDGET_BYTES = 1024 * 1024;
+      const CATEGORY_ORDER = [
+        { id: 'horn', title: '电鸡喇叭与提醒' },
+        { id: 'loop', title: '循环音轨（首尾无缝循环）' },
+        { id: 'gameplay', title: '交互、事件与结局' },
+        { id: 'extra', title: '其他音频' },
+      ];
+
+      let audioCtx = null;
+      let masterGain = null;
+      const bufferCache = new Map();
+      const activeLoops = new Map(); // key -> { source, rafId }
+      const activeOneShots = new Set(); // { source, rafId, key }
+      const cardEls = new Map(); // key -> { card, playBtn, seamBtn, durEl, progressEl }
+      let currentItems = [];
+
+      const contentEl = document.getElementById('content');
+      const errorBoxEl = document.getElementById('error-box');
+      const readyCountEl = document.getElementById('ready-count');
+      const totalSizeEl = document.getElementById('total-size');
+      const budgetFillEl = document.getElementById('budget-fill');
+      const volumeEl = document.getElementById('volume');
+      const volLabelEl = document.getElementById('vol-label');
+
+      function showError(msg) {
+        errorBoxEl.textContent = msg;
+        errorBoxEl.style.display = 'block';
+      }
+
+      function clearError() {
+        errorBoxEl.style.display = 'none';
+      }
+
+      function ensureAudioCtx() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new Ctx();
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = Number(volumeEl.value);
+          masterGain.connect(audioCtx.destination);
+        }
+        if (audioCtx.state === 'suspended') {
+          void audioCtx.resume();
+        }
+        return audioCtx;
+      }
+
+      volumeEl.addEventListener('input', () => {
+        const v = Number(volumeEl.value);
+        volLabelEl.textContent = `${Math.round(v * 100)}%`;
+        if (masterGain) masterGain.gain.value = v;
+      });
+
+      function formatBytes(bytes) {
+        if (!bytes) return '0 KB';
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+      }
+
+      async function loadBuffer(item) {
+        if (bufferCache.has(item.key)) {
+          return bufferCache.get(item.key);
+        }
+        const ctx = ensureAudioCtx();
+        const res = await fetch(`${item.url}?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`加载失败：${item.key} (HTTP ${res.status})`);
+        const arr = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(arr);
+        bufferCache.set(item.key, decoded);
+        const ui = cardEls.get(item.key);
+        if (ui) ui.durEl.textContent = `${decoded.duration.toFixed(2)}s`;
+        return decoded;
+      }
+
+      function stopLoop(key) {
+        const entry = activeLoops.get(key);
+        if (entry) {
+          cancelAnimationFrame(entry.rafId);
+          try {
+            entry.source.stop();
+          } catch {}
+          activeLoops.delete(key);
+        }
+        const ui = cardEls.get(key);
+        if (ui) {
+          ui.card.classList.remove('looping');
+          ui.playBtn.classList.remove('active-loop');
+          ui.playBtn.textContent = '循环播放';
+          ui.progressEl.style.width = '0%';
+        }
+      }
+
+      function stopAll() {
+        for (const key of Array.from(activeLoops.keys())) {
+          stopLoop(key);
+        }
+        for (const entry of Array.from(activeOneShots)) {
+          cancelAnimationFrame(entry.rafId);
+          try {
+            entry.source.stop();
+          } catch {}
+          const ui = cardEls.get(entry.key);
+          if (ui) {
+            ui.card.classList.remove('playing');
+            ui.playBtn.classList.remove('active-sfx');
+            ui.progressEl.style.width = '0%';
+          }
+          activeOneShots.delete(entry);
+        }
+      }
+
+      async function toggleLoop(item, startNearEnd = false) {
+        clearError();
+        if (activeLoops.has(item.key) && !startNearEnd) {
+          stopLoop(item.key);
+          return;
+        }
+        if (activeLoops.has(item.key)) {
+          stopLoop(item.key);
+        }
+
+        try {
+          const ctx = ensureAudioCtx();
+          const buf = await loadBuffer(item);
+          const source = ctx.createBufferSource();
+          source.buffer = buf;
+          source.loop = true;
+          source.connect(masterGain);
+
+          const offset = startNearEnd ? Math.max(0, buf.duration - 2.0) : 0;
+          const startedAt = ctx.currentTime - offset;
+          source.start(0, offset);
+
+          const ui = cardEls.get(item.key);
+          if (ui) {
+            ui.card.classList.add('looping');
+            ui.playBtn.classList.add('active-loop');
+            ui.playBtn.textContent = '停止循环';
+          }
+
+          const tick = () => {
+            if (!activeLoops.has(item.key)) return;
+            const elapsed = (ctx.currentTime - startedAt) % buf.duration;
+            if (ui) ui.progressEl.style.width = `${(elapsed / buf.duration) * 100}%`;
+            const id = requestAnimationFrame(tick);
+            const cur = activeLoops.get(item.key);
+            if (cur) cur.rafId = id;
+          };
+          const rafId = requestAnimationFrame(tick);
+          activeLoops.set(item.key, { source, rafId });
+        } catch (err) {
+          showError(err instanceof Error ? err.message : String(err));
+        }
+      }
+
+      async function playOnce(item) {
+        clearError();
+        try {
+          const ctx = ensureAudioCtx();
+          const buf = await loadBuffer(item);
+          const source = ctx.createBufferSource();
+          source.buffer = buf;
+          source.connect(masterGain);
+
+          const startedAt = ctx.currentTime;
+          const ui = cardEls.get(item.key);
+          if (ui) {
+            ui.card.classList.add('playing');
+            ui.playBtn.classList.add('active-sfx');
+          }
+
+          const entry = { source, rafId: 0, key: item.key };
+          activeOneShots.add(entry);
+
+          const tick = () => {
+            if (!activeOneShots.has(entry)) return;
+            const frac = Math.min(1, (ctx.currentTime - startedAt) / buf.duration);
+            if (ui) ui.progressEl.style.width = `${frac * 100}%`;
+            if (frac < 1) {
+              entry.rafId = requestAnimationFrame(tick);
+            }
+          };
+          entry.rafId = requestAnimationFrame(tick);
+
+          source.onended = () => {
+            cancelAnimationFrame(entry.rafId);
+            activeOneShots.delete(entry);
+            const stillPlayingSame = Array.from(activeOneShots).some((x) => x.key === item.key);
+            if (!stillPlayingSame && ui) {
+              ui.card.classList.remove('playing');
+              ui.playBtn.classList.remove('active-sfx');
+              ui.progressEl.style.width = '0%';
+            }
+          };
+
+          source.start(0);
+        } catch (err) {
+          showError(err instanceof Error ? err.message : String(err));
+        }
+      }
+
+      function render(items) {
+        cardEls.clear();
+        contentEl.innerHTML = '';
+
+        const readyItems = items.filter((i) => i.ready);
+        const totalBytes = readyItems.reduce((acc, i) => acc + i.sizeBytes, 0);
+        const pct = Math.min(100, (totalBytes / BUDGET_BYTES) * 100);
+
+        readyCountEl.textContent = `${readyItems.length} / ${items.length}`;
+        totalSizeEl.textContent = formatBytes(totalBytes);
+        budgetFillEl.style.width = `${pct.toFixed(1)}%`;
+        budgetFillEl.style.background =
+          totalBytes > BUDGET_BYTES
+            ? 'var(--danger)'
+            : totalBytes > BUDGET_BYTES * 0.8
+              ? 'var(--warn)'
+              : 'var(--accent)';
+
+        for (const cat of CATEGORY_ORDER) {
+          const group = items.filter((i) => i.category === cat.id);
+          if (group.length === 0) continue;
+
+          const sec = document.createElement('section');
+          const readyInCat = group.filter((i) => i.ready).length;
+          sec.innerHTML = `<div class="section-title">${cat.title} <span class="section-count">(${readyInCat}/${group.length})</span></div>`;
+          const grid = document.createElement('div');
+          grid.className = 'grid';
+
+          for (const item of group) {
+            const card = document.createElement('div');
+            card.className = `card ${item.ready ? 'ready' : 'missing'}`;
+
+            const statusBadge = item.ready
+              ? '<span class="badge badge-ready">已就绪</span>'
+              : item.hasRaw
+                ? '<span class="badge badge-raw">待运行 audio</span>'
+                : '<span class="badge badge-missing">待补充</span>';
+            const loopBadge = item.loop ? '<span class="badge badge-loop">循环</span>' : '';
+
+            card.innerHTML = `
+              <div class="card-top">
+                <div>
+                  <div class="card-title">${item.label}</div>
+                  <div class="key">${item.key}.mp3</div>
+                </div>
+                <div class="badges">${loopBadge}${statusBadge}</div>
+              </div>
+              <div class="desc">${item.desc}</div>
+              <div class="meta">
+                <span>大小：${item.ready ? formatBytes(item.sizeBytes) : '-'}</span>
+                <span>时长：<span data-role="dur">-</span></span>
+              </div>
+              <div class="actions">
+                <button type="button" class="btn-play" ${item.ready ? '' : 'disabled'}>
+                  ${item.loop ? '循环播放' : '播放'}
+                </button>
+                ${
+                  item.loop
+                    ? `<button type="button" class="btn-seam" title="从结尾前 2 秒开始循环，检查首尾接缝" ${
+                        item.ready ? '' : 'disabled'
+                      }>测接缝</button>`
+                    : ''
+                }
+              </div>
+              <div class="progress"></div>
+            `;
+
+            const playBtn = card.querySelector('.btn-play');
+            const seamBtn = card.querySelector('.btn-seam');
+            const durEl = card.querySelector('[data-role="dur"]');
+            const progressEl = card.querySelector('.progress');
+
+            if (item.ready) {
+              playBtn.addEventListener('click', () => {
+                if (item.loop) {
+                  void toggleLoop(item, false);
+                } else {
+                  void playOnce(item);
+                }
+              });
+              if (seamBtn) {
+                seamBtn.addEventListener('click', () => {
+                  void toggleLoop(item, true);
+                });
+              }
+            }
+
+            cardEls.set(item.key, { card, playBtn, seamBtn, durEl, progressEl });
+            grid.appendChild(card);
+          }
+
+          sec.appendChild(grid);
+          contentEl.appendChild(sec);
+        }
+      }
+
+      async function refresh() {
+        stopAll();
+        bufferCache.clear();
+        clearError();
+        try {
+          const res = await fetch(`/__audio-preview/list?t=${Date.now()}`, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`无法读取音效列表 (HTTP ${res.status})`);
+          const data = await res.json();
+          currentItems = data.items || [];
+          render(currentItems);
+        } catch (err) {
+          showError(err instanceof Error ? err.message : String(err));
+        }
+      }
+
+      document.getElementById('btn-stop-all').addEventListener('click', stopAll);
+      document.getElementById('btn-refresh').addEventListener('click', () => void refresh());
+
+      void refresh();
+    </script>
+  </body>
+</html>
