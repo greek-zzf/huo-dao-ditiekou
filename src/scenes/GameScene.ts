@@ -12,7 +12,7 @@ import type {
   TrafficLightPhase,
   TuningConfig,
 } from '../types';
-import { depthFromFootY, formatGameClock, hexToNumber } from '../types';
+import { depthFromFootY, formatGameClock, getRouteClockBounds, hexToNumber } from '../types';
 import {
   attachMuteToggleUI,
   hasTexture,
@@ -25,6 +25,7 @@ import {
   createTodayDailyContext,
   getDailySeedString,
   getDevDateOverride,
+  getEffectiveBeijingDateString,
   getRouteById,
   recordRoutePlayed,
 } from '../systems/DailyRouteManager';
@@ -40,6 +41,8 @@ import { WorldBuilder } from '../systems/WorldBuilder';
 import { EventManager } from '../systems/EventManager';
 import { BikeSpawner } from '../systems/BikeSpawner';
 import type { BikeEntity } from '../systems/BikeSpawner';
+import { BossDirector } from '../systems/boss/BossDirector';
+import type { BossHitResult } from '../systems/boss/types';
 
 const tuning = rawTuning as TuningConfig;
 const bikeConfigs = rawBikes as BikeConfig[];
@@ -53,6 +56,7 @@ interface WasdKeys {
 
 export class GameScene extends Phaser.Scene {
   private runContext!: RunContext;
+  private runStartedDate = '';
   private route!: RouteConfig;
   private runRng!: Rng;
 
@@ -60,6 +64,7 @@ export class GameScene extends Phaser.Scene {
   private trafficLight!: TrafficLight;
   private eventManager!: EventManager;
   private spawner!: BikeSpawner;
+  private bossDirector!: BossDirector;
 
   // Player visuals & state
   private playerContainer!: Phaser.GameObjects.Container;
@@ -97,7 +102,6 @@ export class GameScene extends Phaser.Scene {
   // Segment & Boss HUD state
   private currentSegmentId = 0;
   private reachedSegmentId = 1;
-  private bossHudLabel = '';
   private bossArenaCameraLock = false;
   private tutorialDismissed = false;
 
@@ -144,6 +148,13 @@ export class GameScene extends Phaser.Scene {
   private scoreText!: Phaser.GameObjects.Text;
   private progressFill!: Phaser.GameObjects.Rectangle;
   private progressDot!: Phaser.GameObjects.Arc;
+  private normalCenterHudItems: Phaser.GameObjects.GameObject[] = [];
+  private bossHudContainer!: Phaser.GameObjects.Container;
+  private bossHudNameText!: Phaser.GameObjects.Text;
+  private bossHudPhaseBadgeBg!: Phaser.GameObjects.Rectangle;
+  private bossHudPhaseBadgeText!: Phaser.GameObjects.Text;
+  private bossHudPhaseBars: Phaser.GameObjects.Rectangle[] = [];
+  private bossHudSubText!: Phaser.GameObjects.Text;
 
   // Banners / Toasts
   private eventBannerContainer!: Phaser.GameObjects.Container;
@@ -180,6 +191,8 @@ export class GameScene extends Phaser.Scene {
       this.runContext = createTodayDailyContext();
       this.route = getRouteById(this.runContext.routeId);
     }
+
+    this.runStartedDate = getEffectiveBeijingDateString();
 
     if (this.runContext.mode === 'daily') {
       recordRoutePlayed(this.runContext.date, this.runContext.routeId);
@@ -230,7 +243,6 @@ export class GameScene extends Phaser.Scene {
       );
     }
 
-    const bossName = this.route.boss.name;
     this.spawner = new BikeSpawner(
       this,
       tuning,
@@ -241,26 +253,60 @@ export class GameScene extends Phaser.Scene {
         onBikeDebut: (cfg) => {
           this.showDebutToast(`新登场：${cfg.name}`);
         },
-        onBossRoundChange: (round, total, phase) => {
-          if (phase === 'intro') {
-            this.bossHudLabel = `Boss：${bossName}登场!`;
-            this.bossArenaCameraLock = true;
-            this.showDebutToast(`Boss：${bossName}！躲过 3 轮横扫冲进闸机`);
-          } else if (phase === 'telegraph' || phase === 'dash') {
-            this.bossHudLabel = `${bossName} 横扫 ${round}/${total}`;
-          } else {
-            this.bossHudLabel = '闸机已开！冲刺打卡!';
-            this.bossArenaCameraLock = false;
-          }
-        },
-        onBossDefeated: () => {
-          this.world.unlockBossGate();
-          this.showDebutToast(linesConfig.ui.bossGateOpen);
-        },
       },
       this.runRng,
-      this.route.boss,
     );
+
+    const bossBikeCfg =
+      bikeConfigs.find((b) => b.id === this.route.boss.id) ??
+      bikeConfigs.find((b) => b.isBoss);
+    if (!bossBikeCfg) {
+      throw new Error(`Missing boss bike config for route ${this.route.id}`);
+    }
+
+    this.bossDirector = new BossDirector(
+      this,
+      this.route.boss,
+      bossBikeCfg,
+      this.world,
+      this.spawner,
+      {
+        onFightStart: (bossName, phaseCount) => {
+          this.showDebutToast(`Boss：${bossName}！扛过 ${phaseCount} 个阶段冲进闸机`);
+        },
+        onPhaseTransition: (phaseIndex, phaseName) => {
+          this.showDebutToast(`第 ${phaseIndex + 1} 阶段：${phaseName}！`);
+        },
+        onMoveDodged: () => {
+          this.score += 20;
+          this.spawnFloatingText(this.playerX, this.playerY - 40, '躲过！+20', '#4ade80', '20px');
+        },
+        onPlayerHitByBoss: (hit) => {
+          this.onPlayerHitByBoss(hit);
+        },
+        onEmergencyPickup: (x, y) => {
+          this.world.spawnBonusPickup('changfen', x, y);
+          this.spawnFloatingText(x, y - 36, '紧急肠粉！+1 ♥', '#4ade80', '19px');
+          this.showDebutToast('只剩 1 颗心！安全区掉了份肠粉');
+        },
+        onFightComplete: (_stats, zeroHitBonus) => {
+          if (zeroHitBonus) {
+            this.score += 100;
+            this.spawnFloatingText(this.playerX, this.playerY - 52, 'Boss 零伤！+100', '#fde047', '24px');
+            this.showDebutToast(`Boss 零伤通关！+100 分 · ${linesConfig.ui.bossGateOpen}`);
+          } else {
+            this.showDebutToast(linesConfig.ui.bossGateOpen);
+          }
+        },
+        onCameraLockChange: (locked) => {
+          this.bossArenaCameraLock = locked;
+        },
+        onCameraShake: (durationMs, intensity) => {
+          this.cameras.main.shake(durationMs, intensity);
+        },
+      },
+    );
+    this.spawner.setExtraBubbleAvoidProvider(() => this.bossDirector.getAvoidRects());
 
     this.createPlayer();
     this.createHud();
@@ -277,6 +323,7 @@ export class GameScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.playerBubble?.destroy();
       this.playerBubble = undefined;
+      this.bossDirector.destroy();
       this.spawner.destroyAll();
       this.eventManager.destroyAll();
       this.world.destroyAll();
@@ -310,9 +357,10 @@ export class GameScene extends Phaser.Scene {
 
     this.currentSegmentId = 0;
     this.reachedSegmentId = 1;
-    this.bossHudLabel = '';
     this.bossArenaCameraLock = false;
     this.tutorialDismissed = false;
+    this.normalCenterHudItems = [];
+    this.bossHudPhaseBars = [];
     this.debutToastTimer = 0;
 
     this.shoutCooldown = 0;
@@ -321,10 +369,9 @@ export class GameScene extends Phaser.Scene {
     this.score = 0;
     this.elapsedRealSec = 0;
 
-    this.gameSeconds =
-      tuning.clock.startHour * 3600 + tuning.clock.startMinute * 60;
-    this.endGameSeconds =
-      tuning.clock.endHour * 3600 + tuning.clock.endMinute * 60;
+    const clockBounds = getRouteClockBounds(this.route, tuning.clock);
+    this.gameSeconds = clockBounds.startSec;
+    this.endGameSeconds = clockBounds.endSec;
 
     this.showDebugHitbox = tuning.hitbox.showDebugDefault;
     this.trafficLight = new TrafficLight(tuning.trafficLight);
@@ -460,9 +507,12 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(hudDepth + 2);
 
-    // Center: Game clock + Contextual Badge (Traffic light / Segment / Boss) + 5-segment progress bar
+    // Center: Game clock + Contextual Badge (Traffic light / Segment) + 5-segment progress bar
+    const initClockText = formatGameClock(
+      getRouteClockBounds(this.route, tuning.clock).startSec,
+    );
     this.clockText = this.add
-      .text(width / 2 - 122, 9, '08:40:00', {
+      .text(width / 2 - 122, 9, initClockText, {
         fontSize: '30px',
         fontStyle: 'bold',
         color: '#f8fafc',
@@ -490,7 +540,7 @@ export class GameScene extends Phaser.Scene {
     const barW = 390;
     const barX = width / 2 - barW / 2;
     const barY = 64;
-    this.add
+    const progressBg = this.add
       .rectangle(barX, barY, barW, 8, 0x334155)
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
@@ -501,6 +551,7 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(hudDepth + 2);
 
+    const progressTicks: Phaser.GameObjects.Rectangle[] = [];
     // Draw segment boundary tick marks on progress bar
     for (let i = 1; i < this.world.segments.length; i++) {
       const seg = this.world.segments[i];
@@ -509,26 +560,96 @@ export class GameScene extends Phaser.Scene {
         0,
         1,
       );
-      this.add
-        .rectangle(barX + barW * pct, barY, 2, 12, 0x94a3b8)
-        .setScrollFactor(0)
-        .setDepth(hudDepth + 2);
+      progressTicks.push(
+        this.add
+          .rectangle(barX + barW * pct, barY, 2, 12, 0x94a3b8)
+          .setScrollFactor(0)
+          .setDepth(hudDepth + 2),
+      );
     }
 
     this.progressDot = this.add
       .circle(barX, barY, 6, 0x38bdf8)
       .setScrollFactor(0)
       .setDepth(hudDepth + 3);
-    this.add
+    const progressStartLabel = this.add
       .text(barX - 8, barY, '起', { fontSize: '12px', color: '#94a3b8' })
       .setOrigin(1, 0.5)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
-    this.add
+    const progressEndLabel = this.add
       .text(barX + barW + 8, barY, '地铁口', { fontSize: '12px', color: '#86efac' })
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
+
+    this.normalCenterHudItems = [
+      this.contextBadgeBg,
+      this.contextBadgeText,
+      progressBg,
+      this.progressFill,
+      ...progressTicks,
+      this.progressDot,
+      progressStartLabel,
+      progressEndLabel,
+    ];
+
+    // Boss center HUD (keeps large clock visible at left; shows Boss name below clock,
+    // and phase badge + 3-cell phase bar + move counter beside it):
+    this.bossHudContainer = this.add
+      .container(width / 2, 0)
+      .setScrollFactor(0)
+      .setDepth(hudDepth + 2)
+      .setVisible(false);
+
+    this.bossHudNameText = this.add
+      .text(-122, 60, this.route.boss.name, {
+        fontSize: '17px',
+        fontStyle: 'bold',
+        color: '#fde047',
+      })
+      .setOrigin(0.5);
+
+    const bossPanelCenterX = 86;
+    const totalPhaseBarW = 224;
+    this.bossHudPhaseBadgeBg = this.add
+      .rectangle(bossPanelCenterX, 22, totalPhaseBarW, 26, 0x7f1d1d)
+      .setStrokeStyle(1.5, 0xfde047);
+    this.bossHudPhaseBadgeText = this.add
+      .text(bossPanelCenterX, 22, '', {
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+      })
+      .setOrigin(0.5);
+
+    this.bossHudContainer.add([
+      this.bossHudNameText,
+      this.bossHudPhaseBadgeBg,
+      this.bossHudPhaseBadgeText,
+    ]);
+
+    const phaseCount = Math.max(1, this.route.boss.phases.length);
+    const phaseGap = 8;
+    const cellW = (totalPhaseBarW - phaseGap * (phaseCount - 1)) / phaseCount;
+    for (let i = 0; i < phaseCount; i++) {
+      const cx =
+        bossPanelCenterX - totalPhaseBarW / 2 + cellW / 2 + i * (cellW + phaseGap);
+      const cell = this.add
+        .rectangle(cx, 46, cellW, 13, 0x334155)
+        .setStrokeStyle(1.5, 0x475569);
+      this.bossHudPhaseBars.push(cell);
+      this.bossHudContainer.add(cell);
+    }
+
+    this.bossHudSubText = this.add
+      .text(bossPanelCenterX, 68, '', {
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#e2e8f0',
+      })
+      .setOrigin(0.5);
+    this.bossHudContainer.add(this.bossHudSubText);
 
     // Right: Score + Near miss + Key hints + Mute toggle
     attachMuteToggleUI(this, 926, 27, hudDepth + 2);
@@ -556,7 +677,7 @@ export class GameScene extends Phaser.Scene {
       const devOverride = getDevDateOverride();
       const devDateSuffix = devOverride ? ` · 模拟日期 ${devOverride}` : '';
       this.add
-        .text(width - 20, 68, `[DEV] 1-5 跳路段 · E 依次触发 4 个随机事件${devDateSuffix}`, {
+        .text(width - 20, 68, `[DEV] 1-5 路段 · B Boss · 6/7/8 阶段 · E 事件${devDateSuffix}`, {
           fontSize: '11px',
           fontStyle: 'bold',
           color: '#38bdf8',
@@ -684,6 +805,7 @@ export class GameScene extends Phaser.Scene {
       this.showDebugHitbox = !this.showDebugHitbox;
       if (!this.showDebugHitbox) {
         this.debugGraphics.clear();
+        this.bossDirector.clearDebugLabels();
       }
     });
 
@@ -706,6 +828,24 @@ export class GameScene extends Phaser.Scene {
         });
       }
 
+      kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'B', () => {
+        this.debugJumpToBoss(-1);
+      });
+
+      const phaseKeys: Array<[string, number]> = [
+        ['SIX', 0],
+        ['SEVEN', 1],
+        ['EIGHT', 2],
+        ['NUMPAD_SIX', 0],
+        ['NUMPAD_SEVEN', 1],
+        ['NUMPAD_EIGHT', 2],
+      ];
+      for (const [code, pIdx] of phaseKeys) {
+        kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + code, () => {
+          this.debugJumpToBoss(pIdx);
+        });
+      }
+
       kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'E', () => {
         this.debugTriggerNextEvent();
       });
@@ -718,9 +858,9 @@ export class GameScene extends Phaser.Scene {
     if (!seg) return;
 
     this.eventManager.cancelActiveEvent();
+    this.bossDirector.reset();
     this.spawner.resetForSegmentJump();
     this.world.resetBossGate();
-    this.bossHudLabel = '';
     this.bossArenaCameraLock = false;
     this.knockbackTimer = 0;
 
@@ -744,6 +884,51 @@ export class GameScene extends Phaser.Scene {
     this.currentSegmentId = 0;
     this.enterSegment(seg);
     this.showDebutToast(`[DEV] 跳转至 ${seg.name}`);
+  }
+
+  private debugJumpToBoss(phaseIndex: number): void {
+    if (!import.meta.env.DEV || this.isFinished) return;
+    const seg = this.world.segments.find((s) => s.mechanicType === 'subway_boss');
+    if (!seg) return;
+
+    this.eventManager.cancelActiveEvent();
+    this.bossDirector.reset();
+    this.spawner.resetForSegmentJump();
+    this.world.resetBossGate();
+    this.knockbackTimer = 0;
+    this.invincibleTimer = 0;
+    this.playerContainer.setAlpha(1);
+
+    this.playerX = this.world.bossArenaLeftX + 180;
+    this.playerY = (seg.playableTop + seg.playableBottom) / 2;
+    this.playerContainer.setPosition(this.playerX, this.playerY);
+
+    const cam = this.cameras.main;
+    const maxScrollX = Math.max(0, this.world.totalWidth - this.scale.width);
+    const arenaCenter = (this.world.bossArenaLeftX + this.world.bossArenaRightX) / 2;
+    const snapScrollX = Phaser.Math.Clamp(
+      arenaCenter - this.scale.width / 2 + 40,
+      0,
+      maxScrollX,
+    );
+    cam.setScroll(snapScrollX, 0);
+
+    this.currentSegmentId = 0;
+    this.enterSegment(seg);
+    this.bossDirector.debugJumpToPhase(
+      phaseIndex,
+      seg,
+      this.playerX,
+      this.playerY,
+      cam.scrollX,
+      cam.scrollX + this.scale.width,
+      this.hearts,
+    );
+    const phaseName =
+      phaseIndex < 0
+        ? '开场'
+        : `第 ${phaseIndex + 1} 阶段「${this.route.boss.phases[phaseIndex]?.name ?? ''}」`;
+    this.showDebutToast(`[DEV] 跳转 Boss：${phaseName}`);
   }
 
   private debugTriggerNextEvent(): void {
@@ -932,12 +1117,33 @@ export class GameScene extends Phaser.Scene {
     const camLeft = cam.scrollX;
     const camRight = cam.scrollX + this.scale.width;
 
-    // 6. Update random event manager & pickups
+    // 6. Update random event manager, pickups & temporary Boss cargo obstacles
     this.eventManager.update(dtSec, this.playerX, this.playerY, camRight, currentSeg);
     this.world.updatePickups(dtSec);
+    this.world.updateTemporaryObstacles(dtSec);
     this.checkPickupCollisions();
 
-    // 7. Update all bikes & Boss
+    // 7. Trigger & update BossDirector + all bikes
+    if (
+      currentSeg.mechanicType === 'subway_boss' &&
+      !this.bossDirector.isStarted() &&
+      this.playerX >= this.world.bossTriggerX
+    ) {
+      this.bossDirector.start(currentSeg, this.playerX, this.playerY, camLeft, camRight);
+    }
+
+    const playerBoxForBoss = this.getPlayerHitbox();
+    this.bossDirector.update(
+      dtSec,
+      this.playerX,
+      this.playerY,
+      playerBoxForBoss,
+      this.hearts,
+      camLeft,
+      camRight,
+    );
+    if (this.isFinished) return;
+
     this.spawner.update(
       dtSec,
       this.trafficLight,
@@ -1047,9 +1253,12 @@ export class GameScene extends Phaser.Scene {
       this.playerY += moveY * speed * dtSec;
     }
 
-    // Clamp to smooth segment playable corridor (keep player inside Boss arena while Boss is active)
+    // Clamp to smooth segment playable corridor (keep player visibly inside Boss arena while Boss is active)
     const minX = this.bossArenaCameraLock
-      ? Math.max(p.width / 2 + 8, this.world.bossArenaLeftX + p.width / 2 + 6)
+      ? Math.max(
+          p.width / 2 + 8,
+          Math.max(this.world.bossArenaLeftX, this.cameras.main.scrollX) + p.width / 2 + 10,
+        )
       : p.width / 2 + 8;
     const maxX = this.world.totalWidth - p.width / 2 - 8;
     this.playerX = Phaser.Math.Clamp(this.playerX, minX, maxX);
@@ -1206,7 +1415,23 @@ export class GameScene extends Phaser.Scene {
     }
 
     playSfx(this, 'sfx_shout', { volume: 0.7 });
-    const affected = this.spawner.applyShoutSlow(this.playerX, this.playerY);
+
+    const inBossFight = this.bossDirector.isFightActive();
+    let msg: string;
+    let ringTargetRadius = tuning.shout.radius;
+    if (inBossFight) {
+      const outcome = this.bossDirector.onPlayerShout();
+      ringTargetRadius = 190;
+      msg = outcome.label
+        ? `${tuning.shout.label}（${outcome.label}）`
+        : tuning.shout.label;
+    } else {
+      const affected = this.spawner.applyShoutSlow(this.playerX, this.playerY);
+      msg =
+        affected > 0
+          ? `${tuning.shout.label} (减速×${affected})`
+          : tuning.shout.label;
+    }
 
     if (hasTexture(this, 'fx_shout_ring')) {
       const ringImg = this.add
@@ -1216,8 +1441,8 @@ export class GameScene extends Phaser.Scene {
         .setDepth(45);
       this.tweens.add({
         targets: ringImg,
-        displayWidth: tuning.shout.radius * 2,
-        displayHeight: tuning.shout.radius * 2,
+        displayWidth: ringTargetRadius * 2,
+        displayHeight: ringTargetRadius * 2,
         alpha: 0,
         duration: 340,
         ease: 'Cubic.Out',
@@ -1229,7 +1454,7 @@ export class GameScene extends Phaser.Scene {
         .setStrokeStyle(3, 0xfef08a, 0.95)
         .setDepth(45);
 
-      const targetScale = tuning.shout.radius / 14;
+      const targetScale = ringTargetRadius / 14;
       this.tweens.add({
         targets: ring,
         scaleX: targetScale,
@@ -1241,10 +1466,6 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    const msg =
-      affected > 0
-        ? `${tuning.shout.label} (减速×${affected})`
-        : tuning.shout.label;
     this.spawnFloatingText(this.playerX, this.playerY - 38, msg, '#fef08a', '18px');
   }
 
@@ -1338,7 +1559,8 @@ export class GameScene extends Phaser.Scene {
       const bikeBox = this.spawner.getHitbox(bike);
 
       if (Phaser.Geom.Intersects.RectangleToRectangle(playerBox, bikeBox)) {
-        if (this.invincibleTimer <= 0 && !bike.hasHitPlayer) {
+        // Boss damage is handled exclusively by BossDirector (enforcing 1-heart-per-move & transition immunity)
+        if (!bike.config.isBoss && this.invincibleTimer <= 0 && !bike.hasHitPlayer) {
           bike.hasHitPlayer = true;
           bike.nearMissAwarded = true;
           bike.inNearMissZone = false;
@@ -1366,13 +1588,30 @@ export class GameScene extends Phaser.Scene {
   private onPlayerHit(bike: BikeEntity): void {
     // Rider never stops: drops a speech bubble and zooms off
     this.spawner.showRiderHitBubble(bike);
+    this.applyPlayerDamage(bike.x, bike.y);
+  }
+
+  private onPlayerHitByBoss(hit: BossHitResult): void {
+    this.applyPlayerDamage(hit.hitX, hit.hitY, () => {
+      this.bossDirector.notifyHeartLost(hit.phaseIndex);
+    });
+  }
+
+  private applyPlayerDamage(
+    sourceX: number,
+    sourceY: number,
+    onHeartLost?: () => void,
+  ): void {
+    if (this.isFinished || this.invincibleTimer > 0 || this.bossDirector.isTransitionInvulnerable()) {
+      return;
+    }
 
     this.invincibleTimer = tuning.player.invincibleDurationSec;
     this.blinkAccumulatorMs = 0;
 
-    // Knockback away from bike
-    let dx = this.playerX - bike.x;
-    let dy = this.playerY - bike.y;
+    // Knockback away from hazard
+    let dx = this.playerX - sourceX;
+    let dy = this.playerY - sourceY;
     const dist = Math.hypot(dx, dy);
     if (dist < 1) {
       dx = -1;
@@ -1406,6 +1645,7 @@ export class GameScene extends Phaser.Scene {
     if (this.firstHitSegment === null) {
       this.firstHitSegment = this.currentSegmentId;
     }
+    onHeartLost?.();
     playSfx(this, 'sfx_hit', { volume: 0.75 });
 
     this.cameras.main.shake(120, 0.007);
@@ -1523,16 +1763,10 @@ export class GameScene extends Phaser.Scene {
       lamp.vehLamp.setFillStyle(vehColor);
     }
 
-    // Center context badge adapts to segment (Traffic light in Seg 3, Boss in Seg 5, Segment badge elsewhere)
+    // Center context badge adapts to segment (Traffic light in Seg 3, Segment badge elsewhere)
     if (currentSeg.mechanicType === 'crosswalk') {
       this.contextBadgeBg.setFillStyle(badgeBg).setStrokeStyle(1.5, badgeStroke);
       this.contextBadgeText.setText(badgeLabel);
-    } else if (currentSeg.mechanicType === 'subway_boss' && this.bossHudLabel) {
-      const unlocked = this.world.isBossGateUnlocked();
-      this.contextBadgeBg
-        .setFillStyle(unlocked ? 0x166534 : 0x7f1d1d)
-        .setStrokeStyle(1.5, unlocked ? 0x4ade80 : 0xfef08a);
-      this.contextBadgeText.setText(this.bossHudLabel);
     } else {
       this.contextBadgeBg
         .setFillStyle(0x1e293b)
@@ -1576,7 +1810,7 @@ export class GameScene extends Phaser.Scene {
     // Game clock
     this.clockText.setText(formatGameClock(this.gameSeconds));
     const leftGameSec = this.endGameSeconds - this.gameSeconds;
-    if (leftGameSec <= 120) {
+    if (leftGameSec < 60) {
       this.clockText.setColor('#f87171');
     } else if (leftGameSec <= 300) {
       this.clockText.setColor('#facc15');
@@ -1598,6 +1832,48 @@ export class GameScene extends Phaser.Scene {
     const barX = this.scale.width / 2 - barW / 2;
     this.progressFill.setDisplaySize(barW * pct, 8);
     this.progressDot.setX(barX + barW * pct);
+
+    // Switch top-center HUD to Boss HUD ("Boss 名 + 3 格阶段条 + 当前阶段名") during Boss fight
+    const bossSnap = this.bossDirector.getHudSnapshot();
+    const showBossHud = bossSnap.visible && currentSeg.mechanicType === 'subway_boss';
+    for (const item of this.normalCenterHudItems) {
+      if ('setVisible' in item && typeof item.setVisible === 'function') {
+        item.setVisible(!showBossHud);
+      }
+    }
+    this.bossHudContainer.setVisible(showBossHud);
+    if (showBossHud) {
+      this.bossHudNameText.setText(bossSnap.bossName);
+      this.bossHudPhaseBadgeBg
+        .setFillStyle(bossSnap.defeated ? 0x166534 : bossSnap.inTransition ? 0x92400e : 0x7f1d1d)
+        .setStrokeStyle(1.5, bossSnap.defeated ? 0x4ade80 : 0xfde047);
+      this.bossHudPhaseBadgeText.setText(
+        bossSnap.defeated
+          ? '闸机已开！'
+          : bossSnap.inIntro
+            ? `开场 · ${bossSnap.phaseName}`
+            : bossSnap.inTransition
+              ? `转阶段 · ${bossSnap.phaseName}`
+              : bossSnap.phaseName,
+      );
+      this.bossHudPhaseBars.forEach((cell, idx) => {
+        if (idx < bossSnap.phaseIndex) {
+          cell.setFillStyle(0x4ade80).setStrokeStyle(1.5, 0x86efac);
+        } else if (idx === bossSnap.phaseIndex && !bossSnap.defeated) {
+          cell
+            .setFillStyle(bossSnap.inTransition ? 0xf59e0b : 0xef4444)
+            .setStrokeStyle(2, 0xfde047);
+        } else {
+          cell.setFillStyle(0x334155).setStrokeStyle(1.5, 0x475569);
+        }
+      });
+      const stepLabel = bossSnap.defeated
+        ? '已击败'
+        : `阶段 ${Math.min(bossSnap.phaseIndex + 1, bossSnap.phaseCount)}/${bossSnap.phaseCount}`;
+      this.bossHudSubText.setText(
+        `${stepLabel} · 躲过 ${bossSnap.movesDodged}/${bossSnap.movesTotal} 招`,
+      );
+    }
 
     // Event countdown banner
     if (this.eventManager.activeEvent) {
@@ -1660,11 +1936,16 @@ export class GameScene extends Phaser.Scene {
       const bBox = this.spawner.getHitbox(bike);
       g.strokeRect(bBox.x, bBox.y, bBox.width, bBox.height);
     }
+
+    // Boss safe zones & drop hazard circles (H key)
+    this.bossDirector.drawDebug(g, this.playerX, this.playerY);
   }
 
   private finishRun(ending: EndingType): void {
     if (this.isFinished) return;
     this.isFinished = true;
+    this.bossDirector.reportDevMetricsIfNeeded();
+    const bossStats = this.bossDirector.getStats();
 
     const result: RunResult = {
       ending,
@@ -1680,7 +1961,9 @@ export class GameScene extends Phaser.Scene {
       triggeredEvent: this.eventManager.triggeredEvent,
       reachedSegment: this.reachedSegmentId,
       firstHitSegment: this.firstHitSegment,
+      ...bossStats,
       date: this.runContext.date,
+      startedDate: this.runStartedDate,
       routeId: this.runContext.routeId,
       routeName: this.runContext.routeName,
       mode: this.runContext.mode,

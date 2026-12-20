@@ -8,13 +8,15 @@ import type {
   TitlesConfig,
   TuningConfig,
 } from '../types';
-import { getRouteById } from './DailyRouteManager';
+import { getRouteClockBounds } from '../types';
+import { getRouteById, getRouteEndingMeta } from './DailyRouteManager';
 
 export const titlesConfig = rawTitles as TitlesConfig;
 const tuning = rawTuning as TuningConfig;
 
-function getEndGameSeconds(): number {
-  return tuning.clock.endHour * 3600 + tuning.clock.endMinute * 60;
+function getEndGameSeconds(routeId?: string): number {
+  const route = getRouteById(routeId);
+  return getRouteClockBounds(route, tuning.clock).endSec;
 }
 
 export function getTotalItemsCollected(result: RunResult): number {
@@ -30,13 +32,13 @@ export function getTotalItemsCollected(result: RunResult): number {
  * (e.g. 08:57 -> 3 minutes before 09:00).
  */
 export function getMinutesEarly(result: RunResult): number {
-  const endClockMin = tuning.clock.endHour * 60 + tuning.clock.endMinute;
+  const endClockMin = Math.floor(getEndGameSeconds(result.routeId) / 60);
   const finishClockMin = Math.floor(Math.max(0, result.finalGameSeconds) / 60);
   return Math.max(0, endClockMin - finishClockMin);
 }
 
 export function formatClockHHMM(totalGameSeconds: number): string {
-  const clamped = Math.max(0, Math.floor(totalGameSeconds));
+  const clamped = Math.max(0, Math.floor(totalGameSeconds)) % 86400;
   const hours = Math.floor(clamped / 3600);
   const minutes = Math.floor((clamped % 3600) / 60);
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
@@ -52,7 +54,10 @@ export function getSegmentShortName(segmentId: number, routeId?: string): string
 
 function matchesTitleCondition(condition: TitleCondition, result: RunResult): boolean {
   const totalItems = getTotalItemsCollected(result);
-  const remainGameSec = Math.max(0, getEndGameSeconds() - result.finalGameSeconds);
+  const remainGameSec = Math.max(
+    0,
+    getEndGameSeconds(result.routeId) - result.finalGameSeconds,
+  );
 
   switch (condition) {
     case 'zero_hit_fast':
@@ -67,8 +72,15 @@ function matchesTitleCondition(condition: TitleCondition, result: RunResult): bo
       return (result.itemsCollected.changfen ?? 0) >= 3;
     case 'rainstorm_on_time':
       return result.ending === 'on_time' && result.triggeredEvent === 'rainstorm';
-    case 'near_miss_20_plus':
-      return result.nearMissCount >= 20;
+    case 'near_miss_12_plus':
+      return result.nearMissCount >= 12;
+    case 'boss_phase2_zero_hit':
+      return (
+        result.ending === 'on_time' &&
+        result.bossEncountered &&
+        result.bossDefeated &&
+        result.bossPhase2Hits === 0
+      );
     case 'boss_ko':
       return result.ending === 'sick_leave' && result.reachedSegment >= 5;
     case 'last_minute_on_time':
@@ -110,16 +122,13 @@ export function resolveTitleForRun(result: RunResult): TitleEntry {
     }
   }
 
+  const route = getRouteById(result.routeId);
+  const fallbackMeta = getRouteEndingMeta(route, result.ending);
   return (
     sorted[sorted.length - 1] ?? {
       id: result.ending === 'on_time' ? 'survivor' : result.ending,
-      title:
-        result.ending === 'on_time'
-          ? '今天活着到了'
-          : result.ending === 'sick_leave'
-            ? '来了就是深圳人，撞了也是'
-            : '全勤奖已阵亡',
-      subtitle: '',
+      title: fallbackMeta.title,
+      subtitle: fallbackMeta.subtitle,
       priority: 1,
       condition: 'fallback',
       allowedEndings: [result.ending],
@@ -152,7 +161,10 @@ function matchesRoastCondition(when: RoastCondition | undefined, result: RunResu
  * Picks a roast template whose declarative numeric & ending conditions match the run.
  */
 export function formatResultRoast(result: RunResult): string {
-  const remainGameSec = Math.max(0, Math.round(getEndGameSeconds() - result.finalGameSeconds));
+  const remainGameSec = Math.max(
+    0,
+    Math.round(getEndGameSeconds(result.routeId) - result.finalGameSeconds),
+  );
   const minutesEarly = getMinutesEarly(result);
   const segName = getSegmentShortName(result.reachedSegment, result.routeId);
 

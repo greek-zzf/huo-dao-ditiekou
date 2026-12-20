@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import rawTuning from '../config/tuning.json';
 import type { TuningConfig } from '../types';
-import { initMuteState, probeAvailableAssets, queueAvailableAssets, unlockAudioOnGesture } from '../systems/AssetManager';
+import { initMuteState, probeBootAssets, queueAvailableAssets, unlockAudioOnGesture } from '../systems/AssetManager';
+import { createTodayDailyContext, getRouteById } from '../systems/DailyRouteManager';
 import { getLoadingTip, linesConfig } from '../systems/LineManager';
 
 const tuning = rawTuning as TuningConfig;
@@ -84,7 +85,10 @@ export class BootScene extends Phaser.Scene {
     this.input.once(Phaser.Input.Events.POINTER_DOWN, trySkip);
     this.input.keyboard?.once(Phaser.Input.Keyboard.Events.ANY_KEY_DOWN, trySkip);
 
-    void probeAvailableAssets().then((available) => {
+    const todayContext = createTodayDailyContext();
+    const todayRoute = getRouteById(todayContext.routeId);
+
+    void probeBootAssets(todayRoute).then((available) => {
       if (!this.scene.isActive('BootScene')) return;
       const queued = queueAvailableAssets(this, available);
       if (queued === 0) {

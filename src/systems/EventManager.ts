@@ -8,14 +8,12 @@ import {
 } from './AssetManager';
 import type { ManagedLoopSound } from './AssetManager';
 import { linesConfig } from './LineManager';
+import { planEventFromRng } from './DailyRouteManager';
+import type { PlannedEvent } from './DailyRouteManager';
 import { Rng } from './SeededRandom';
 import type { ConstructionZoneInfo, WorldBuilder } from './WorldBuilder';
 
-export interface PlannedEvent {
-  eventId: RandomEventId;
-  segmentId: number;
-  triggerX: number;
-}
+export type { PlannedEvent };
 
 interface RainDrop {
   x: number;
@@ -88,37 +86,12 @@ export class EventManager {
   }
 
   private planRunEvent(): void {
-    const cfg = this.tuning.events;
-    if (this.rng.next() > cfg.triggerChance) {
-      this.planned = null;
-      return;
-    }
-
-    const eligible = this.world.segments
-      .filter((s) => s.id >= cfg.minSegment && s.id <= cfg.maxSegment)
-      .map((s) => ({
-        seg: s,
-        events: this.routePossibleEvents
-          ? s.allowedEvents.filter((ev) => this.routePossibleEvents!.has(ev))
-          : s.allowedEvents,
-      }))
-      .filter((entry) => entry.events.length > 0);
-    if (eligible.length === 0) return;
-
-    const chosen = this.rng.pick(eligible);
-    if (!chosen) return;
-    const chosenEvent = this.rng.pick(chosen.events);
-    if (!chosenEvent) return;
-    const progress = this.rng.floatBetween(
-      cfg.triggerProgressMin,
-      cfg.triggerProgressMax,
+    this.planned = planEventFromRng(
+      this.rng,
+      this.tuning.events,
+      this.world.segments,
+      this.routePossibleEvents ? Array.from(this.routePossibleEvents) : null,
     );
-
-    this.planned = {
-      eventId: chosenEvent,
-      segmentId: chosen.seg.id,
-      triggerX: chosen.seg.startX + chosen.seg.width * progress,
-    };
   }
 
   public update(

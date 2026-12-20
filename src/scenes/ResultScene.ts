@@ -11,7 +11,11 @@ import {
   shareConfig,
   showManualCopyOverlay,
 } from '../systems/ChallengeManager';
-import { getRouteById } from '../systems/DailyRouteManager';
+import {
+  getRouteById,
+  getRouteEndingMeta,
+  recordDailyCommuteComplete,
+} from '../systems/DailyRouteManager';
 import { getSafetyFooter, linesConfig } from '../systems/LineManager';
 import { formatResultRoast, getTotalItemsCollected, resolveTitleForRun } from '../systems/TitleManager';
 import { generateShareCardDataUrl, openShareVariantPicker } from '../systems/ShareCard';
@@ -48,11 +52,18 @@ export class ResultScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(tuning.display.backgroundColor);
     attachMuteToggleUI(this, width - 82, 30);
 
-    const meta = linesConfig.endings[this.result.ending];
     const route = getRouteById(this.result.routeId);
+    const meta = getRouteEndingMeta(route, this.result.ending, linesConfig.endings);
     const isArchive = this.result.mode === 'archive';
     this.earnedTitle = resolveTitleForRun(this.result);
     this.roastText = formatResultRoast(this.result);
+    const commuteStreak = recordDailyCommuteComplete(
+      this.result.date,
+      this.result.routeId,
+      this.result.mode,
+      this.result.startedDate,
+    );
+    this.result = { ...this.result, commuteStreak };
     const { best, isNewBest } = saveBestIfImprovedFor(this.result, this.earnedTitle.title);
 
     // 1. Ending Header + Route/Date Tag
@@ -64,11 +75,12 @@ export class ResultScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
+    const streakTag = ` · 🔥 连续通勤 ${commuteStreak} 天`;
     const routeTagText = isArchive
-      ? `往期重玩 · ${this.result.routeName}（车流随机 · 不计入当天成绩）`
+      ? `往期重玩 · ${this.result.routeName}（车流随机 · 不计入当天成绩）${streakTag}`
       : this.result.isChallenge
-        ? `⚔ 朋友挑战 · ${this.result.date} · ${this.result.routeName}`
-        : `${this.result.date} · ${this.result.routeName}`;
+        ? `⚔ 朋友挑战 · ${this.result.date} · ${this.result.routeName}${streakTag}`
+        : `${this.result.date} · ${this.result.routeName}${streakTag}`;
     this.add
       .text(width / 2, 82, routeTagText, {
         fontSize: '15px',
@@ -124,6 +136,10 @@ export class ResultScene extends Phaser.Scene {
         ? '0 个（空腹）'
         : `肠粉${this.result.itemsCollected.changfen} · 奶茶${this.result.itemsCollected.milktea} · 头盔${this.result.itemsCollected.helmet}`;
 
+    const bossDetail = this.result.bossEncountered
+      ? `躲过 ${this.result.bossMovesDodged}/${this.result.bossMovesTotal} 招`
+      : '未遭遇';
+
     const rows: Array<[string, string]> = [
       [
         '用时',
@@ -133,13 +149,14 @@ export class ResultScene extends Phaser.Scene {
       ['擦肩而过', `${this.result.nearMissCount} 次（+${this.result.score} 分）`],
       ['捡到的早餐', itemDetail],
       ['路段 / 事件', `${segName} · ${eventName}`],
+      ['Boss', bossDetail],
     ];
 
     const statsLeft = cardLeft + 34;
     const statsRight = cardLeft + 590;
 
     rows.forEach(([label, value], idx) => {
-      const y = cardY - cardH / 2 + 22 + idx * 41;
+      const y = cardY - cardH / 2 + 18 + idx * 35;
       this.add.text(statsLeft, y, label, {
         fontSize: '15px',
         color: '#94a3b8',

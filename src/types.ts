@@ -296,14 +296,53 @@ export interface RaincoatBikeBehavior {
   expandedScaleX: number;
 }
 
-export interface BossBikeBehavior {
-  rounds: number;
-  telegraphBaseSec: number;
-  telegraphStepReductionSec: number;
-  dashSpeedBase: number;
-  dashSpeedStepAdd: number;
-  recoverySec: number;
-  introHoldSec: number;
+export type BossShoutReactionType = 'extend_telegraph';
+
+export interface BossExtendTelegraphReaction {
+  type: 'extend_telegraph';
+  extraSec: number;
+}
+
+export type BossShoutReactionConfig = BossExtendTelegraphReaction;
+
+export interface BossDropBehindConfig {
+  count: number;
+  radius: number;
+  telegraphSec: number;
+  obstacleDurationSec: number;
+  sprites: string[];
+  fallbackSprite: string;
+}
+
+export interface BossSweepMoveConfig {
+  type: 'sweep';
+  count: number;
+  telegraphSec: number;
+  speed: number;
+  nextTelegraphAt: 'midline' | 'dash_start';
+  dropBehind?: BossDropBehindConfig;
+}
+
+export interface BossDropMoveConfig {
+  type: 'drop';
+  waves: number;
+  countPerWave: number;
+  radius: number;
+  aimedPerWave: number;
+  telegraphSec: number;
+  waveIntervalSec: number;
+  obstacleDurationSec: number;
+  settleAfterLastWaveSec?: number;
+  sprites: string[];
+  fallbackSprite: string;
+}
+
+export type BossMoveConfig = BossSweepMoveConfig | BossDropMoveConfig;
+
+export interface BossPhaseConfig {
+  name: string;
+  line: string;
+  moves: BossMoveConfig[];
 }
 
 export type BikeBehavior =
@@ -315,12 +354,12 @@ export type BikeBehavior =
   | PassengerBikeBehavior
   | CargoBikeBehavior
   | DjBikeBehavior
-  | RaincoatBikeBehavior
-  | BossBikeBehavior;
+  | RaincoatBikeBehavior;
 
 export interface BikeConfig {
   id: BikeId;
   name: string;
+  isBoss?: boolean;
   speed: number;
   width: number;
   height: number;
@@ -338,7 +377,7 @@ export interface BikeConfig {
   sfx: string;
   firstSegment: number;
   spawnIntervalMs: number;
-  behavior: BikeBehavior;
+  behavior?: BikeBehavior;
 }
 
 export interface SegmentObstaclePlan {
@@ -403,12 +442,71 @@ export interface SegmentConfig {
 export interface RouteBossConfig {
   id: BikeId;
   name: string;
+  introSec: number;
+  transitionSec: number;
+  shoutReaction: BossShoutReactionConfig;
+  phases: BossPhaseConfig[];
+}
+
+export interface RouteClockConfig {
+  start: string;
+  end: string;
+}
+
+export interface RouteEndingMeta {
+  title: string;
+  subtitle: string;
+  color?: string;
+}
+
+export interface RouteAssetsConfig {
+  images: string[];
+  audio: string[];
+}
+
+export interface ScheduleConfig {
+  weekday: Record<string, string>;
+  releaseDate: Record<string, string>;
+  featuredDays: number;
+}
+
+export type DailySelectionReason = 'featured' | 'weekday' | 'weekly_pick' | 'fallback';
+
+export interface DailyScheduleInfo {
+  date: string;
+  weekday: number;
+  route: RouteConfig;
+  reason: DailySelectionReason;
+  scheduledSlot: string | null;
+}
+
+export interface WeekScheduleCell {
+  date: string;
+  weekday: number;
+  weekdayLabel: string;
+  slot: string;
+  isToday: boolean;
+  isWeeklyPick: boolean;
+  isReleased: boolean;
+  isFeatured: boolean;
+  releaseDate: string | null;
+  routeId: string | null;
+  displayLabel: string;
+}
+
+export interface CommuteStreakState {
+  count: number;
+  lastDate: string;
 }
 
 export interface RouteConfig {
   id: string;
   name: string;
   subtitle: string;
+  clock?: RouteClockConfig;
+  goalText?: string;
+  endings?: Record<EndingType, RouteEndingMeta>;
+  assets?: RouteAssetsConfig;
   boss: RouteBossConfig;
   possibleEvents: RandomEventId[];
   segments: SegmentConfig[];
@@ -452,6 +550,9 @@ export interface StaticObstacleEntity {
   segmentId: number;
   visual: Phaser.GameObjects.Container;
   temporary?: boolean;
+  ttlSec?: number;
+  maxTtlSec?: number;
+  bossOwned?: boolean;
 }
 
 export interface PickupEntity {
@@ -479,11 +580,19 @@ export interface RunResult {
   triggeredEvent: RandomEventId | null;
   reachedSegment: number;
   firstHitSegment: number | null;
+  bossEncountered: boolean;
+  bossMovesDodged: number;
+  bossMovesTotal: number;
+  bossHitsTaken: number;
+  bossPhase2Hits: number;
+  bossDefeated: boolean;
   date: string;
+  startedDate?: string;
   routeId: string;
   routeName: string;
   mode: RunMode;
   isChallenge?: boolean;
+  commuteStreak?: number;
 }
 
 export type TitleCondition =
@@ -491,7 +600,8 @@ export type TitleCondition =
   | 'no_items_on_time'
   | 'changfen_3_plus'
   | 'rainstorm_on_time'
-  | 'near_miss_20_plus'
+  | 'near_miss_12_plus'
+  | 'boss_phase2_zero_hit'
   | 'boss_ko'
   | 'last_minute_on_time'
   | 'shout_over_10'
@@ -592,10 +702,39 @@ export function depthFromFootY(footY: number): number {
 }
 
 export function formatGameClock(totalGameSeconds: number): string {
-  const clamped = Math.max(0, Math.floor(totalGameSeconds));
+  const clamped = Math.max(0, Math.floor(totalGameSeconds)) % 86400;
   const hours = Math.floor(clamped / 3600);
   const minutes = Math.floor((clamped % 3600) / 60);
   const seconds = clamped % 60;
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+}
+
+export function parseClockToSeconds(
+  hhmm: string | undefined,
+  fallbackSeconds: number,
+): number {
+  if (!hhmm) return fallbackSeconds;
+  const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!match) return fallbackSeconds;
+  const h = Number.parseInt(match[1], 10);
+  const m = Number.parseInt(match[2], 10);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return fallbackSeconds;
+  return h * 3600 + m * 60;
+}
+
+export function getRouteClockBounds(
+  route: Pick<RouteConfig, 'clock'>,
+  fallbackClock: { startHour: number; startMinute: number; endHour: number; endMinute: number },
+): { startSec: number; endSec: number; startLabel: string; endLabel: string } {
+  const fallbackStart = fallbackClock.startHour * 3600 + fallbackClock.startMinute * 60;
+  const fallbackEnd = fallbackClock.endHour * 3600 + fallbackClock.endMinute * 60;
+  const startSec = parseClockToSeconds(route.clock?.start, fallbackStart);
+  let endSec = parseClockToSeconds(route.clock?.end, fallbackEnd);
+  if (endSec <= startSec) {
+    endSec += 86400;
+  }
+  const startLabel = formatGameClock(startSec).slice(0, 5);
+  const endLabel = formatGameClock(endSec).slice(0, 5);
+  return { startSec, endSec, startLabel, endLabel };
 }

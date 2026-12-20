@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import type {
   BikeConfig,
   BikeId,
-  BossBikeBehavior,
   CargoBikeBehavior,
   DeliveryBikeBehavior,
   DjBikeBehavior,
@@ -11,7 +10,6 @@ import type {
   PassengerBikeBehavior,
   RaincoatBikeBehavior,
   RedLightBikeBehavior,
-  RouteBossConfig,
   SegmentRuntime,
   SidewalkBikeBehavior,
   TuningConfig,
@@ -123,17 +121,10 @@ export interface BikeEntity {
   // Checkpoint U-turn
   checkpointPauseTimer: number;
   checkpointSpeedMul: number;
-  // Boss
-  bossRound: number;
-  bossMaxRounds: number;
-  bossStateTimer: number;
-  bossSweepY: number;
 }
 
 export interface SpawnerCallbacks {
   onBikeDebut: (cfg: BikeConfig) => void;
-  onBossRoundChange: (round: number, total: number, phase: 'intro' | 'telegraph' | 'dash' | 'done') => void;
-  onBossDefeated: () => void;
 }
 
 export class BikeSpawner {
@@ -146,7 +137,6 @@ export class BikeSpawner {
   private readonly events: EventManager;
   private readonly callbacks: SpawnerCallbacks;
   private readonly baseRng: Rng;
-  private readonly bossConfig: RouteBossConfig;
   private trafficRng: Rng;
   private readonly enteredSegments = new Set<number>();
 
@@ -159,11 +149,9 @@ export class BikeSpawner {
   private lastRedLightCycle = -1;
   private globalBubbleCooldown = 0;
 
-  // Boss state
-  private bossTriggered = false;
-  private bossDefeated = false;
-  private bossDashGraphics: Phaser.GameObjects.Graphics;
-  private bossDashLabel?: Phaser.GameObjects.Text;
+  // Boss fight pause flag (BossDirector owns Boss state machine & visuals)
+  private bossFightActive = false;
+  private extraBubbleAvoidProvider?: () => BubbleAvoidRect[];
 
   constructor(
     scene: Phaser.Scene,
@@ -173,7 +161,6 @@ export class BikeSpawner {
     events: EventManager,
     callbacks: SpawnerCallbacks,
     baseRng: Rng = Rng.unseeded(),
-    bossConfig: RouteBossConfig = { id: 'boss', name: '电鸡之王' },
   ) {
     this.scene = scene;
     this.tuning = tuning;
@@ -181,7 +168,6 @@ export class BikeSpawner {
     this.events = events;
     this.callbacks = callbacks;
     this.baseRng = baseRng;
-    this.bossConfig = bossConfig;
     this.trafficRng = baseRng.fork('traffic:init');
 
     const map = {} as Record<BikeId, BikeConfig>;
@@ -189,8 +175,53 @@ export class BikeSpawner {
       map[cfg.id] = cfg;
     }
     this.bikeMap = map;
+  }
 
-    this.bossDashGraphics = this.scene.add.graphics().setDepth(86);
+  public setBossFightActive(active: boolean): void {
+    this.bossFightActive = active;
+  }
+
+  public setExtraBubbleAvoidProvider(provider: () => BubbleAvoidRect[]): void {
+    this.extraBubbleAvoidProvider = provider;
+  }
+
+  public createBossEntity(
+    cfg: BikeConfig,
+    x: number,
+    y: number,
+    segmentId: number,
+  ): BikeEntity {
+    const entity = this.createEntity(
+      cfg,
+      x,
+      y,
+      'horizontal',
+      'left',
+      cfg.width,
+      cfg.height,
+      -1,
+      -1,
+      segmentId,
+      'boss_intro',
+    );
+    this.bikes.push(entity);
+    return entity;
+  }
+
+  public removeBikeEntity(target: BikeEntity): void {
+    const idx = this.bikes.indexOf(target);
+    if (idx >= 0) {
+      this.bikes.splice(idx, 1);
+    }
+    this.destroyBike(target);
+  }
+
+  public flipBikeDirection(bike: BikeEntity): void {
+    this.flipEntityDirection(bike);
+  }
+
+  public attachBossSpeechBubble(bike: BikeEntity, text: string): void {
+    this.attachSpeechBubble(bike, text, true);
   }
 
   public onEnterSegment(seg: SegmentRuntime): void {
@@ -202,9 +233,9 @@ export class BikeSpawner {
         this.deliveryRushTimerMs = 900;
       }
     }
-    // Queue any newly introduced bikes for solo debut (except Boss, which has its own arena trigger)
+    // Queue any newly introduced bikes for solo debut (except Boss, which is triggered by BossDirector)
     for (const bikeId of seg.newBikes) {
-      if (bikeId === this.bossConfig.id || bikeId === 'boss') continue;
+      if (this.bikeMap[bikeId]?.isBoss) continue;
       if (!this.introducedBikes.has(bikeId) && !this.introQueue.includes(bikeId)) {
         this.introQueue.push(bikeId);
       }
@@ -223,7 +254,7 @@ export class BikeSpawner {
     reverseSpeedMultiplier: number,
   ): void {
     for (const bike of this.bikes) {
-      if (bike.config.id === 'boss') continue;
+      if (bike.config.isBoss) continue;
       if (bike.state === 'pre_warn') continue;
 
       bike.state = 'checkpoint_pause';
@@ -252,7 +283,7 @@ export class BikeSpawner {
   }
 
   public showRiderHitBubble(bike: BikeEntity): void {
-    const line = getRiderLine(bike.config.id);
+    const line = getRiderLine(bike.config.id, Boolean(bike.config.isBoss));
     if (line) {
       this.attachSpeechBubble(bike, line, true);
     }
@@ -270,22 +301,12 @@ export class BikeSpawner {
     const dtMs = dtSec * 1000;
     this.globalBubbleCooldown = Math.max(0, this.globalBubbleCooldown - dtSec);
 
-    // 1. Boss trigger in Segment 5
-    if (
-      currentSeg.mechanicType === 'subway_boss' &&
-      !this.bossTriggered &&
-      playerX >= this.world.bossTriggerX
-    ) {
-      this.bossTriggered = true;
-      this.spawnBoss(currentSeg, playerY);
-    }
-
-    // 2. First-appearance solo introduction queue
+    // 1. First-appearance solo introduction queue
     if (this.introHoldTimer > 0) {
       this.introHoldTimer = Math.max(0, this.introHoldTimer - dtSec);
     }
 
-    const inBossFight = this.bossTriggered && !this.bossDefeated;
+    const inBossFight = this.bossFightActive;
 
     if (!inBossFight && this.introQueue.length > 0 && this.introHoldTimer <= 0) {
       const nextId = this.introQueue.shift()!;
@@ -369,7 +390,6 @@ export class BikeSpawner {
         camRight,
         playerX,
         playerY,
-        currentSeg,
       );
 
       bike.container
@@ -391,7 +411,7 @@ export class BikeSpawner {
       // Occasional passing rider bubble
       if (
         !bike.passedPlayerCheck &&
-        bike.config.id !== 'boss' &&
+        !bike.config.isBoss &&
         bike.state !== 'pre_warn' &&
         Math.hypot(bike.x - playerX, bike.y - playerY) < 170
       ) {
@@ -400,7 +420,7 @@ export class BikeSpawner {
           this.globalBubbleCooldown <= 0 &&
           Math.random() < this.tuning.dialogue.riderPassBubbleChance
         ) {
-          const line = getRiderLine(bike.config.id);
+          const line = getRiderLine(bike.config.id, Boolean(bike.config.isBoss));
           if (line) {
             this.attachSpeechBubble(bike, line, false);
           }
@@ -408,7 +428,7 @@ export class BikeSpawner {
       }
 
       // Cull bikes offscreen (never cull Boss until boss_exit finishes, nor pre-warning bikes)
-      if (bike.config.id === 'boss') {
+      if (bike.config.isBoss) {
         if (bike.state === 'boss_exit' && (bike.x < camLeft - 360 || bike.x > this.world.totalWidth + 360)) {
           this.destroyBike(bike);
           this.bikes.splice(i, 1);
@@ -887,46 +907,6 @@ export class BikeSpawner {
     this.bikes.push(entity);
   }
 
-  private spawnBoss(seg: SegmentRuntime, playerY: number): void {
-    const cfg = this.bikeMap[this.bossConfig.id] ?? this.bikeMap.boss;
-    const beh = cfg.behavior as BossBikeBehavior;
-    const hbH = cfg.hitboxBottomAligned
-      ? cfg.height * this.tuning.hitbox.ratio * cfg.hitboxScale[1]
-      : cfg.height;
-    const minBossY = cfg.hitboxBottomAligned
-      ? seg.playableTop + hbH + 8 - cfg.height / 2
-      : seg.playableTop + cfg.height / 2 + 12;
-    const maxBossY = seg.playableBottom - cfg.height / 2 - 8;
-    const midY = Phaser.Math.Clamp(playerY, minBossY, Math.max(minBossY + 4, maxBossY));
-    const spawnX = this.world.bossArenaRightX + cfg.width / 2 + 90;
-
-    const entity = this.createEntity(
-      cfg,
-      spawnX,
-      midY,
-      'horizontal',
-      'left',
-      cfg.width,
-      cfg.height,
-      -1,
-      -1,
-      seg.id,
-      'boss_intro',
-    );
-    entity.bossRound = 0;
-    entity.bossMaxRounds = beh.rounds;
-    entity.bossStateTimer = beh.introHoldSec;
-    entity.bossSweepY = midY;
-
-    const bossLine = getRiderLine('boss');
-    if (bossLine) {
-      this.attachSpeechBubble(entity, bossLine, true);
-    }
-    playSfx(this.scene, cfg.sfx, { volume: 0.75 });
-    this.callbacks.onBossRoundChange(0, beh.rounds, 'intro');
-    this.bikes.push(entity);
-  }
-
   private createEntity(
     cfg: BikeConfig,
     x: number,
@@ -979,7 +959,7 @@ export class BikeSpawner {
     } else {
       bodyRect = this.scene.add
         .rectangle(0, 0, visualWidth, visualHeight, hexToNumber(cfg.color))
-        .setStrokeStyle(cfg.id === 'boss' ? 3 : 1.5, cfg.id === 'boss' ? 0xfde047 : 0x0f172a);
+        .setStrokeStyle(cfg.isBoss ? 3 : 1.5, cfg.isBoss ? 0xfde047 : 0x0f172a);
       visualRoot.add(bodyRect);
 
       const accent = hexToNumber(cfg.accentColor);
@@ -1078,7 +1058,7 @@ export class BikeSpawner {
             })
             .setOrigin(0.5),
         );
-      } else if (cfg.id === 'boss') {
+      } else if (cfg.isBoss) {
         // Fridge + 3 kids + dog + phone visual callout
         visualRoot.add(
           this.scene.add
@@ -1164,10 +1144,6 @@ export class BikeSpawner {
       capeTimer: this.trafficRng.next() * 1.4,
       checkpointPauseTimer: 0,
       checkpointSpeedMul: 1,
-      bossRound: 0,
-      bossMaxRounds: 3,
-      bossStateTimer: 0,
-      bossSweepY: y,
     };
   }
 
@@ -1284,10 +1260,9 @@ export class BikeSpawner {
   ): BubbleAvoidRect[] {
     const rects: BubbleAvoidRect[] = [];
 
-    // 1. Boss dash warning band & label
-    if (this.bossDashLabel?.visible) {
-      const b = this.bossDashLabel.getBounds();
-      rects.push({ x: b.x, y: b.y, w: b.width, h: b.height });
+    // 1. Boss telegraph bands & drop warnings from BossDirector
+    if (this.extraBubbleAvoidProvider) {
+      rects.push(...this.extraBubbleAvoidProvider());
     }
 
     for (const bike of this.bikes) {
@@ -1364,11 +1339,11 @@ export class BikeSpawner {
     const bubble = buildSpeechBubble(this.scene, text, {
       x: bike.x,
       y: bike.y + offsetY,
-      maxCharsPerLine: bike.config.id === 'boss' ? 14 : 12,
-      bgColor: bike.config.id === 'boss' ? 0xfef08a : 0xffffff,
-      strokeColor: bike.config.id === 'boss' ? 0x991b1b : 0x0f172a,
+      maxCharsPerLine: bike.config.isBoss ? 14 : 12,
+      bgColor: bike.config.isBoss ? 0xfef08a : 0xffffff,
+      strokeColor: bike.config.isBoss ? 0x991b1b : 0x0f172a,
       textColor: '#0f172a',
-      fontSize: bike.config.id === 'boss' ? '14px' : '12px',
+      fontSize: bike.config.isBoss ? '14px' : '12px',
       depth: 70,
     });
     bike.speechBubble = bubble;
@@ -1391,7 +1366,6 @@ export class BikeSpawner {
     camRight: number,
     playerX: number,
     playerY: number,
-    currentSeg: SegmentRuntime,
   ): void {
     // Shout slow visual & timer
     if (bike.slowTimer > 0) {
@@ -1455,8 +1429,8 @@ export class BikeSpawner {
     // 3. Per-type specialized behavior
     const id = bike.config.id;
 
-    if (id === 'boss') {
-      this.updateBossBike(bike, dtSec, speedMul, playerY, currentSeg);
+    // Boss movement & attacks are orchestrated by BossDirector
+    if (bike.config.isBoss) {
       return;
     }
 
@@ -1906,174 +1880,6 @@ export class BikeSpawner {
     }
   }
 
-  private updateBossBike(
-    bike: BikeEntity,
-    dtSec: number,
-    speedMul: number,
-    playerY: number,
-    seg: SegmentRuntime,
-  ): void {
-    const beh = bike.config.behavior as BossBikeBehavior;
-    const arenaLeft = this.world.bossArenaLeftX;
-    const arenaRight = this.world.bossArenaRightX;
-
-    if (bike.state === 'boss_intro') {
-      const targetX = arenaRight - bike.visualWidth / 2 - 20;
-      bike.x = Phaser.Math.Linear(bike.x, targetX, Math.min(1, dtSec * 5));
-      bike.bossStateTimer -= dtSec;
-      if (bike.bossStateTimer <= 0) {
-        this.startNextBossRound(bike, playerY, seg);
-      }
-      return;
-    }
-
-    if (bike.state === 'boss_telegraph') {
-      bike.bossStateTimer -= dtSec;
-      // Lock Boss visibly inside arena edge vibrating along sweepY
-      const edgeX =
-        bike.direction === -1
-          ? arenaRight - bike.visualWidth * 0.48
-          : arenaLeft + bike.visualWidth * 0.48;
-      bike.x = edgeX + Math.sin(this.scene.time.now * 0.05) * 4;
-      bike.y = Phaser.Math.Linear(bike.y, bike.bossSweepY, Math.min(1, dtSec * 10));
-
-      const hb = this.getHitbox(bike);
-      this.drawBossDashLine(
-        arenaLeft,
-        arenaRight,
-        hb.centerY,
-        Math.max(hb.height, bike.visualHeight * 0.44),
-        bike.bossRound,
-        bike.bossMaxRounds,
-        bike.direction,
-      );
-
-      if (bike.bossStateTimer <= 0) {
-        this.clearBossDashLine();
-        bike.state = 'boss_dash';
-        bike.y = bike.bossSweepY;
-        bike.hasHitPlayer = false;
-        bike.nearMissAwarded = false;
-        bike.inNearMissZone = false;
-        const roundSpeed =
-          beh.dashSpeedBase + (bike.bossRound - 1) * beh.dashSpeedStepAdd;
-        bike.vx = bike.direction * roundSpeed;
-        playSfx(this.scene, bike.config.sfx, { volume: 0.8 });
-        this.callbacks.onBossRoundChange(bike.bossRound, bike.bossMaxRounds, 'dash');
-      }
-      return;
-    }
-
-    if (bike.state === 'boss_dash') {
-      const roundSpeed =
-        (beh.dashSpeedBase + (bike.bossRound - 1) * beh.dashSpeedStepAdd) * speedMul;
-      bike.vx = bike.direction * roundSpeed;
-      bike.x += bike.vx * dtSec;
-
-      const finishedSweep =
-        (bike.direction === -1 && bike.x < arenaLeft - bike.visualWidth * 0.55) ||
-        (bike.direction === 1 && bike.x > arenaRight + bike.visualWidth * 0.55);
-      if (finishedSweep) {
-        if (bike.bossRound >= bike.bossMaxRounds) {
-          // Survived all 3 rounds!
-          bike.state = 'boss_exit';
-          this.bossDefeated = true;
-          this.clearBossDashLine();
-          this.callbacks.onBossRoundChange(bike.bossMaxRounds, bike.bossMaxRounds, 'done');
-          this.callbacks.onBossDefeated();
-        } else {
-          bike.state = 'boss_recover';
-          bike.bossStateTimer = beh.recoverySec;
-        }
-      }
-      return;
-    }
-
-    if (bike.state === 'boss_recover') {
-      bike.bossStateTimer -= dtSec;
-      if (bike.bossStateTimer <= 0) {
-        this.flipEntityDirection(bike);
-        this.startNextBossRound(bike, playerY, seg);
-      }
-      return;
-    }
-
-    if (bike.state === 'boss_exit') {
-      bike.x += bike.direction * 380 * dtSec;
-    }
-  }
-
-  private startNextBossRound(
-    bike: BikeEntity,
-    playerY: number,
-    seg: SegmentRuntime,
-  ): void {
-    const beh = bike.config.behavior as BossBikeBehavior;
-    bike.bossRound += 1;
-    bike.state = 'boss_telegraph';
-    bike.bossStateTimer = Math.max(
-      0.85,
-      beh.telegraphBaseSec - (bike.bossRound - 1) * beh.telegraphStepReductionSec,
-    );
-
-    const hb = this.getHitbox(bike);
-    const minY = bike.config.hitboxBottomAligned && bike.bodyImage
-      ? seg.playableTop + hb.height + 8 - bike.visualHeight / 2
-      : seg.playableTop + bike.visualHeight / 2 + 12;
-    const maxY = Math.max(minY + 4, seg.playableBottom - bike.visualHeight / 2 - 8);
-    bike.bossSweepY = Phaser.Math.Clamp(playerY, minY, maxY);
-
-    const line = getRiderLine('boss');
-    if (line) {
-      this.attachSpeechBubble(bike, line, true);
-    }
-    this.callbacks.onBossRoundChange(bike.bossRound, bike.bossMaxRounds, 'telegraph');
-  }
-
-  private drawBossDashLine(
-    leftX: number,
-    rightX: number,
-    y: number,
-    bandH: number,
-    round: number,
-    maxRounds: number,
-    dir: 1 | -1,
-  ): void {
-    const g = this.bossDashGraphics;
-    g.clear();
-    const pulse = 0.2 + Math.abs(Math.sin(this.scene.time.now * 0.015)) * 0.25;
-    g.fillStyle(0xef4444, pulse);
-    g.fillRect(leftX, y - bandH / 2, rightX - leftX, bandH);
-
-    g.lineStyle(3, 0xfef08a, 0.95);
-    for (let sx = leftX; sx < rightX; sx += 44) {
-      g.lineBetween(sx, y - bandH / 2, Math.min(sx + 26, rightX), y - bandH / 2);
-      g.lineBetween(sx, y + bandH / 2, Math.min(sx + 26, rightX), y + bandH / 2);
-    }
-
-    const arrow = dir === -1 ? '◀◀◀' : '▶▶▶';
-    const labelStr = `${arrow} ${this.bossConfig.name}横扫预警 (${round}/${maxRounds}) ${arrow}`;
-    if (!this.bossDashLabel) {
-      this.bossDashLabel = this.scene.add
-        .text((leftX + rightX) / 2, y, labelStr, {
-          fontSize: '18px',
-          fontStyle: 'bold',
-          color: '#fef08a',
-          backgroundColor: '#7f1d1dcc',
-          padding: { x: 10, y: 4 },
-        })
-        .setOrigin(0.5)
-        .setDepth(87);
-    } else {
-      this.bossDashLabel.setPosition((leftX + rightX) / 2, y).setText(labelStr).setVisible(true);
-    }
-  }
-
-  private clearBossDashLine(): void {
-    this.bossDashGraphics.clear();
-    this.bossDashLabel?.setVisible(false);
-  }
-
   public getHitbox(bike: BikeEntity): Phaser.Geom.Rectangle {
     const ratio = this.tuning.hitbox.ratio;
     const w =
@@ -2167,9 +1973,7 @@ export class BikeSpawner {
     this.introQueue.length = 0;
     this.introHoldTimer = 0;
     this.spawnTimerMs = 500;
-    this.bossTriggered = false;
-    this.bossDefeated = false;
-    this.clearBossDashLine();
+    this.bossFightActive = false;
   }
 
   public destroyAll(): void {
@@ -2177,7 +1981,5 @@ export class BikeSpawner {
       this.destroyBike(bike);
     }
     this.bikes.length = 0;
-    this.bossDashGraphics.destroy();
-    this.bossDashLabel?.destroy();
   }
 }

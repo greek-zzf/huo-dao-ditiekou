@@ -1,6 +1,9 @@
 import QRCode from 'qrcode';
 import type Phaser from 'phaser';
-import type { RunResult, ShareCardVariant, TitleEntry } from '../types';
+import rawTuning from '../config/tuning.json';
+import type { RunResult, ShareCardVariant, TitleEntry, TuningConfig } from '../types';
+import { getRouteClockBounds } from '../types';
+import { getCommuteStreak, getRouteById, getRouteEndingMeta } from './DailyRouteManager';
 import { linesConfig, getSafetyFooter } from './LineManager';
 import {
   buildChallengeUrl,
@@ -10,6 +13,8 @@ import {
   shareConfig,
 } from './ChallengeManager';
 import { formatClockHHMM, getMinutesEarly, getSegmentShortName } from './TitleManager';
+
+const tuning = rawTuning as TuningConfig;
 
 const CARD_W = 1080;
 const CARD_H = 1440;
@@ -141,12 +146,15 @@ function drawEndingPose(
   ctx.save();
   ctx.translate(cx + boxW * 0.31, cy - boxH * 0.25);
   ctx.rotate(0.14);
+  const route = getRouteById(result.routeId);
+  const clockBounds = getRouteClockBounds(route, tuning.clock);
+  const endMeta = getRouteEndingMeta(route, result.ending, linesConfig.endings);
   const stampText =
     result.ending === 'on_time'
       ? '准点 ✓'
       : result.ending === 'sick_leave'
-        ? '请病假!'
-        : '09:00 迟到';
+        ? endMeta.title
+        : `${clockBounds.endLabel} 迟到`;
   const stampColor =
     result.ending === 'on_time'
       ? '#16a34a'
@@ -160,7 +168,12 @@ function drawEndingPose(
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = stampColor;
-  ctx.font = `900 34px ${FONT_FAMILY}`;
+  let stampFontSize = 34;
+  ctx.font = `900 ${stampFontSize}px ${FONT_FAMILY}`;
+  while (ctx.measureText(stampText).width > 192 && stampFontSize > 20) {
+    stampFontSize -= 2;
+    ctx.font = `900 ${stampFontSize}px ${FONT_FAMILY}`;
+  }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(stampText, 0, 2);
@@ -216,7 +229,9 @@ export async function generateShareCardDataUrl(
   ctx.stroke();
 
   // 2. Header strip + Clock pill (HH:MM with 打卡时间 / 倒下时间)
-  const endMeta = linesConfig.endings[result.ending];
+  const route = getRouteById(result.routeId);
+  const endMeta = getRouteEndingMeta(route, result.ending, linesConfig.endings);
+  const commuteStreak = result.commuteStreak ?? getCommuteStreak();
   ctx.fillStyle = '#111827';
   drawRoundRect(ctx, 84, 78, 430, 56, 14);
   ctx.fill();
@@ -239,11 +254,11 @@ export async function generateShareCardDataUrl(
   ctx.textAlign = 'center';
   ctx.fillText(clockLabel, CARD_W - 220, 107);
 
-  // 2b. Date + Route name pill
+  // 2b. Date + Route name + Commute Streak pill
   const routePillText =
     result.mode === 'archive'
-      ? `${result.date}  ·  ${result.routeName}（往期重玩）`
-      : `${result.date}  ·  ${result.routeName}`;
+      ? `${result.date} · ${result.routeName}（往期）`
+      : `${result.date} · ${result.routeName}`;
   ctx.fillStyle = '#fffbeb';
   ctx.strokeStyle = '#111827';
   ctx.lineWidth = 4;
@@ -251,10 +266,21 @@ export async function generateShareCardDataUrl(
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#0f172a';
-  ctx.font = `800 26px ${FONT_FAMILY}`;
-  ctx.textAlign = 'center';
+  ctx.font = `800 25px ${FONT_FAMILY}`;
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(routePillText, CARD_W / 2, 169);
+  ctx.fillText(routePillText, 112, 169);
+
+  const streakText = `🔥 连续通勤 ${commuteStreak} 天`;
+  ctx.font = `800 24px ${FONT_FAMILY}`;
+  const streakW = Math.max(230, ctx.measureText(streakText).width + 32);
+  const streakX = CARD_W - 84 - streakW - 10;
+  ctx.fillStyle = commuteStreak > 0 ? '#f97316' : '#64748b';
+  drawRoundRect(ctx, streakX, 152, streakW, 32, 8);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.fillText(streakText, streakX + streakW / 2, 169);
 
   // 3. Big Title (称号)
   ctx.fillStyle = '#6b7280';

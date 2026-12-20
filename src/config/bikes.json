@@ -222,6 +222,7 @@
   {
     "id": "boss",
     "name": "Boss：电鸡之王",
+    "isBoss": true,
     "speed": 460,
     "width": 122,
     "height": 164,
@@ -233,15 +234,6 @@
     "sprite": "bike_boss",
     "sfx": "sfx_horn_boss",
     "firstSegment": 5,
-    "spawnIntervalMs": 0,
-    "behavior": {
-      "rounds": 3,
-      "telegraphBaseSec": 1.35,
-      "telegraphStepReductionSec": 0.12,
-      "dashSpeedBase": 440,
-      "dashSpeedStepAdd": 45,
-      "recoverySec": 0.7,
-      "introHoldSec": 1.2
-    }
+    "spawnIntervalMs": 0
   }
 ]

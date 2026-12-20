@@ -37,9 +37,17 @@
     {
       "id": "dancer",
       "title": "电鸡缝里的舞者",
-      "subtitle": "和电鸡贴身擦肩 20 次以上，步法堪比街舞决赛",
+      "subtitle": "和电鸡贴身擦肩 12 次以上，步法堪比街舞决赛",
       "priority": 80,
-      "condition": "near_miss_20_plus",
+      "condition": "near_miss_12_plus",
+      "allowedEndings": ["on_time"]
+    },
+    {
+      "id": "no_drop_hit",
+      "title": "掉货不沾身",
+      "subtitle": "电鸡之王掉货雨阶段 0 次被砸，头顶长了雷达",
+      "priority": 78,
+      "condition": "boss_phase2_zero_hit",
       "allowedEndings": ["on_time"]
     },
     {

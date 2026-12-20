@@ -3,9 +3,133 @@
     "id": "huaqiangbei",
     "name": "华强北线",
     "subtitle": "早上 8:40 出门，9:00 前到地铁口",
+    "clock": {
+      "start": "08:40",
+      "end": "09:00"
+    },
+    "goalText": "早上 8:40 出门，9:00 前到地铁口",
+    "endings": {
+      "on_time": {
+        "title": "准时打卡",
+        "subtitle": "活着冲进了地铁口，今天保住了全勤奖。",
+        "color": "#4ade80"
+      },
+      "sick_leave": {
+        "title": "今天请病假",
+        "subtitle": "被电鸡撞了 3 次，原地转圈冒星星。",
+        "color": "#f87171"
+      },
+      "late": {
+        "title": "全勤奖没了",
+        "subtitle": "9:00 到了还没走到地铁口，这个月白干了。",
+        "color": "#facc15"
+      }
+    },
+    "assets": {
+      "images": [
+        "bg_seg1_village",
+        "bg_seg2_sidewalk",
+        "bg_seg3_crosswalk",
+        "bg_seg4_huaqiangbei",
+        "bg_seg5_subway",
+        "bike_normal",
+        "bike_normal_down",
+        "bike_normal_up",
+        "bike_sidewalk",
+        "bike_wrong_way",
+        "bike_delivery",
+        "bike_red_light_down",
+        "bike_red_light_up",
+        "bike_passenger",
+        "bike_passenger_down",
+        "bike_passenger_up",
+        "bike_cargo",
+        "bike_dj",
+        "bike_raincoat",
+        "bike_raincoat_down",
+        "bike_raincoat_up",
+        "bike_boss",
+        "obstacle_cargo_fridge",
+        "obstacle_cargo_bucket"
+      ],
+      "audio": [
+        "sfx_horn_normal",
+        "sfx_horn_sidewalk",
+        "sfx_horn_wrong_way",
+        "sfx_horn_delivery",
+        "sfx_horn_red_light",
+        "sfx_horn_passenger",
+        "sfx_horn_cargo",
+        "sfx_horn_raincoat",
+        "sfx_horn_boss",
+        "sfx_bike_dj",
+        "sfx_cargo_drop"
+      ]
+    },
     "boss": {
       "id": "boss",
-      "name": "电鸡之王"
+      "name": "电鸡之王",
+      "introSec": 1.2,
+      "transitionSec": 0.8,
+      "shoutReaction": {
+        "type": "extend_telegraph",
+        "extraSec": 0.4
+      },
+      "phases": [
+        {
+          "name": "横扫",
+          "line": "老婆孩子狗都在车上，你说我急不急！",
+          "moves": [
+            {
+              "type": "sweep",
+              "count": 2,
+              "telegraphSec": 1.2,
+              "speed": 650,
+              "nextTelegraphAt": "midline"
+            }
+          ]
+        },
+        {
+          "name": "掉货雨",
+          "line": "让一让！冰箱水桶全掉啦！",
+          "moves": [
+            {
+              "type": "drop",
+              "waves": 3,
+              "countPerWave": 4,
+              "radius": 40,
+              "aimedPerWave": 1,
+              "telegraphSec": 1.0,
+              "waveIntervalSec": 1.6,
+              "obstacleDurationSec": 2.0,
+              "settleAfterLastWaveSec": 0.5,
+              "sprites": ["obstacle_cargo_fridge", "obstacle_cargo_bucket"],
+              "fallbackSprite": "obstacle_dropped_cargo"
+            }
+          ]
+        },
+        {
+          "name": "边扫边掉",
+          "line": "接好咯！急着打卡别挡道！",
+          "moves": [
+            {
+              "type": "sweep",
+              "count": 3,
+              "telegraphSec": 0.8,
+              "speed": 800,
+              "nextTelegraphAt": "dash_start",
+              "dropBehind": {
+                "count": 3,
+                "radius": 40,
+                "telegraphSec": 0.8,
+                "obstacleDurationSec": 2.0,
+                "sprites": ["obstacle_cargo_fridge", "obstacle_cargo_bucket"],
+                "fallbackSprite": "obstacle_dropped_cargo"
+              }
+            }
+          ]
+        }
+      ]
     },
     "possibleEvents": [
       "rainstorm",
@@ -166,8 +290,8 @@
         "id": 5,
         "name": "5 地铁口",
         "shortName": "地铁口",
-        "sceneDesc": "门口停满电鸡，只留一条缝，躲过电鸡之王 3 轮横扫",
-        "targetDurationSec": 15,
+        "sceneDesc": "门口停满电鸡，只留一条缝，扛过电鸡之王 3 个阶段",
+        "targetDurationSec": 20,
         "width": 2000,
         "playableTop": 274,
         "playableBottom": 608,
