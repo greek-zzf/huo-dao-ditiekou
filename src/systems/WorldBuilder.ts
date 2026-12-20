@@ -830,6 +830,122 @@ export class WorldBuilder {
   }
 
   /**
+   * Spawns a Boss-dropped cargo obstacle directly at (x, y) using the requested sprite key
+   * (falling back to obstacle_dropped_cargo spec sprite if missing) and auto-expires after ttlSec.
+   */
+  public addTemporaryCargoObstacle(
+    x: number,
+    y: number,
+    segmentId: number,
+    spriteKey: string,
+    ttlSec: number,
+  ): StaticObstacleEntity {
+    const spec = this.tuning.obstacles.specs.dropped_cargo;
+    const container = this.scene.add
+      .container(x, y)
+      .setDepth(depthFromFootY(y + spec.height / 2));
+
+    const texKey = hasTexture(this.scene, spriteKey) ? spriteKey : spec.sprite;
+    if (hasTexture(this.scene, texKey)) {
+      const img = this.scene.add
+        .image(0, 0, texKey)
+        .setDisplaySize(spec.width, spec.height);
+      container.add(img);
+    } else {
+      const body = this.scene.add
+        .rectangle(0, 0, spec.width, spec.height, hexToNumber(spec.color))
+        .setStrokeStyle(2, 0x0f172a);
+      const strap = this.scene.add.rectangle(
+        0,
+        0,
+        spec.width - 8,
+        8,
+        hexToNumber(spec.accentColor),
+      );
+      const tag = this.scene.add
+        .text(0, 0, spec.label, {
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#ffffff',
+          stroke: '#0f172a',
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5);
+      container.add([body, strap, tag]);
+    }
+
+    container.setScale(0.35);
+    this.scene.tweens.add({
+      targets: container,
+      scaleX: 1,
+      scaleY: 1,
+      duration: 180,
+      ease: 'Back.Out',
+    });
+
+    const entity: StaticObstacleEntity = {
+      id: this.nextObstacleId++,
+      kind: 'dropped_cargo',
+      x,
+      y,
+      width: spec.width,
+      height: spec.height,
+      segmentId,
+      visual: container,
+      temporary: true,
+      ttlSec,
+      maxTtlSec: ttlSec,
+      bossOwned: true,
+    };
+    this.obstacles.push(entity);
+    return entity;
+  }
+
+  public updateTemporaryObstacles(dtSec: number): void {
+    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+      const obs = this.obstacles[i];
+      if (obs.ttlSec === undefined) continue;
+      obs.ttlSec -= dtSec;
+      if (obs.ttlSec <= 0.4 && obs.ttlSec > 0) {
+        obs.visual.setAlpha(Math.max(0, obs.ttlSec / 0.4));
+      }
+      if (obs.ttlSec <= 0) {
+        obs.visual.destroy();
+        this.obstacles.splice(i, 1);
+      }
+    }
+  }
+
+  public clearBossObstacles(): void {
+    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+      const obs = this.obstacles[i];
+      if (obs.bossOwned) {
+        obs.visual.destroy();
+        this.obstacles.splice(i, 1);
+      }
+    }
+  }
+
+  public spawnBonusPickup(kind: ItemKind, x: number, y: number): PickupEntity {
+    const entity = this.addPickup(kind, x, y);
+    entity.visual.setData('dropping', true);
+    entity.visual.setY(y - 70).setScale(0.5);
+    this.scene.tweens.add({
+      targets: entity.visual,
+      y,
+      scaleX: 1.12,
+      scaleY: 1.12,
+      duration: 380,
+      ease: 'Bounce.Out',
+      onComplete: () => {
+        entity.visual.setScale(1);
+        entity.visual.setData('dropping', false);
+      },
+    });
+    return entity;
+  }
+
+  /**
    * Used by the `road_construction` random event: seals top or bottom half of the road ahead
    * with construction barriers, leaving a clear merge taper and shared single corridor.
    */
@@ -1027,7 +1143,9 @@ export class WorldBuilder {
     for (const p of this.pickups) {
       if (p.collected) continue;
       p.bobPhase += dtSec * 3.8;
-      p.visual.setY(p.y + Math.sin(p.bobPhase) * 4);
+      if (!p.visual.getData('dropping')) {
+        p.visual.setY(p.y + Math.sin(p.bobPhase) * 4);
+      }
     }
   }
 

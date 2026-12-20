@@ -67,8 +67,15 @@ function matchesTitleCondition(condition: TitleCondition, result: RunResult): bo
       return (result.itemsCollected.changfen ?? 0) >= 3;
     case 'rainstorm_on_time':
       return result.ending === 'on_time' && result.triggeredEvent === 'rainstorm';
-    case 'near_miss_20_plus':
-      return result.nearMissCount >= 20;
+    case 'near_miss_12_plus':
+      return result.nearMissCount >= 12;
+    case 'boss_phase2_zero_hit':
+      return (
+        result.ending === 'on_time' &&
+        result.bossEncountered &&
+        result.bossDefeated &&
+        result.bossPhase2Hits === 0
+      );
     case 'boss_ko':
       return result.ending === 'sick_leave' && result.reachedSegment >= 5;
     case 'last_minute_on_time':

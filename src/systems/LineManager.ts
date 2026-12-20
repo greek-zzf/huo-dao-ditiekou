@@ -23,8 +23,8 @@ export function getPlayerMonologue(): string {
   return pickRandom(entries)?.text ?? '';
 }
 
-export function getRiderLine(bikeId: BikeId): string {
-  if (bikeId === 'boss') {
+export function getRiderLine(bikeId: BikeId, isBoss = false): string {
+  if (isBoss) {
     const bossEntries = getEntriesByLocation('boss_line');
     return pickRandom(bossEntries)?.text ?? '';
   }

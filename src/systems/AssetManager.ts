@@ -26,6 +26,8 @@ export const IMAGE_ASSET_KEYS: string[] = Array.from(
     ),
     ...Object.values(tuning.items.specs).map((i) => i.sprite),
     ...Object.values(tuning.obstacles.specs).map((o) => o.sprite),
+    'obstacle_cargo_fridge',
+    'obstacle_cargo_bucket',
     ...routes.flatMap((r) => r.segments.map((s) => s.bgSprite)),
     'prop_subway_gate',
     'prop_traffic_light',

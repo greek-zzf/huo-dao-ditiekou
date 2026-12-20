@@ -296,14 +296,53 @@ export interface RaincoatBikeBehavior {
   expandedScaleX: number;
 }
 
-export interface BossBikeBehavior {
-  rounds: number;
-  telegraphBaseSec: number;
-  telegraphStepReductionSec: number;
-  dashSpeedBase: number;
-  dashSpeedStepAdd: number;
-  recoverySec: number;
-  introHoldSec: number;
+export type BossShoutReactionType = 'extend_telegraph';
+
+export interface BossExtendTelegraphReaction {
+  type: 'extend_telegraph';
+  extraSec: number;
+}
+
+export type BossShoutReactionConfig = BossExtendTelegraphReaction;
+
+export interface BossDropBehindConfig {
+  count: number;
+  radius: number;
+  telegraphSec: number;
+  obstacleDurationSec: number;
+  sprites: string[];
+  fallbackSprite: string;
+}
+
+export interface BossSweepMoveConfig {
+  type: 'sweep';
+  count: number;
+  telegraphSec: number;
+  speed: number;
+  nextTelegraphAt: 'midline' | 'dash_start';
+  dropBehind?: BossDropBehindConfig;
+}
+
+export interface BossDropMoveConfig {
+  type: 'drop';
+  waves: number;
+  countPerWave: number;
+  radius: number;
+  aimedPerWave: number;
+  telegraphSec: number;
+  waveIntervalSec: number;
+  obstacleDurationSec: number;
+  settleAfterLastWaveSec?: number;
+  sprites: string[];
+  fallbackSprite: string;
+}
+
+export type BossMoveConfig = BossSweepMoveConfig | BossDropMoveConfig;
+
+export interface BossPhaseConfig {
+  name: string;
+  line: string;
+  moves: BossMoveConfig[];
 }
 
 export type BikeBehavior =
@@ -315,12 +354,12 @@ export type BikeBehavior =
   | PassengerBikeBehavior
   | CargoBikeBehavior
   | DjBikeBehavior
-  | RaincoatBikeBehavior
-  | BossBikeBehavior;
+  | RaincoatBikeBehavior;
 
 export interface BikeConfig {
   id: BikeId;
   name: string;
+  isBoss?: boolean;
   speed: number;
   width: number;
   height: number;
@@ -338,7 +377,7 @@ export interface BikeConfig {
   sfx: string;
   firstSegment: number;
   spawnIntervalMs: number;
-  behavior: BikeBehavior;
+  behavior?: BikeBehavior;
 }
 
 export interface SegmentObstaclePlan {
@@ -403,6 +442,10 @@ export interface SegmentConfig {
 export interface RouteBossConfig {
   id: BikeId;
   name: string;
+  introSec: number;
+  transitionSec: number;
+  shoutReaction: BossShoutReactionConfig;
+  phases: BossPhaseConfig[];
 }
 
 export interface RouteConfig {
@@ -452,6 +495,9 @@ export interface StaticObstacleEntity {
   segmentId: number;
   visual: Phaser.GameObjects.Container;
   temporary?: boolean;
+  ttlSec?: number;
+  maxTtlSec?: number;
+  bossOwned?: boolean;
 }
 
 export interface PickupEntity {
@@ -479,6 +525,12 @@ export interface RunResult {
   triggeredEvent: RandomEventId | null;
   reachedSegment: number;
   firstHitSegment: number | null;
+  bossEncountered: boolean;
+  bossMovesDodged: number;
+  bossMovesTotal: number;
+  bossHitsTaken: number;
+  bossPhase2Hits: number;
+  bossDefeated: boolean;
   date: string;
   routeId: string;
   routeName: string;
@@ -491,7 +543,8 @@ export type TitleCondition =
   | 'no_items_on_time'
   | 'changfen_3_plus'
   | 'rainstorm_on_time'
-  | 'near_miss_20_plus'
+  | 'near_miss_12_plus'
+  | 'boss_phase2_zero_hit'
   | 'boss_ko'
   | 'last_minute_on_time'
   | 'shout_over_10'

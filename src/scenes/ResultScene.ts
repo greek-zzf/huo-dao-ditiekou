@@ -124,6 +124,10 @@ export class ResultScene extends Phaser.Scene {
         ? '0 个（空腹）'
         : `肠粉${this.result.itemsCollected.changfen} · 奶茶${this.result.itemsCollected.milktea} · 头盔${this.result.itemsCollected.helmet}`;
 
+    const bossDetail = this.result.bossEncountered
+      ? `躲过 ${this.result.bossMovesDodged}/${this.result.bossMovesTotal} 招`
+      : '未遭遇';
+
     const rows: Array<[string, string]> = [
       [
         '用时',
@@ -133,13 +137,14 @@ export class ResultScene extends Phaser.Scene {
       ['擦肩而过', `${this.result.nearMissCount} 次（+${this.result.score} 分）`],
       ['捡到的早餐', itemDetail],
       ['路段 / 事件', `${segName} · ${eventName}`],
+      ['Boss', bossDetail],
     ];
 
     const statsLeft = cardLeft + 34;
     const statsRight = cardLeft + 590;
 
     rows.forEach(([label, value], idx) => {
-      const y = cardY - cardH / 2 + 22 + idx * 41;
+      const y = cardY - cardH / 2 + 18 + idx * 35;
       this.add.text(statsLeft, y, label, {
         fontSize: '15px',
         color: '#94a3b8',
