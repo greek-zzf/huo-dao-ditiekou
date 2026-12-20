@@ -2,8 +2,13 @@ import Phaser from 'phaser';
 import rawTuning from '../config/tuning.json';
 import rawBikes from '../config/bikes.json';
 import type { BikeConfig, RouteConfig, RunContext, TuningConfig } from '../types';
-import { formatGameClock, hexToNumber } from '../types';
-import { attachMuteToggleUI, unlockAudioOnGesture } from '../systems/AssetManager';
+import { getRouteClockBounds, hexToNumber } from '../types';
+import {
+  attachMuteToggleUI,
+  ensureRouteAssetsLoaded,
+  isRouteAssetsLoaded,
+  unlockAudioOnGesture,
+} from '../systems/AssetManager';
 import {
   clearChallengeParamsFromUrl,
   formatBestSummary,
@@ -18,11 +23,17 @@ import {
   createArchiveRunContext,
   createRunContext,
   createTodayDailyContext,
+  formatDailyTrafficForecast,
+  formatMonthDay,
+  getCommuteStreak,
+  getDailyScheduleInfo,
   getDevDateOverride,
   getEffectiveBeijingDateString,
   getPlayedRouteHistories,
   getRealBeijingDateString,
   getRouteById,
+  getRouteGoalText,
+  getWeekSchedule,
   setDevDateOverride,
   shiftDateString,
 } from '../systems/DailyRouteManager';
@@ -47,18 +58,22 @@ function closeAllTitleModals(): void {
 }
 
 export class TitleScene extends Phaser.Scene {
+  private isLoadingRoute = false;
+
   constructor() {
     super('TitleScene');
   }
 
   public create(): void {
+    this.isLoadingRoute = false;
     closeAllTitleModals();
     setWeChatBannerVisible(true);
     const { width, height } = this.scale;
     this.cameras.main.setBackgroundColor(tuning.display.backgroundColor);
-    attachMuteToggleUI(this, width - 82, 30);
+    attachMuteToggleUI(this, width - 82, 28);
 
     const todayDate = getEffectiveBeijingDateString();
+    const todaySchedule = getDailyScheduleInfo(todayDate);
     const challenge = parseChallengeFromUrl();
     const activeContext: RunContext = challenge
       ? createRunContext({
@@ -70,7 +85,9 @@ export class TitleScene extends Phaser.Scene {
       : createTodayDailyContext();
     const activeRoute: RouteConfig = getRouteById(activeContext.routeId);
     const activeBest = loadBestRecordFor(activeContext.date, activeContext.routeId);
-    const playedHistories = getPlayedRouteHistories();
+    const playedHistories = getPlayedRouteHistories(todayDate);
+    const commuteStreak = getCommuteStreak(todayDate);
+    const weekCells = getWeekSchedule(todayDate);
 
     // DEV-only date override toolbar (completely stripped from production build)
     if (import.meta.env.DEV) {
@@ -79,47 +96,56 @@ export class TitleScene extends Phaser.Scene {
 
     // 1. Title header
     this.add
-      .text(width / 2, 38, linesConfig.ui.gameTitle, {
-        fontSize: '44px',
+      .text(width / 2, 34, linesConfig.ui.gameTitle, {
+        fontSize: '38px',
         fontStyle: 'bold',
         color: '#f8fafc',
       })
       .setOrigin(0.5);
 
-    const startClock = formatGameClock(
-      tuning.clock.startHour * 3600 + tuning.clock.startMinute * 60,
-    ).slice(0, 5);
-    const endClock = formatGameClock(
-      tuning.clock.endHour * 3600 + tuning.clock.endMinute * 60,
-    ).slice(0, 5);
-
+    const clockBounds = getRouteClockBounds(activeRoute, tuning.clock);
     this.add
       .text(
         width / 2,
-        70,
-        `${activeRoute.subtitle}（${startClock} → ${endClock} · 每日北京时间 0 点刷新 · 同日车流与事件固定）`,
+        64,
+        `${getRouteGoalText(activeRoute)}（${clockBounds.startLabel} → ${clockBounds.endLabel} · 北京时间 0 点刷新 · 同日车流固定）`,
         {
-          fontSize: '14px',
+          fontSize: '13px',
           color: '#94a3b8',
         },
       )
       .setOrigin(0.5);
 
     // 2. Daily Route + Date + Today's Boss summary strip
-    const stripW = 1040;
-    const stripH = 50;
-    const stripY = 108;
+    const stripW = 1100;
+    const stripH = 44;
+    const stripY = 98;
     const stripLeft = width / 2 - stripW / 2;
+    const isFeaturedToday = !challenge && todaySchedule.reason === 'featured';
 
     this.add
       .rectangle(width / 2, stripY, stripW, stripH, 0x1e293b, 0.96)
-      .setStrokeStyle(2, challenge ? 0xfacc15 : 0x38bdf8);
+      .setStrokeStyle(2, challenge ? 0xfacc15 : isFeaturedToday ? 0xf97316 : 0x38bdf8);
 
-    const modeBadgeText = challenge ? '挑战路线' : '今日路线';
-    const modeBadgeColor = challenge ? 0x854d0e : 0x0369a1;
-    const modeBadgeStroke = challenge ? 0xfde047 : 0x7dd3fc;
+    const modeBadgeText = challenge
+      ? '挑战路线'
+      : isFeaturedToday
+        ? '新线首发'
+        : todaySchedule.reason === 'weekly_pick'
+          ? '周日精选'
+          : '今日路线';
+    const modeBadgeColor = challenge
+      ? 0x854d0e
+      : isFeaturedToday
+        ? 0x9a3412
+        : 0x0369a1;
+    const modeBadgeStroke = challenge
+      ? 0xfde047
+      : isFeaturedToday
+        ? 0xfdba74
+        : 0x7dd3fc;
     this.add
-      .rectangle(stripLeft + 54, stripY, 84, 28, modeBadgeColor, 1)
+      .rectangle(stripLeft + 54, stripY, 84, 26, modeBadgeColor, 1)
       .setStrokeStyle(1.5, modeBadgeStroke);
     this.add
       .text(stripLeft + 54, stripY, modeBadgeText, {
@@ -131,42 +157,42 @@ export class TitleScene extends Phaser.Scene {
 
     const routeNameObj = this.add
       .text(stripLeft + 108, stripY, activeRoute.name, {
-        fontSize: '22px',
+        fontSize: '21px',
         fontStyle: 'bold',
         color: '#fde047',
       })
       .setOrigin(0, 0.5);
 
-    const dateX = routeNameObj.x + routeNameObj.width + 18;
+    const dateX = routeNameObj.x + routeNameObj.width + 16;
     const dateLabel = `日期 ${activeContext.date}`;
     const dateTextObj = this.add
       .text(0, stripY, dateLabel, {
-        fontSize: '14px',
+        fontSize: '13px',
         fontStyle: 'bold',
         color: '#e2e8f0',
       })
       .setOrigin(0.5);
-    const datePillW = Math.max(138, Math.ceil(dateTextObj.width) + 24);
+    const datePillW = Math.max(134, Math.ceil(dateTextObj.width) + 22);
     const dateCenterX = dateX + datePillW / 2;
     this.add
-      .rectangle(dateCenterX, stripY, datePillW, 28, 0x0f172a, 0.95)
+      .rectangle(dateCenterX, stripY, datePillW, 26, 0x0f172a, 0.95)
       .setStrokeStyle(1.5, 0x64748b);
     dateTextObj.setX(dateCenterX).setDepth(1);
 
-    const bossX = dateX + datePillW + 14;
+    const bossX = dateX + datePillW + 12;
     const bossPrefix = challenge && challenge.date !== todayDate ? '当日 Boss' : '今日 Boss';
     const bossLabel = `${bossPrefix}：${activeRoute.boss.name}`;
     const bossTextObj = this.add
       .text(0, stripY, bossLabel, {
-        fontSize: '14px',
+        fontSize: '13px',
         fontStyle: 'bold',
         color: '#fef08a',
       })
       .setOrigin(0.5);
-    const bossPillW = Math.max(150, Math.ceil(bossTextObj.width) + 24);
+    const bossPillW = Math.max(146, Math.ceil(bossTextObj.width) + 22);
     const bossCenterX = bossX + bossPillW / 2;
     this.add
-      .rectangle(bossCenterX, stripY, bossPillW, 28, 0x7f1d1d, 0.96)
+      .rectangle(bossCenterX, stripY, bossPillW, 26, 0x7f1d1d, 0.96)
       .setStrokeStyle(1.5, 0xf87171);
     bossTextObj.setX(bossCenterX).setDepth(1);
 
@@ -189,28 +215,70 @@ export class TitleScene extends Phaser.Scene {
         .setOrigin(1, 0.5);
     }
 
+    // 2b. Daily Traffic Forecast + Commute Streak row
+    const statusY = 138;
+    this.add
+      .rectangle(width / 2, statusY, stripW, 30, 0x0f172a, 0.94)
+      .setStrokeStyle(1.5, 0x334155);
+
+    const isForecastToday = !challenge || challenge.date === todayDate;
+    const forecastText = formatDailyTrafficForecast(
+      activeContext.date,
+      activeRoute,
+      isForecastToday,
+    );
+    this.add
+      .text(stripLeft + 16, statusY, `🚦 ${forecastText}`, {
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#fde68a',
+      })
+      .setOrigin(0, 0.5);
+
+    const streakLabel = `🔥 连续通勤 ${commuteStreak} 天`;
+    const streakTextObj = this.add
+      .text(0, statusY, streakLabel, {
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+      })
+      .setOrigin(0.5);
+    const streakPillW = Math.max(138, Math.ceil(streakTextObj.width) + 22);
+    const streakCenterX = stripLeft + stripW - 8 - streakPillW / 2;
+    this.add
+      .rectangle(
+        streakCenterX,
+        statusY,
+        streakPillW,
+        22,
+        commuteStreak > 0 ? 0xea580c : 0x334155,
+        1,
+      )
+      .setStrokeStyle(1.5, commuteStreak > 0 ? 0xfdba74 : 0x64748b);
+    streakTextObj.setX(streakCenterX).setDepth(1);
+
     // 3. Optional Friend Challenge banner
     if (challenge) {
-      const challengeY = 152;
+      const challengeY = 172;
       this.add
-        .rectangle(width / 2, challengeY, stripW, 34, 0x713f12, 0.95)
+        .rectangle(width / 2, challengeY, stripW, 30, 0x713f12, 0.95)
         .setStrokeStyle(2, 0xfde047);
 
       const msgText = this.add
-        .text(stripLeft + 18, challengeY, `⚔ 朋友挑战：${formatChallengeMessage(challenge)}`, {
-          fontSize: '14px',
+        .text(stripLeft + 16, challengeY, `⚔ 朋友挑战：${formatChallengeMessage(challenge)}`, {
+          fontSize: '13px',
           fontStyle: 'bold',
           color: '#fef08a',
         })
         .setOrigin(0, 0.5);
-      const maxMsgW = stripW - 170;
+      const maxMsgW = stripW - 160;
       if (msgText.width > maxMsgW) {
         msgText.setFontSize('12px');
       }
 
-      const switchBtnX = stripLeft + stripW - 72;
+      const switchBtnX = stripLeft + stripW - 68;
       const switchBg = this.add
-        .rectangle(switchBtnX, challengeY, 122, 24, 0x1e293b, 0.95)
+        .rectangle(switchBtnX, challengeY, 118, 22, 0x1e293b, 0.95)
         .setStrokeStyle(1.5, 0xfde047)
         .setInteractive({ useHandCursor: true });
       this.add
@@ -232,22 +300,105 @@ export class TitleScene extends Phaser.Scene {
       });
     }
 
+    // 3b. "本周路线" 7-cell strip (Mon..Sun in Beijing Time)
+    const weekY = challenge ? 228 : 196;
+    const weekH = challenge ? 64 : 72;
+    const cellGap = 10;
+    const cellW = Math.floor((stripW - cellGap * (weekCells.length - 1)) / weekCells.length);
+    const weekTotalW = cellW * weekCells.length + cellGap * (weekCells.length - 1);
+    const weekStartX = width / 2 - weekTotalW / 2 + cellW / 2;
+
+    weekCells.forEach((cell, idx) => {
+      const cx = weekStartX + idx * (cellW + cellGap);
+      const isHighlighted = cell.isToday;
+      const bgColor = isHighlighted
+        ? cell.isFeatured
+          ? 0x7c2d12
+          : 0x0c4a6e
+        : cell.isReleased
+          ? 0x1e293b
+          : 0x0f172a;
+      const strokeColor = isHighlighted
+        ? 0xfde047
+        : cell.isReleased
+          ? 0x38bdf8
+          : 0x334155;
+
+      this.add
+        .rectangle(cx, weekY, cellW, weekH, bgColor, 0.96)
+        .setStrokeStyle(isHighlighted ? 2.5 : 1.5, strokeColor);
+
+      const headerTag = isHighlighted
+        ? cell.isFeatured
+          ? `${cell.weekdayLabel}·首发`
+          : `${cell.weekdayLabel}·今天`
+        : `${cell.weekdayLabel} ${formatMonthDay(cell.date)}`;
+      this.add
+        .text(cx, weekY - weekH * 0.29, headerTag, {
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: isHighlighted ? '#fde047' : '#94a3b8',
+        })
+        .setOrigin(0.5);
+
+      const mainLabel = cell.isReleased || isHighlighted ? cell.displayLabel : '？';
+      const mainObj = this.add
+        .text(cx, weekY + 1, mainLabel, {
+          fontSize: mainLabel === '？' ? '20px' : '14px',
+          fontStyle: 'bold',
+          color: isHighlighted
+            ? '#ffffff'
+            : cell.isReleased
+              ? '#e2e8f0'
+              : '#94a3b8',
+        })
+        .setOrigin(0.5);
+      if (mainObj.width > cellW - 14) {
+        mainObj.setFontSize('12px');
+      }
+
+      const footLabel = cell.isReleased
+        ? cell.isFeatured
+          ? '新线首发'
+          : cell.isWeeklyPick
+            ? isHighlighted
+              ? '今日精选'
+              : '已上线抽选'
+            : isHighlighted
+              ? '今日路线'
+              : '已上线'
+        : cell.releaseDate
+          ? `${formatMonthDay(cell.releaseDate)} 上线`
+          : '敬请期待';
+      this.add
+        .text(cx, weekY + weekH * 0.31, footLabel, {
+          fontSize: '10px',
+          color: cell.isReleased
+            ? isHighlighted
+              ? '#bae6fd'
+              : '#86efac'
+            : '#94a3b8',
+        })
+        .setOrigin(0.5);
+    });
+
     // 4. 5-segment route preview strip (driven by activeRoute.segments)
     const segments = activeRoute.segments;
-    const routeY = challenge ? 190 : 158;
-    const chipW = 196;
-    const gap = 16;
+    const routeY = challenge ? 278 : 254;
+    const routeH = challenge ? 26 : 28;
+    const chipW = 206;
+    const gap = 17;
     const totalW = segments.length * chipW + (segments.length - 1) * gap;
     const startX = width / 2 - totalW / 2 + chipW / 2;
 
     segments.forEach((seg, idx) => {
       const cx = startX + idx * (chipW + gap);
       this.add
-        .rectangle(cx, routeY, chipW, 34, 0x1e293b, 0.95)
+        .rectangle(cx, routeY, chipW, routeH, 0x1e293b, 0.95)
         .setStrokeStyle(1.5, hexToNumber(seg.accentColor));
       this.add
         .text(cx, routeY, `${seg.name} (~${seg.targetDurationSec}s)`, {
-          fontSize: '13px',
+          fontSize: '12px',
           fontStyle: 'bold',
           color: '#e2e8f0',
         })
@@ -255,7 +406,7 @@ export class TitleScene extends Phaser.Scene {
       if (idx < segments.length - 1) {
         this.add
           .text(cx + chipW / 2 + gap / 2, routeY, '→', {
-            fontSize: '15px',
+            fontSize: '14px',
             color: '#64748b',
           })
           .setOrigin(0.5);
@@ -263,22 +414,22 @@ export class TitleScene extends Phaser.Scene {
     });
 
     // 5. Main info panel: Left = Controls & Items, Right = 9 Bikes + Boss roster
-    const panelW = 1040;
-    const panelH = challenge ? 286 : 306;
+    const panelW = 1100;
+    const panelH = challenge ? 240 : 260;
     const panelX = width / 2;
-    const panelY = challenge ? 360 : 340;
+    const panelY = challenge ? 420 : 408;
 
     this.add
       .rectangle(panelX, panelY, panelW, panelH, 0x1e293b, 0.92)
       .setStrokeStyle(2, 0x475569);
 
-    const leftX = panelX - panelW / 2 + 36;
-    const topY = panelY - panelH / 2 + 18;
-    const rowStep = challenge ? 27 : 29;
+    const leftX = panelX - panelW / 2 + 34;
+    const topY = panelY - panelH / 2 + 13;
+    const rowStep = challenge ? 23 : 25;
 
     // Controls
     this.add.text(leftX, topY, '操作与道具', {
-      fontSize: '18px',
+      fontSize: '16px',
       fontStyle: 'bold',
       color: '#f8fafc',
     });
@@ -290,22 +441,22 @@ export class TitleScene extends Phaser.Scene {
       ['R / H / M', '重开 / 碰撞框调试 / 静音开关'],
     ];
     controls.forEach(([key, desc], idx) => {
-      const rowY = topY + 32 + idx * rowStep;
+      const rowY = topY + 26 + idx * rowStep;
       this.add.text(leftX, rowY, key, {
-        fontSize: '14px',
+        fontSize: '13px',
         fontStyle: 'bold',
         color: '#fde047',
       });
-      this.add.text(leftX + 124, rowY, desc, {
-        fontSize: '14px',
+      this.add.text(leftX + 122, rowY, desc, {
+        fontSize: '13px',
         color: '#cbd5e1',
       });
     });
 
     // Pickups summary
-    const itemsY = topY + 32 + controls.length * rowStep + 14;
+    const itemsY = topY + 26 + controls.length * rowStep + 10;
     this.add.text(leftX, itemsY, '路上随机道具', {
-      fontSize: '16px',
+      fontSize: '15px',
       fontStyle: 'bold',
       color: '#86efac',
     });
@@ -316,53 +467,53 @@ export class TitleScene extends Phaser.Scene {
       helmet: '挡住一次撞击',
     };
     itemList.forEach((item, idx) => {
-      const ry = itemsY + 26 + idx * (challenge ? 26 : 28);
+      const ry = itemsY + 23 + idx * (challenge ? 22 : 24);
       this.add
-        .circle(leftX + 10, ry + 8, 9, hexToNumber(item.color))
+        .circle(leftX + 9, ry + 7, 8, hexToNumber(item.color))
         .setStrokeStyle(1.5, 0x0f172a);
-      this.add.text(leftX + 28, ry, `${item.name}：${itemDescs[item.id] ?? ''}`, {
-        fontSize: '14px',
+      this.add.text(leftX + 26, ry, `${item.name}：${itemDescs[item.id] ?? ''}`, {
+        fontSize: '13px',
         color: '#e2e8f0',
       });
     });
 
     // Divider
-    this.add.rectangle(panelX - 60, panelY, 1.5, panelH - 32, 0x334155);
+    this.add.rectangle(panelX - 60, panelY, 1.5, panelH - 26, 0x334155);
 
     // Right column: All 9 bikes + Boss
-    const rightX = panelX - 30;
+    const rightX = panelX - 28;
     this.add.text(rightX, topY, '电鸡图鉴（9 种 + Boss）', {
-      fontSize: '18px',
+      fontSize: '16px',
       fontStyle: 'bold',
       color: '#f8fafc',
     });
 
-    const colW = 258;
-    const bikeRowStep = challenge ? 44 : 47;
+    const colW = 272;
+    const bikeRowStep = challenge ? 38 : 41;
     bikes.forEach((b, idx) => {
       const col = idx < 5 ? 0 : 1;
       const row = idx % 5;
       const rx = rightX + col * colW;
-      const ry = topY + 38 + row * bikeRowStep;
+      const ry = topY + 32 + row * bikeRowStep;
 
       this.add
-        .rectangle(rx + 12, ry + 10, 22, 22, hexToNumber(b.color))
+        .rectangle(rx + 11, ry + 9, 20, 20, hexToNumber(b.color))
         .setStrokeStyle(1.5, 0x0f172a);
-      this.add.text(rx + 32, ry - 2, b.name, {
-        fontSize: '14px',
+      this.add.text(rx + 30, ry - 2, b.name, {
+        fontSize: '13px',
         fontStyle: 'bold',
         color: '#f8fafc',
       });
       const segLabel =
         b.firstSegment === 0 ? '暴雨事件' : `第 ${b.firstSegment} 段登场`;
-      this.add.text(rx + 32, ry + 16, `${segLabel} · ${b.speed} px/s`, {
-        fontSize: '12px',
+      this.add.text(rx + 30, ry + 14, `${segLabel} · ${b.speed} px/s`, {
+        fontSize: '11px',
         color: '#94a3b8',
       });
     });
 
     // 6. Action Buttons Row: Start Daily / Challenge + Past Routes (往期路线)
-    const btnY = 584;
+    const btnY = 588;
     const startBtnW = 350;
     const archiveBtnW = 220;
     const btnGap = 24;
@@ -371,7 +522,7 @@ export class TitleScene extends Phaser.Scene {
     const archiveBtnX = width / 2 + groupW / 2 - archiveBtnW / 2;
 
     const btnBg = this.add
-      .rectangle(startBtnX, btnY, startBtnW, 56, 0x22c55e)
+      .rectangle(startBtnX, btnY, startBtnW, 52, 0x22c55e)
       .setStrokeStyle(2, 0x86efac)
       .setInteractive({ useHandCursor: true });
 
@@ -380,16 +531,16 @@ export class TitleScene extends Phaser.Scene {
       : '开始今日通勤  (Space / Enter)';
     this.add
       .text(startBtnX, btnY, startLabel, {
-        fontSize: '19px',
+        fontSize: '18px',
         fontStyle: 'bold',
         color: '#052e16',
       })
       .setOrigin(0.5);
 
     const startGame = () => {
-      if (hasOpenTitleModal()) return;
+      if (hasOpenTitleModal() || this.isLoadingRoute) return;
       unlockAudioOnGesture(this);
-      this.scene.start('GameScene', activeContext);
+      this.launchRouteWithProgress(activeContext);
     };
 
     btnBg.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => {
@@ -402,7 +553,7 @@ export class TitleScene extends Phaser.Scene {
 
     // Past Routes button
     const archiveBg = this.add
-      .rectangle(archiveBtnX, btnY, archiveBtnW, 56, 0x334155)
+      .rectangle(archiveBtnX, btnY, archiveBtnW, 52, 0x334155)
       .setStrokeStyle(2, playedHistories.length > 0 ? 0xfacc15 : 0x64748b)
       .setInteractive({ useHandCursor: true });
     this.add
@@ -413,7 +564,7 @@ export class TitleScene extends Phaser.Scene {
           ? `往期路线 (${playedHistories.length})`
           : '往期路线',
         {
-          fontSize: '18px',
+          fontSize: '17px',
           fontStyle: 'bold',
           color: playedHistories.length > 0 ? '#fde047' : '#cbd5e1',
         },
@@ -427,8 +578,9 @@ export class TitleScene extends Phaser.Scene {
       archiveBg.setFillStyle(0x334155);
     });
     archiveBg.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+      if (this.isLoadingRoute) return;
       unlockAudioOnGesture(this);
-      this.openArchiveRoutesModal();
+      this.openArchiveRoutesModal(todayDate);
     });
 
     const onKeyStart = () => startGame();
@@ -444,17 +596,75 @@ export class TitleScene extends Phaser.Scene {
     // 7. Loading tip from lines.json right before starting
     this.add
       .text(width / 2, height - 36, getLoadingTip(), {
-        fontSize: '16px',
+        fontSize: '15px',
         fontStyle: 'bold',
         color: '#fde047',
       })
       .setOrigin(0.5);
   }
 
-  private openArchiveRoutesModal(): void {
+  private launchRouteWithProgress(targetContext: RunContext): void {
+    const targetRoute = getRouteById(targetContext.routeId);
+    if (isRouteAssetsLoaded(this, targetRoute)) {
+      this.scene.start('GameScene', targetContext);
+      return;
+    }
+
+    this.isLoadingRoute = true;
+    const { width, height } = this.scale;
+    const overlay = this.add.container(0, 0).setDepth(200);
+    const dim = this.add
+      .rectangle(width / 2, height / 2, width, height, 0x0f172a, 0.78)
+      .setInteractive();
+    const box = this.add
+      .rectangle(width / 2, height / 2, 420, 118, 0x1e293b, 0.98)
+      .setStrokeStyle(2, 0x38bdf8);
+    const label = this.add
+      .text(width / 2, height / 2 - 22, `正在加载「${targetRoute.name}」资源...`, {
+        fontSize: '16px',
+        fontStyle: 'bold',
+        color: '#f8fafc',
+      })
+      .setOrigin(0.5);
+    const barW = 340;
+    const barH = 14;
+    const barX = width / 2 - barW / 2;
+    const barY = height / 2 + 16;
+    const barBg = this.add.rectangle(barX, barY, barW, barH, 0x334155).setOrigin(0, 0.5);
+    const barFill = this.add
+      .rectangle(barX, barY, 12, barH, 0x4ade80)
+      .setOrigin(0, 0.5);
+    const pctText = this.add
+      .text(width / 2, height / 2 + 40, '0%', {
+        fontSize: '12px',
+        color: '#94a3b8',
+      })
+      .setOrigin(0.5);
+
+    overlay.add([dim, box, label, barBg, barFill, pctText]);
+
+    void ensureRouteAssetsLoaded(this, targetRoute, (progress) => {
+      if (!this.scene.isActive('TitleScene')) return;
+      const clamped = Math.max(0, Math.min(1, progress));
+      barFill.setDisplaySize(Math.max(12, barW * clamped), barH);
+      pctText.setText(`${Math.round(clamped * 100)}%`);
+    })
+      .catch(() => {
+        // Proceed with graceful greybox / silent fallback if optional asset load fails
+      })
+      .finally(() => {
+        overlay.destroy();
+        this.isLoadingRoute = false;
+        if (this.scene.isActive('TitleScene')) {
+          this.scene.start('GameScene', targetContext);
+        }
+      });
+  }
+
+  private openArchiveRoutesModal(todayDate: string): void {
     document.getElementById(ARCHIVE_OVERLAY_ID)?.remove();
 
-    const histories = getPlayedRouteHistories();
+    const histories = getPlayedRouteHistories(todayDate);
 
     const overlay = document.createElement('div');
     overlay.id = ARCHIVE_OVERLAY_ID;
@@ -562,7 +772,7 @@ export class TitleScene extends Phaser.Scene {
         replayBtn.addEventListener('click', () => {
           overlay.remove();
           unlockAudioOnGesture(this);
-          this.scene.start('GameScene', createArchiveRunContext(route.id));
+          this.launchRouteWithProgress(createArchiveRunContext(route.id));
         });
 
         topRow.append(titleWrap, replayBtn);

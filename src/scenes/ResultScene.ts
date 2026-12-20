@@ -11,7 +11,11 @@ import {
   shareConfig,
   showManualCopyOverlay,
 } from '../systems/ChallengeManager';
-import { getRouteById } from '../systems/DailyRouteManager';
+import {
+  getRouteById,
+  getRouteEndingMeta,
+  recordDailyCommuteComplete,
+} from '../systems/DailyRouteManager';
 import { getSafetyFooter, linesConfig } from '../systems/LineManager';
 import { formatResultRoast, getTotalItemsCollected, resolveTitleForRun } from '../systems/TitleManager';
 import { generateShareCardDataUrl, openShareVariantPicker } from '../systems/ShareCard';
@@ -48,11 +52,17 @@ export class ResultScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(tuning.display.backgroundColor);
     attachMuteToggleUI(this, width - 82, 30);
 
-    const meta = linesConfig.endings[this.result.ending];
     const route = getRouteById(this.result.routeId);
+    const meta = getRouteEndingMeta(route, this.result.ending, linesConfig.endings);
     const isArchive = this.result.mode === 'archive';
     this.earnedTitle = resolveTitleForRun(this.result);
     this.roastText = formatResultRoast(this.result);
+    const commuteStreak = recordDailyCommuteComplete(
+      this.result.date,
+      this.result.routeId,
+      this.result.mode,
+    );
+    this.result = { ...this.result, commuteStreak };
     const { best, isNewBest } = saveBestIfImprovedFor(this.result, this.earnedTitle.title);
 
     // 1. Ending Header + Route/Date Tag
@@ -64,11 +74,12 @@ export class ResultScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
+    const streakTag = ` · 🔥 连续通勤 ${commuteStreak} 天`;
     const routeTagText = isArchive
-      ? `往期重玩 · ${this.result.routeName}（车流随机 · 不计入当天成绩）`
+      ? `往期重玩 · ${this.result.routeName}（车流随机 · 不计入当天成绩）${streakTag}`
       : this.result.isChallenge
-        ? `⚔ 朋友挑战 · ${this.result.date} · ${this.result.routeName}`
-        : `${this.result.date} · ${this.result.routeName}`;
+        ? `⚔ 朋友挑战 · ${this.result.date} · ${this.result.routeName}${streakTag}`
+        : `${this.result.date} · ${this.result.routeName}${streakTag}`;
     this.add
       .text(width / 2, 82, routeTagText, {
         fontSize: '15px',

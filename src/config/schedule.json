@@ -1,0 +1,20 @@
+{
+  "weekday": {
+    "1": "huaqiangbei",
+    "2": "kejiyuan",
+    "3": "lingzhi",
+    "4": "yelu",
+    "5": "beizhan",
+    "6": "dongmen",
+    "0": "weekly_pick"
+  },
+  "releaseDate": {
+    "huaqiangbei": "2026-12-01",
+    "kejiyuan": "2027-01-04",
+    "lingzhi": "2027-01-11",
+    "beizhan": "2027-01-18",
+    "dongmen": "2027-01-25",
+    "yelu": "2027-02-01"
+  },
+  "featuredDays": 3
+}

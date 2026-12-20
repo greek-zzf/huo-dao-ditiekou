@@ -1,15 +1,27 @@
 import rawShare from '../config/share.json';
-import type { BestRecord, ChallengeInfo, EndingType, RunResult, ShareConfig } from '../types';
+import rawTuning from '../config/tuning.json';
+import type {
+  BestRecord,
+  ChallengeInfo,
+  EndingType,
+  RunResult,
+  ShareConfig,
+  TuningConfig,
+} from '../types';
+import { getRouteClockBounds } from '../types';
 import {
   findRouteById,
   getAllRoutes,
   getDailyRouteForDate,
   getEffectiveBeijingDateString,
   getRouteById,
+  getRouteEndingMeta,
+  isRouteReleasedOn,
   isValidDateString,
 } from './DailyRouteManager';
 
 export const shareConfig = rawShare as ShareConfig;
+const tuning = rawTuning as TuningConfig;
 
 const DAILY_BEST_STORAGE_KEY = 'huo_dao_ditiekou_daily_best_v2';
 const VALID_ENDINGS = new Set<EndingType>(['on_time', 'sick_leave', 'late']);
@@ -87,12 +99,23 @@ export function parseChallengeFromUrl(): ChallengeInfo | null {
 
   const rawDate = params.get('d');
   const date = isValidDateString(rawDate) ? rawDate : getEffectiveBeijingDateString();
+  const todayDate = getEffectiveBeijingDateString();
 
   const rawRoute = params.get('r')?.trim();
-  const matchedRoute =
-    findRouteById(rawRoute) ??
-    (rawRoute ? getAllRoutes().find((rt) => rt.name === rawRoute) : undefined) ??
-    getDailyRouteForDate(date);
+  let matchedRoute;
+  if (rawRoute) {
+    matchedRoute =
+      findRouteById(rawRoute) ??
+      getAllRoutes().find((rt) => rt.name === rawRoute);
+    if (!matchedRoute || !isRouteReleasedOn(matchedRoute.id, todayDate)) {
+      return null;
+    }
+  } else {
+    matchedRoute = getDailyRouteForDate(date);
+    if (!isRouteReleasedOn(matchedRoute.id, todayDate)) {
+      return null;
+    }
+  }
 
   return {
     ending: endingRaw,
@@ -119,6 +142,7 @@ export function clearChallengeParamsFromUrl(): void {
 
 export function formatChallengeMessage(info: ChallengeInfo): string {
   const route = getRouteById(info.routeId);
+  const clock = getRouteClockBounds(route, tuning.clock);
   const prefix = `【${info.date} · ${route.name}】`;
   if (info.ending === 'on_time') {
     if (info.hitsTaken === 0) {
@@ -127,9 +151,9 @@ export function formatChallengeMessage(info: ChallengeInfo): string {
     return `${prefix}朋友被撞 ${info.hitsTaken} 次才到地铁口（${info.elapsedRealSec.toFixed(1)} 秒），你能做得更好吗？`;
   }
   if (info.ending === 'sick_leave') {
-    return `${prefix}朋友被撞 ${info.hitsTaken} 次请病假了（坚持 ${info.elapsedRealSec.toFixed(1)} 秒），你能活着走到吗？`;
+    return `${prefix}朋友被撞 ${info.hitsTaken} 次${getRouteEndingMeta(route, 'sick_leave').title}（坚持 ${info.elapsedRealSec.toFixed(1)} 秒），你能活着走到吗？`;
   }
-  return `${prefix}朋友 9:00 还没走到地铁口，全勤奖没了，你能准时打卡吗？`;
+  return `${prefix}朋友 ${clock.endLabel} 还没走到地铁口，${getRouteEndingMeta(route, 'late').title}，你能准时打卡吗？`;
 }
 
 export async function copyTextWithFallback(text: string): Promise<boolean> {

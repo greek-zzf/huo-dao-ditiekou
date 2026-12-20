@@ -3,6 +3,69 @@
     "id": "huaqiangbei",
     "name": "华强北线",
     "subtitle": "早上 8:40 出门，9:00 前到地铁口",
+    "clock": {
+      "start": "08:40",
+      "end": "09:00"
+    },
+    "goalText": "早上 8:40 出门，9:00 前到地铁口",
+    "endings": {
+      "on_time": {
+        "title": "准时打卡",
+        "subtitle": "活着冲进了地铁口，今天保住了全勤奖。",
+        "color": "#4ade80"
+      },
+      "sick_leave": {
+        "title": "今天请病假",
+        "subtitle": "被电鸡撞了 3 次，原地转圈冒星星。",
+        "color": "#f87171"
+      },
+      "late": {
+        "title": "全勤奖没了",
+        "subtitle": "9:00 到了还没走到地铁口，这个月白干了。",
+        "color": "#facc15"
+      }
+    },
+    "assets": {
+      "images": [
+        "bg_seg1_village",
+        "bg_seg2_sidewalk",
+        "bg_seg3_crosswalk",
+        "bg_seg4_huaqiangbei",
+        "bg_seg5_subway",
+        "bike_normal",
+        "bike_normal_down",
+        "bike_normal_up",
+        "bike_sidewalk",
+        "bike_wrong_way",
+        "bike_delivery",
+        "bike_red_light_down",
+        "bike_red_light_up",
+        "bike_passenger",
+        "bike_passenger_down",
+        "bike_passenger_up",
+        "bike_cargo",
+        "bike_dj",
+        "bike_raincoat",
+        "bike_raincoat_down",
+        "bike_raincoat_up",
+        "bike_boss",
+        "obstacle_cargo_fridge",
+        "obstacle_cargo_bucket"
+      ],
+      "audio": [
+        "sfx_horn_normal",
+        "sfx_horn_sidewalk",
+        "sfx_horn_wrong_way",
+        "sfx_horn_delivery",
+        "sfx_horn_red_light",
+        "sfx_horn_passenger",
+        "sfx_horn_cargo",
+        "sfx_horn_raincoat",
+        "sfx_horn_boss",
+        "sfx_bike_dj",
+        "sfx_cargo_drop"
+      ]
+    },
     "boss": {
       "id": "boss",
       "name": "电鸡之王",

@@ -13,22 +13,14 @@ export interface AssetProbeResult {
   audio: string[];
 }
 
-export const IMAGE_ASSET_KEYS: string[] = Array.from(
+export const COMMON_IMAGE_KEYS: string[] = Array.from(
   new Set<string>([
     tuning.player.sprite,
     tuning.player.sprintSprite,
     tuning.player.hitSprite,
     tuning.player.helmetSprite,
-    ...bikes.flatMap((b) =>
-      [b.sprite, b.verticalSprites?.down, b.verticalSprites?.up].filter(
-        (k): k is string => Boolean(k),
-      ),
-    ),
     ...Object.values(tuning.items.specs).map((i) => i.sprite),
     ...Object.values(tuning.obstacles.specs).map((o) => o.sprite),
-    'obstacle_cargo_fridge',
-    'obstacle_cargo_bucket',
-    ...routes.flatMap((r) => r.segments.map((s) => s.bgSprite)),
     'prop_subway_gate',
     'prop_traffic_light',
     'prop_checkpoint',
@@ -38,21 +30,60 @@ export const IMAGE_ASSET_KEYS: string[] = Array.from(
   ]),
 );
 
-export const AUDIO_ASSET_KEYS: string[] = Array.from(
+export const COMMON_AUDIO_KEYS: string[] = Array.from(
   new Set<string>([
-    ...bikes.map((b) => b.sfx),
     'sfx_shout',
     'sfx_hit',
     'sfx_helmet_block',
     'sfx_near_miss',
     'sfx_pickup',
-    'sfx_cargo_drop',
     'sfx_event_alert',
     'sfx_rain_loop',
     'sfx_finish_subway',
     'sfx_fail',
   ]),
 );
+
+export function getRouteAssetKeys(route: RouteConfig): {
+  images: string[];
+  audio: string[];
+} {
+  if (route.assets) {
+    return {
+      images: Array.from(new Set(route.assets.images)),
+      audio: Array.from(new Set(route.assets.audio)),
+    };
+  }
+  return {
+    images: Array.from(
+      new Set<string>([
+        ...bikes.flatMap((b) =>
+          [b.sprite, b.verticalSprites?.down, b.verticalSprites?.up].filter(
+            (k): k is string => Boolean(k),
+          ),
+        ),
+        ...route.segments.map((s) => s.bgSprite),
+      ]),
+    ),
+    audio: Array.from(new Set<string>([...bikes.map((b) => b.sfx), 'sfx_cargo_drop'])),
+  };
+}
+
+export const IMAGE_ASSET_KEYS: string[] = Array.from(
+  new Set<string>([
+    ...COMMON_IMAGE_KEYS,
+    ...routes.flatMap((r) => getRouteAssetKeys(r).images),
+  ]),
+);
+
+export const AUDIO_ASSET_KEYS: string[] = Array.from(
+  new Set<string>([
+    ...COMMON_AUDIO_KEYS,
+    ...routes.flatMap((r) => getRouteAssetKeys(r).audio),
+  ]),
+);
+
+const probeResultCache = new Map<string, boolean>();
 
 const ASSET_BASE_PATH = './assets';
 const MUTE_STORAGE_KEY = 'huo_dao_ditiekou_muted';
@@ -231,28 +262,39 @@ export function attachMuteToggleUI(
 }
 
 async function probeUrl(url: string, kind: 'image' | 'audio'): Promise<boolean> {
+  const cached = probeResultCache.get(url);
+  if (cached !== undefined) return cached;
   try {
     const res = await fetch(url, { method: 'HEAD', cache: 'no-cache' });
-    if (!res.ok) return false;
-    const ct = (res.headers.get('content-type') ?? '').toLowerCase();
-    if (ct.includes('text/html') || ct.includes('text/plain') || ct.includes('application/json')) {
+    if (!res.ok) {
+      probeResultCache.set(url, false);
       return false;
     }
-    if (kind === 'image') {
-      return ct.startsWith('image/') || ct === '' || ct.includes('octet-stream');
+    const ct = (res.headers.get('content-type') ?? '').toLowerCase();
+    if (ct.includes('text/html') || ct.includes('text/plain') || ct.includes('application/json')) {
+      probeResultCache.set(url, false);
+      return false;
     }
-    return ct.startsWith('audio/') || ct === '' || ct.includes('octet-stream');
+    const ok =
+      kind === 'image'
+        ? ct.startsWith('image/') || ct === '' || ct.includes('octet-stream')
+        : ct.startsWith('audio/') || ct === '' || ct.includes('octet-stream');
+    probeResultCache.set(url, ok);
+    return ok;
   } catch {
     return false;
   }
 }
 
-export async function probeAvailableAssets(): Promise<AssetProbeResult> {
-  const imageChecks = IMAGE_ASSET_KEYS.map(async (key) => {
+export async function probeAssetKeys(
+  imageKeys: readonly string[],
+  audioKeys: readonly string[],
+): Promise<AssetProbeResult> {
+  const imageChecks = Array.from(new Set(imageKeys)).map(async (key) => {
     const ok = await probeUrl(`${ASSET_BASE_PATH}/${key}.webp`, 'image');
     return ok ? key : null;
   });
-  const audioChecks = AUDIO_ASSET_KEYS.map(async (key) => {
+  const audioChecks = Array.from(new Set(audioKeys)).map(async (key) => {
     const ok = await probeUrl(`${ASSET_BASE_PATH}/${key}.mp3`, 'audio');
     return ok ? key : null;
   });
@@ -266,6 +308,87 @@ export async function probeAvailableAssets(): Promise<AssetProbeResult> {
     images: imgResults.filter((k): k is string => k !== null),
     audio: audioResults.filter((k): k is string => k !== null),
   };
+}
+
+export async function probeBootAssets(route: RouteConfig): Promise<AssetProbeResult> {
+  const routeKeys = getRouteAssetKeys(route);
+  return probeAssetKeys(
+    [...COMMON_IMAGE_KEYS, ...routeKeys.images],
+    [...COMMON_AUDIO_KEYS, ...routeKeys.audio],
+  );
+}
+
+export function getMissingRouteAssetKeys(
+  scene: Phaser.Scene,
+  route: RouteConfig,
+): { images: string[]; audio: string[] } {
+  const keys = getRouteAssetKeys(route);
+  const images = keys.images.filter((key) => {
+    if (scene.textures.exists(key)) return false;
+    return probeResultCache.get(`${ASSET_BASE_PATH}/${key}.webp`) !== false;
+  });
+  const audio = keys.audio.filter((key) => {
+    if (scene.cache.audio.exists(key)) return false;
+    return probeResultCache.get(`${ASSET_BASE_PATH}/${key}.mp3`) !== false;
+  });
+  return { images, audio };
+}
+
+export function isRouteAssetsLoaded(scene: Phaser.Scene, route: RouteConfig): boolean {
+  const missing = getMissingRouteAssetKeys(scene, route);
+  return missing.images.length === 0 && missing.audio.length === 0;
+}
+
+/**
+ * Lazily probes and loads a route's assets on demand.
+ * Returns true if it actually had to load assets, false if already ready.
+ */
+export async function ensureRouteAssetsLoaded(
+  scene: Phaser.Scene,
+  route: RouteConfig,
+  onProgress?: (progress: number) => void,
+): Promise<boolean> {
+  const missing = getMissingRouteAssetKeys(scene, route);
+  if (missing.images.length === 0 && missing.audio.length === 0) {
+    return false;
+  }
+
+  onProgress?.(0.05);
+  const available = await probeAssetKeys(missing.images, missing.audio);
+  onProgress?.(0.2);
+
+  const queued = queueAvailableAssets(scene, available);
+  if (queued === 0) {
+    onProgress?.(1);
+    return true;
+  }
+
+  await new Promise<void>((resolve) => {
+    const handleProgress = (value: number) => {
+      onProgress?.(0.2 + 0.8 * Math.max(0, Math.min(1, value)));
+    };
+    const handleError = () => {
+      // Optional asset missing or corrupt: fall back cleanly to greybox / silent audio
+    };
+    const cleanup = () => {
+      scene.load.off(Phaser.Loader.Events.PROGRESS, handleProgress);
+      scene.load.off(Phaser.Loader.Events.FILE_LOAD_ERROR, handleError);
+    };
+    scene.load.on(Phaser.Loader.Events.PROGRESS, handleProgress);
+    scene.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, handleError);
+    scene.load.once(Phaser.Loader.Events.COMPLETE, () => {
+      cleanup();
+      onProgress?.(1);
+      resolve();
+    });
+    scene.load.start();
+  });
+
+  return true;
+}
+
+export async function probeAvailableAssets(): Promise<AssetProbeResult> {
+  return probeAssetKeys(IMAGE_ASSET_KEYS, AUDIO_ASSET_KEYS);
 }
 
 export function queueAvailableAssets(

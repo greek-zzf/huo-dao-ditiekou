@@ -448,10 +448,65 @@ export interface RouteBossConfig {
   phases: BossPhaseConfig[];
 }
 
+export interface RouteClockConfig {
+  start: string;
+  end: string;
+}
+
+export interface RouteEndingMeta {
+  title: string;
+  subtitle: string;
+  color?: string;
+}
+
+export interface RouteAssetsConfig {
+  images: string[];
+  audio: string[];
+}
+
+export interface ScheduleConfig {
+  weekday: Record<string, string>;
+  releaseDate: Record<string, string>;
+  featuredDays: number;
+}
+
+export type DailySelectionReason = 'featured' | 'weekday' | 'weekly_pick' | 'fallback';
+
+export interface DailyScheduleInfo {
+  date: string;
+  weekday: number;
+  route: RouteConfig;
+  reason: DailySelectionReason;
+  scheduledSlot: string | null;
+}
+
+export interface WeekScheduleCell {
+  date: string;
+  weekday: number;
+  weekdayLabel: string;
+  slot: string;
+  isToday: boolean;
+  isWeeklyPick: boolean;
+  isReleased: boolean;
+  isFeatured: boolean;
+  releaseDate: string | null;
+  routeId: string | null;
+  displayLabel: string;
+}
+
+export interface CommuteStreakState {
+  count: number;
+  lastDate: string;
+}
+
 export interface RouteConfig {
   id: string;
   name: string;
   subtitle: string;
+  clock?: RouteClockConfig;
+  goalText?: string;
+  endings?: Record<EndingType, RouteEndingMeta>;
+  assets?: RouteAssetsConfig;
   boss: RouteBossConfig;
   possibleEvents: RandomEventId[];
   segments: SegmentConfig[];
@@ -536,6 +591,7 @@ export interface RunResult {
   routeName: string;
   mode: RunMode;
   isChallenge?: boolean;
+  commuteStreak?: number;
 }
 
 export type TitleCondition =
@@ -645,10 +701,39 @@ export function depthFromFootY(footY: number): number {
 }
 
 export function formatGameClock(totalGameSeconds: number): string {
-  const clamped = Math.max(0, Math.floor(totalGameSeconds));
+  const clamped = Math.max(0, Math.floor(totalGameSeconds)) % 86400;
   const hours = Math.floor(clamped / 3600);
   const minutes = Math.floor((clamped % 3600) / 60);
   const seconds = clamped % 60;
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+}
+
+export function parseClockToSeconds(
+  hhmm: string | undefined,
+  fallbackSeconds: number,
+): number {
+  if (!hhmm) return fallbackSeconds;
+  const match = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!match) return fallbackSeconds;
+  const h = Number.parseInt(match[1], 10);
+  const m = Number.parseInt(match[2], 10);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return fallbackSeconds;
+  return h * 3600 + m * 60;
+}
+
+export function getRouteClockBounds(
+  route: Pick<RouteConfig, 'clock'>,
+  fallbackClock: { startHour: number; startMinute: number; endHour: number; endMinute: number },
+): { startSec: number; endSec: number; startLabel: string; endLabel: string } {
+  const fallbackStart = fallbackClock.startHour * 3600 + fallbackClock.startMinute * 60;
+  const fallbackEnd = fallbackClock.endHour * 3600 + fallbackClock.endMinute * 60;
+  const startSec = parseClockToSeconds(route.clock?.start, fallbackStart);
+  let endSec = parseClockToSeconds(route.clock?.end, fallbackEnd);
+  if (endSec <= startSec) {
+    endSec += 86400;
+  }
+  const startLabel = formatGameClock(startSec).slice(0, 5);
+  const endLabel = formatGameClock(endSec).slice(0, 5);
+  return { startSec, endSec, startLabel, endLabel };
 }

@@ -12,7 +12,7 @@ import type {
   TrafficLightPhase,
   TuningConfig,
 } from '../types';
-import { depthFromFootY, formatGameClock, hexToNumber } from '../types';
+import { depthFromFootY, formatGameClock, getRouteClockBounds, hexToNumber } from '../types';
 import {
   attachMuteToggleUI,
   hasTexture,
@@ -365,10 +365,9 @@ export class GameScene extends Phaser.Scene {
     this.score = 0;
     this.elapsedRealSec = 0;
 
-    this.gameSeconds =
-      tuning.clock.startHour * 3600 + tuning.clock.startMinute * 60;
-    this.endGameSeconds =
-      tuning.clock.endHour * 3600 + tuning.clock.endMinute * 60;
+    const clockBounds = getRouteClockBounds(this.route, tuning.clock);
+    this.gameSeconds = clockBounds.startSec;
+    this.endGameSeconds = clockBounds.endSec;
 
     this.showDebugHitbox = tuning.hitbox.showDebugDefault;
     this.trafficLight = new TrafficLight(tuning.trafficLight);
@@ -505,8 +504,11 @@ export class GameScene extends Phaser.Scene {
       .setDepth(hudDepth + 2);
 
     // Center: Game clock + Contextual Badge (Traffic light / Segment) + 5-segment progress bar
+    const initClockText = formatGameClock(
+      getRouteClockBounds(this.route, tuning.clock).startSec,
+    );
     this.clockText = this.add
-      .text(width / 2 - 122, 9, '08:40:00', {
+      .text(width / 2 - 122, 9, initClockText, {
         fontSize: '30px',
         fontStyle: 'bold',
         color: '#f8fafc',
