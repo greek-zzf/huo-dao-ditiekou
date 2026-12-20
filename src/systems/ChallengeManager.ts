@@ -18,6 +18,17 @@ export function isWeChatBrowser(): boolean {
   return /MicroMessenger/i.test(navigator.userAgent);
 }
 
+export function setWeChatBannerVisible(visible: boolean): void {
+  if (typeof document === 'undefined') return;
+  const banner = document.getElementById('wechat-banner');
+  if (!banner) return;
+  if (!visible || !isWeChatBrowser() || banner.dataset.dismissed === '1') {
+    banner.style.display = 'none';
+    return;
+  }
+  banner.style.display = 'flex';
+}
+
 export function isMobileDevice(): boolean {
   if (typeof window === 'undefined') return false;
   const uaMobile = /Android|iPhone|iPad|iPod|Mobile|MicroMessenger/i.test(navigator.userAgent);

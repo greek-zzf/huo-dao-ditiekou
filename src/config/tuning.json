@@ -38,7 +38,7 @@
   },
   "hitbox": {
     "ratio": 0.85,
-    "nearMissMargin": 24,
+    "nearMissMargin": 40,
     "nearMissScore": 10,
     "showDebugDefault": false
   },
@@ -54,7 +54,7 @@
     "startMinute": 40,
     "endHour": 9,
     "endMinute": 0,
-    "gameSecondsPerRealSecond": 10
+    "gameSecondsPerRealSecond": 14
   },
   "trafficLight": {
     "initialPhase": "pedestrian_red",
@@ -167,7 +167,7 @@
     },
     "checkpoint": {
       "durationSec": 8,
-      "telegraphSec": 0.38,
+      "telegraphSec": 0.8,
       "reverseSpeedMultiplier": 1.15,
       "spawnRateMultiplier": 1.35
     },

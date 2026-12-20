@@ -19,6 +19,7 @@ import {
   playSfx,
   unlockAudioOnGesture,
 } from '../systems/AssetManager';
+import { setWeChatBannerVisible } from '../systems/ChallengeManager';
 import {
   createRunContext,
   createTodayDailyContext,
@@ -174,6 +175,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   public create(): void {
+    setWeChatBannerVisible(false);
     if (!this.runContext || !this.route) {
       this.runContext = createTodayDailyContext();
       this.route = getRouteById(this.runContext.routeId);

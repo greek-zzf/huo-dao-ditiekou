@@ -11,6 +11,7 @@ import {
   loadBestRecordFor,
   loadBestRecordsForRoute,
   parseChallengeFromUrl,
+  setWeChatBannerVisible,
 } from '../systems/ChallengeManager';
 import {
   clearDevDateOverride,
@@ -52,6 +53,7 @@ export class TitleScene extends Phaser.Scene {
 
   public create(): void {
     closeAllTitleModals();
+    setWeChatBannerVisible(true);
     const { width, height } = this.scale;
     this.cameras.main.setBackgroundColor(tuning.display.backgroundColor);
     attachMuteToggleUI(this, width - 82, 30);
@@ -436,6 +438,7 @@ export class TitleScene extends Phaser.Scene {
       this.input.keyboard?.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'SPACE', onKeyStart);
       this.input.keyboard?.off(Phaser.Input.Keyboard.Events.KEY_DOWN + 'ENTER', onKeyStart);
       closeAllTitleModals();
+      setWeChatBannerVisible(false);
     });
 
     // 7. Loading tip from lines.json right before starting

@@ -112,15 +112,13 @@
       <p>旋转手机至横屏即可开始（左半屏拖动移动，右下角冲刺与喊话）</p>
     </div>
     <script>
-      if (/MicroMessenger/i.test(navigator.userAgent)) {
-        var banner = document.getElementById('wechat-banner');
-        var closeBtn = document.getElementById('wechat-banner-close');
-        if (banner) banner.style.display = 'flex';
-        if (closeBtn && banner) {
-          closeBtn.addEventListener('click', function () {
-            banner.style.display = 'none';
-          });
-        }
+      var banner = document.getElementById('wechat-banner');
+      var closeBtn = document.getElementById('wechat-banner-close');
+      if (closeBtn && banner) {
+        closeBtn.addEventListener('click', function () {
+          banner.dataset.dismissed = '1';
+          banner.style.display = 'none';
+        });
       }
     </script>
     <script type="module" src="/src/main.ts"></script>
