@@ -61,6 +61,7 @@ export class ResultScene extends Phaser.Scene {
       this.result.date,
       this.result.routeId,
       this.result.mode,
+      this.result.startedDate,
     );
     this.result = { ...this.result, commuteStreak };
     const { best, isNewBest } = saveBestIfImprovedFor(this.result, this.earnedTitle.title);

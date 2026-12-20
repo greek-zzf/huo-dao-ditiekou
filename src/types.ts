@@ -587,6 +587,7 @@ export interface RunResult {
   bossPhase2Hits: number;
   bossDefeated: boolean;
   date: string;
+  startedDate?: string;
   routeId: string;
   routeName: string;
   mode: RunMode;

@@ -25,6 +25,7 @@ import {
   createTodayDailyContext,
   getDailySeedString,
   getDevDateOverride,
+  getEffectiveBeijingDateString,
   getRouteById,
   recordRoutePlayed,
 } from '../systems/DailyRouteManager';
@@ -55,6 +56,7 @@ interface WasdKeys {
 
 export class GameScene extends Phaser.Scene {
   private runContext!: RunContext;
+  private runStartedDate = '';
   private route!: RouteConfig;
   private runRng!: Rng;
 
@@ -189,6 +191,8 @@ export class GameScene extends Phaser.Scene {
       this.runContext = createTodayDailyContext();
       this.route = getRouteById(this.runContext.routeId);
     }
+
+    this.runStartedDate = getEffectiveBeijingDateString();
 
     if (this.runContext.mode === 'daily') {
       recordRoutePlayed(this.runContext.date, this.runContext.routeId);
@@ -580,7 +584,6 @@ export class GameScene extends Phaser.Scene {
       .setDepth(hudDepth + 1);
 
     this.normalCenterHudItems = [
-      this.clockText,
       this.contextBadgeBg,
       this.contextBadgeText,
       progressBg,
@@ -591,8 +594,8 @@ export class GameScene extends Phaser.Scene {
       progressEndLabel,
     ];
 
-    // Boss center HUD (replaces clock/badge/progress bar during Boss fight):
-    // Boss Name + 3-cell phase bar + Current phase name
+    // Boss center HUD (keeps large clock visible at left; shows Boss name below clock,
+    // and phase badge + 3-cell phase bar + move counter beside it):
     this.bossHudContainer = this.add
       .container(width / 2, 0)
       .setScrollFactor(0)
@@ -600,18 +603,20 @@ export class GameScene extends Phaser.Scene {
       .setVisible(false);
 
     this.bossHudNameText = this.add
-      .text(-181, 20, this.route.boss.name, {
-        fontSize: '20px',
+      .text(-122, 60, this.route.boss.name, {
+        fontSize: '17px',
         fontStyle: 'bold',
         color: '#fde047',
       })
-      .setOrigin(0, 0.5);
+      .setOrigin(0.5);
 
+    const bossPanelCenterX = 86;
+    const totalPhaseBarW = 224;
     this.bossHudPhaseBadgeBg = this.add
-      .rectangle(106, 20, 150, 26, 0x7f1d1d)
+      .rectangle(bossPanelCenterX, 22, totalPhaseBarW, 26, 0x7f1d1d)
       .setStrokeStyle(1.5, 0xfde047);
     this.bossHudPhaseBadgeText = this.add
-      .text(106, 20, '', {
+      .text(bossPanelCenterX, 22, '', {
         fontSize: '13px',
         fontStyle: 'bold',
         color: '#ffffff',
@@ -625,20 +630,20 @@ export class GameScene extends Phaser.Scene {
     ]);
 
     const phaseCount = Math.max(1, this.route.boss.phases.length);
-    const totalPhaseBarW = 362;
-    const phaseGap = 10;
+    const phaseGap = 8;
     const cellW = (totalPhaseBarW - phaseGap * (phaseCount - 1)) / phaseCount;
     for (let i = 0; i < phaseCount; i++) {
-      const cx = -totalPhaseBarW / 2 + cellW / 2 + i * (cellW + phaseGap);
+      const cx =
+        bossPanelCenterX - totalPhaseBarW / 2 + cellW / 2 + i * (cellW + phaseGap);
       const cell = this.add
-        .rectangle(cx, 46, cellW, 14, 0x334155)
+        .rectangle(cx, 46, cellW, 13, 0x334155)
         .setStrokeStyle(1.5, 0x475569);
       this.bossHudPhaseBars.push(cell);
       this.bossHudContainer.add(cell);
     }
 
     this.bossHudSubText = this.add
-      .text(0, 68, '', {
+      .text(bossPanelCenterX, 68, '', {
         fontSize: '12px',
         fontStyle: 'bold',
         color: '#e2e8f0',
@@ -1805,7 +1810,7 @@ export class GameScene extends Phaser.Scene {
     // Game clock
     this.clockText.setText(formatGameClock(this.gameSeconds));
     const leftGameSec = this.endGameSeconds - this.gameSeconds;
-    if (leftGameSec <= 120) {
+    if (leftGameSec < 60) {
       this.clockText.setColor('#f87171');
     } else if (leftGameSec <= 300) {
       this.clockText.setColor('#facc15');
@@ -1866,7 +1871,7 @@ export class GameScene extends Phaser.Scene {
         ? '已击败'
         : `阶段 ${Math.min(bossSnap.phaseIndex + 1, bossSnap.phaseCount)}/${bossSnap.phaseCount}`;
       this.bossHudSubText.setText(
-        `${stepLabel} · 躲过 ${bossSnap.movesDodged}/${bossSnap.movesTotal} 招 · ${formatGameClock(this.gameSeconds).slice(0, 5)}`,
+        `${stepLabel} · 躲过 ${bossSnap.movesDodged}/${bossSnap.movesTotal} 招`,
       );
     }
 
@@ -1958,6 +1963,7 @@ export class GameScene extends Phaser.Scene {
       firstHitSegment: this.firstHitSegment,
       ...bossStats,
       date: this.runContext.date,
+      startedDate: this.runStartedDate,
       routeId: this.runContext.routeId,
       routeName: this.runContext.routeName,
       mode: this.runContext.mode,

@@ -54,7 +54,7 @@
     "startMinute": 40,
     "endHour": 9,
     "endMinute": 0,
-    "gameSecondsPerRealSecond": 14
+    "gameSecondsPerRealSecond": 13
   },
   "trafficLight": {
     "initialPhase": "pedestrian_red",

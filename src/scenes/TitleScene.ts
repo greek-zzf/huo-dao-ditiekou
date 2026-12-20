@@ -506,7 +506,8 @@ export class TitleScene extends Phaser.Scene {
       });
       const segLabel =
         b.firstSegment === 0 ? '暴雨事件' : `第 ${b.firstSegment} 段登场`;
-      this.add.text(rx + 30, ry + 14, `${segLabel} · ${b.speed} px/s`, {
+      const detailLabel = b.isBoss ? segLabel : `${segLabel} · ${b.speed} px/s`;
+      this.add.text(rx + 30, ry + 14, detailLabel, {
         fontSize: '11px',
         color: '#94a3b8',
       });
