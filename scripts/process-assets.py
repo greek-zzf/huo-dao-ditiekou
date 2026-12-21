@@ -90,6 +90,10 @@ TARGET_GAME_HEIGHTS: dict[str, int] = {
     "prop_checkpoint": 88,
     "prop_subway_gate": 180,
     "prop_traffic_light": 32,
+    # Seam transition props (heights match TRANSITION_PROP_SPECS in WorldBuilder.ts)
+    "prop_lamp_post": 180,
+    "prop_street_tree": 150,
+    "prop_fence": 80,
     # FX
     "fx_star": 32,
     "fx_shout_ring": 128,

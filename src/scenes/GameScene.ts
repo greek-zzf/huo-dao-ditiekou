@@ -888,9 +888,8 @@ export class GameScene extends Phaser.Scene {
       this.tutorialBanner.setVisible(false);
     }
 
-    if (seg.id > 1) {
-      this.showDebutToast(`进入 ${seg.name} · ${seg.sceneDesc}`);
-    }
+    // Segment names are shown on the road sign at each junction (WorldBuilder),
+    // so no floating "进入 …" toast here; the toast stays free for 新登场 / Boss messages.
   }
 
   private setupCamera(): void {

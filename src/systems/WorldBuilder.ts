@@ -32,6 +32,15 @@ interface SeamPlan {
 }
 
 const SEAM_HALF_WIDTH = 80;
+// Light pavement next to dark asphalt (or the reverse) blends into a grey haze over 160px,
+// so high-contrast junctions use a narrower crossfade plus a drawn curb line.
+const SEAM_HALF_WIDTH_HIGH_CONTRAST = 48;
+const SEAM_CONTRAST_THRESHOLD = 0.22;
+// Road signs at junctions are drawn in code so the text can always be read (>= 16px).
+const ROAD_SIGN_FONT_PX = 20;
+const ROAD_SIGN_BOARD_H = 38;
+const ROAD_SIGN_PAD_X = 16;
+const ROAD_SIGN_MAX_POST_H = 46;
 const TOP_HUD_HEIGHT = 84;
 const COMMERCIAL_MECHANICS = new Set<string>(['huaqiangbei', 'lockers', 'stalls', 'market']);
 
@@ -544,8 +553,16 @@ export class WorldBuilder {
       const safeBottom = Math.max(curr.playableBottom, next.playableBottom);
       const plan = this.resolveSeamPlan(curr, next);
 
-      // 1. 160px gradient crossfade (±80px around boundary)
-      this.drawSeamBackgroundBlend(curr, next, boundaryX, worldH);
+      // 1. Gradient crossfade around the boundary (narrower + curb line when the two grounds contrast strongly)
+      const walkTop = Math.max(curr.playableTop, next.playableTop);
+      const walkBottom = Math.min(curr.playableBottom, next.playableBottom);
+      const contrast = this.measureSeamContrast(curr, next, walkTop, walkBottom, worldH);
+      const highContrast = contrast !== null && Math.abs(contrast) >= SEAM_CONTRAST_THRESHOLD;
+      const halfW = highContrast ? SEAM_HALF_WIDTH_HIGH_CONTRAST : SEAM_HALF_WIDTH;
+      this.drawSeamBackgroundBlend(curr, next, boundaryX, worldH, halfW);
+      if (highContrast && contrast !== null) {
+        this.drawSeamCurbLine(boundaryX, walkTop, walkBottom, contrast > 0 ? 'right' : 'left');
+      }
 
       // 2. Flat ground decal inside walkable zone (zero collision)
       this.drawSeamGroundDecal(plan.groundDecal, boundaryX, safeTop, safeBottom);
@@ -557,11 +574,13 @@ export class WorldBuilder {
       const bottomBandH = Math.max(64, bottomFootY - safeBottom - 2);
 
       if (plan.signPlacement === 'extra_top') {
+        // Prop on the left of the junction, road sign on the right, with a small gap so they never overlap
         const topSpec = TRANSITION_PROP_SPECS[plan.topProp];
-        const signSpec = TRANSITION_PROP_SPECS.prop_sign_post;
-        const propOffset = Math.max(58, (topSpec.width + signSpec.width) / 2 * 0.65);
-        this.placeTransitionProp(plan.topProp, boundaryX - propOffset * 0.55, topFootY, topBandH, 'top');
-        this.placeTransitionProp('prop_sign_post', boundaryX + propOffset * 0.72, topFootY, topBandH, 'top', plan.signText);
+        const topScale = Math.min(1, Math.max(0.45, topBandH / topSpec.height));
+        const topW = topSpec.width * topScale;
+        const signW = this.measureRoadSignWidth(plan.signText);
+        this.placeTransitionProp(plan.topProp, boundaryX - topW / 2 - 8, topFootY, topBandH, 'top');
+        this.placeTransitionProp('prop_sign_post', boundaryX + signW / 2 + 8, topFootY, topBandH, 'top', plan.signText);
       } else {
         this.placeTransitionProp(
           plan.topProp,
@@ -636,7 +655,9 @@ export class WorldBuilder {
     next: SegmentRuntime,
     boundaryX: number,
     worldH: number,
+    halfWidth: number = SEAM_HALF_WIDTH,
   ): void {
+    const SEAM_HALF_WIDTH = halfWidth;
     const seamW = SEAM_HALF_WIDTH * 2;
     const key = `seam_blend_${curr.id}_${next.id}`;
     if (this.scene.textures.exists(key)) {
@@ -756,6 +777,11 @@ export class WorldBuilder {
     side: 'top' | 'bottom',
     signText?: string,
   ): void {
+    if (key === 'prop_sign_post' && signText) {
+      this.placeRoadSign(x, footY, availableHeight, side, signText);
+      return;
+    }
+
     const spec = TRANSITION_PROP_SPECS[key];
     // Preserve aspect ratio while keeping props strictly inside non-walkable zones (and below top HUD)
     const scale = Math.min(1, Math.max(0.45, availableHeight / spec.height));
@@ -767,40 +793,129 @@ export class WorldBuilder {
     const container = this.scene.add.container(x, footY).setDepth(depth);
 
     if (hasTexture(this.scene, key)) {
+      // Keep the drawn art's own proportions (only the height comes from the spec) so it never stretches
+      const src = this.scene.textures.get(key).getSourceImage() as { width: number; height: number };
+      const imgW = src && src.height > 0 ? Math.round(dispH * (src.width / src.height)) : dispW;
       const img = this.scene.add
         .image(0, 0, key)
         .setOrigin(0.5, 1)
-        .setDisplaySize(dispW, dispH);
+        .setDisplaySize(imgW, dispH);
       container.add(img);
     } else {
       this.buildTransitionPropPlaceholder(container, key, dispW, dispH);
     }
+  }
 
-    if (key === 'prop_sign_post' && signText) {
-      const fontSizePx = dispW >= 90 ? 13 : 12;
-      const boardCenterY = -dispH * 0.66;
-      const label = addText(
-        this.scene,
-        0,
-        boardCenterY,
-        signText,
-        {
-          fontSize: `${fontSizePx}px`,
-          color: '#f8fafc',
-          stroke: '#052e16',
-          strokeThickness: 2,
-          align: 'center',
-        },
-        { shadow: false },
-      ).setOrigin(0.5);
-
-      const maxBoardW = dispW - 10;
-      if (label.width > maxBoardW) {
-        const shrink = Math.max(0.76, maxBoardW / label.width);
-        label.setScale(shrink);
+  /** Average luminance (0..1) of `next` minus `curr` across the shared walkable band; null if unreadable. */
+  private measureSeamContrast(
+    curr: SegmentRuntime,
+    next: SegmentRuntime,
+    walkTop: number,
+    walkBottom: number,
+    worldH: number,
+  ): number | null {
+    const sampleW = 24;
+    const top = Math.max(0, Math.round(walkTop));
+    const h = Math.max(1, Math.round(walkBottom - walkTop));
+    const lum = (seg: SegmentRuntime, offset: number): number | null => {
+      const strip = this.renderSegmentStripToCanvas(seg, offset, sampleW, worldH);
+      const ctx = strip?.getContext('2d');
+      if (!ctx) return null;
+      try {
+        const data = ctx.getImageData(0, top, sampleW, h).data;
+        let sum = 0;
+        let n = 0;
+        for (let i = 0; i < data.length; i += 16) {
+          sum += (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255;
+          n++;
+        }
+        return n > 0 ? sum / n : null;
+      } catch {
+        return null;
       }
-      container.add(label);
+    };
+    const a = lum(curr, curr.width - sampleW);
+    const b = lum(next, 0);
+    if (a === null || b === null) return null;
+    return b - a;
+  }
+
+  /** Curb line at a light/dark junction; the shadow edge goes on the darker side. */
+  private drawSeamCurbLine(
+    boundaryX: number,
+    walkTop: number,
+    walkBottom: number,
+    darkSide: 'left' | 'right',
+  ): void {
+    const g = this.scene.add.graphics().setDepth(0.7);
+    const h = walkBottom - walkTop;
+    g.fillStyle(0xd6d3d1, 0.95);
+    g.fillRect(boundaryX - 4, walkTop, 8, h);
+    g.fillStyle(0x1f2937, 0.5);
+    g.fillRect(darkSide === 'left' ? boundaryX - 6 : boundaryX + 4, walkTop, 2, h);
+    g.fillStyle(0xffffff, 0.55);
+    g.fillRect(darkSide === 'left' ? boundaryX + 4 : boundaryX - 6, walkTop, 2, h);
+  }
+
+  private measureRoadSignWidth(text: string): number {
+    const probe = addText(this.scene, -2000, -2000, text, { fontSize: `${ROAD_SIGN_FONT_PX}px` }, { shadow: false });
+    const w = Math.ceil(probe.width);
+    probe.destroy();
+    return w + ROAD_SIGN_PAD_X * 2;
+  }
+
+  /**
+   * Green road sign on two posts, sized to its text so it stays readable.
+   * Always fits inside `availableHeight` (the band between the HUD / bottom edge and the walkable area).
+   */
+  private placeRoadSign(
+    x: number,
+    footY: number,
+    availableHeight: number,
+    side: 'top' | 'bottom',
+    text: string,
+  ): void {
+    const boardW = this.measureRoadSignWidth(text);
+    const boardH = ROAD_SIGN_BOARD_H;
+    const postH = Phaser.Math.Clamp(availableHeight - boardH - 8, 10, ROAD_SIGN_MAX_POST_H);
+    const boardTop = -(postH + boardH);
+    const depth = side === 'top' ? 17 : 38;
+    const container = this.scene.add.container(x, footY).setDepth(depth);
+    const outline = 0x0f172a;
+
+    const g = this.scene.add.graphics();
+    const postW = 6;
+    g.fillStyle(0x94a3b8, 1);
+    g.lineStyle(2, outline, 1);
+    for (const px of [-boardW * 0.3, boardW * 0.3]) {
+      g.fillRect(px - postW / 2, -postH - 2, postW, postH + 2);
+      g.strokeRect(px - postW / 2, -postH - 2, postW, postH + 2);
     }
+    g.fillStyle(0x0f172a, 0.25);
+    g.fillRoundedRect(-boardW / 2 + 3, boardTop + 3, boardW, boardH, 6);
+    g.fillStyle(0x15803d, 1);
+    g.fillRoundedRect(-boardW / 2, boardTop, boardW, boardH, 6);
+    g.lineStyle(3, outline, 1);
+    g.strokeRoundedRect(-boardW / 2, boardTop, boardW, boardH, 6);
+    g.lineStyle(2, 0xf8fafc, 0.95);
+    g.strokeRoundedRect(-boardW / 2 + 4, boardTop + 4, boardW - 8, boardH - 8, 4);
+    container.add(g);
+
+    const label = addText(
+      this.scene,
+      0,
+      boardTop + boardH / 2,
+      text,
+      {
+        fontSize: `${ROAD_SIGN_FONT_PX}px`,
+        color: '#ffffff',
+        stroke: '#052e16',
+        strokeThickness: 3,
+        align: 'center',
+      },
+      { shadow: false },
+    ).setOrigin(0.5);
+    container.add(label);
   }
 
   private buildTransitionPropPlaceholder(
