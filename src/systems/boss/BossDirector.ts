@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type {
   BikeConfig,
   BossAimedDashMoveConfig,
+  BossDominoMoveConfig,
   BossDropBehindConfig,
   BossDropMoveConfig,
   BossFormationMoveConfig,
@@ -16,12 +17,14 @@ import type { BubbleAvoidRect } from '../LineManager';
 import type { WorldBuilder } from '../WorldBuilder';
 import {
   checkDuplicateMoveHit,
+  MIN_SAFE_ZONE_PLAYER_DIST,
   checkSafeZonePlayerDistance,
   checkTelegraphDuration,
   distancePointToRect,
   pickSafeZoneRect,
 } from './fairness';
 import { AimedDashMove } from './moves/aimed_dash';
+import { DominoMove } from './moves/domino';
 import { DropMove, planDropWaveTargets } from './moves/drop';
 import { FormationMove } from './moves/formation';
 import { SweepMove } from './moves/sweep';
@@ -37,6 +40,9 @@ import type {
   BossSafeZone,
   BossShoutReactionOutcome,
 } from './types';
+
+/** Player hit-box centre sits this far below the sprite centre. */
+const PLAYER_HIT_OFFSET_Y = 16;
 
 interface ActiveSweepTracker {
   move: BossMoveInstance;
@@ -79,6 +85,9 @@ export class BossDirector {
   private lastFormationTracker: ActiveSweepTracker | null = null;
   private aimedDashSpawnedCount = 0;
   private aimedDashLaunchTimerSec = 0;
+  private dominoSpawnedCount = 0;
+  private phaseElapsedSec = 0;
+  private lastGapEscape = false;
 
   private nextMoveId = 1;
   private activeMoves: BossMoveInstance[] = [];
@@ -129,7 +138,7 @@ export class BossDirector {
     let total = 0;
     for (const phase of cfg.phases) {
       for (const mv of phase.moves) {
-        if (mv.type === 'sweep' || mv.type === 'aimed_dash') {
+        if (mv.type === 'sweep' || mv.type === 'aimed_dash' || mv.type === 'domino') {
           total += mv.count;
         } else if (mv.type === 'drop') {
           total += mv.waves;
@@ -182,6 +191,7 @@ export class BossDirector {
       bossPhase3Hits: this.phase3Hits,
       bossPhase3Dodged: this.phase3Dodged,
       bossDefeated: this.defeated,
+      bossLastGapEscape: this.lastGapEscape,
     };
   }
 
@@ -229,6 +239,7 @@ export class BossDirector {
     playerHearts: number,
   ): void {
     this.reset();
+    this.world.bossParking?.reset();
     this.beginFight(seg, playerX, playerY, camLeft, camRight, phaseIndex, playerHearts);
   }
 
@@ -255,6 +266,7 @@ export class BossDirector {
     this.phase3Dodged = 0;
     this.emergencyChangfenDropped = false;
     this.pendingPhase3SafeZone = null;
+    this.lastGapEscape = false;
 
     this.spawner.setBossFightActive(true);
     this.callbacks.onCameraLockChange(true);
@@ -295,10 +307,14 @@ export class BossDirector {
       ...this.activeMoves,
       ...this.linkedDrops,
     ];
+    if (this.bossConfig.shoutLine && this.bossBike) {
+      this.spawner.attachBossSpeechBubble(this.bossBike, this.bossConfig.shoutLine);
+    }
     return applyBossShoutReaction({
       moves: allTelegraphMoves,
       bossBike: this.bossBike,
       reaction: this.bossConfig.shoutReaction,
+      arena: this.world.bossParking,
     });
   }
 
@@ -354,6 +370,10 @@ export class BossDirector {
     }
 
     // state === 'phase'
+    if (this.bossConfig.phases[this.currentPhaseIndex]?.gateRace && playerX > this.world.bossGateX) {
+      this.completeByEscape();
+      return;
+    }
     this.updateActivePhase(dtSec, ctx, playerBox, playerHearts);
   }
 
@@ -366,6 +386,7 @@ export class BossDirector {
   ): void {
     this.currentPhaseIndex = phaseIndex;
     this.state = 'phase';
+    this.phaseElapsedSec = 0;
     this.phaseMoveEntryIndex = 0;
     this.sweepSpawnedCount = 0;
     this.sweepDirection = -1;
@@ -378,6 +399,7 @@ export class BossDirector {
     this.lastFormationTracker = null;
     this.aimedDashSpawnedCount = 0;
     this.aimedDashLaunchTimerSec = 0;
+    this.dominoSpawnedCount = 0;
     this.currentGapSec = 0;
 
     if (!this.segment || !this.bossBike) return;
@@ -385,6 +407,11 @@ export class BossDirector {
     if (!phase) {
       this.completeFight();
       return;
+    }
+
+    if (phase.gateRace) {
+      this.world.unlockBossGate();
+      this.world.bossParking?.startRace(phase.gateRace.closeAfterSec, phase.gateRace.warnSec);
     }
 
     const firstMoveType = phase.moves[0]?.type;
@@ -454,6 +481,15 @@ export class BossDirector {
     if (phaseIndex !== 2 || this.emergencyChangfenDropped || playerHearts !== 1) return;
     this.emergencyChangfenDropped = true;
 
+    const arena = this.world.bossParking;
+    if (arena) {
+      // Parked rows fill the arena, so drop it in the player's own lane on the way to the gate
+      const laneY = arena.laneCenterY(arena.laneAt(playerY + PLAYER_HIT_OFFSET_Y));
+      const dropX = Math.min(arena.sweepRight - 60, playerX + MIN_SAFE_ZONE_PLAYER_DIST + 40);
+      this.callbacks.onEmergencyPickup(dropX, laneY);
+      return;
+    }
+
     const visLeft = Math.max(this.world.bossArenaLeftX, camLeft);
     const visRight = Math.min(this.world.bossArenaRightX, camRight);
     const approxBandHalf = (this.bossBikeConfig.height * 0.85 * this.bossBikeConfig.hitboxScale[1]) / 2 + 8;
@@ -499,6 +535,8 @@ export class BossDirector {
       this.tickFormationScheduler(moveEntry, ctx);
     } else if (moveEntry.type === 'aimed_dash') {
       this.tickAimedDashScheduler(moveEntry, dtSec, ctx);
+    } else if (moveEntry.type === 'domino') {
+      this.tickDominoScheduler(moveEntry, ctx);
     }
 
     // Keep Boss visibly perched at the far arena edge during non-body phases (e.g. drop rain)
@@ -571,6 +609,8 @@ export class BossDirector {
       }
     }
 
+    this.phaseElapsedSec += dtSec;
+
     // 5. Check if current move entry finished
     let entryDone = false;
     if (moveEntry.type === 'sweep') {
@@ -591,6 +631,16 @@ export class BossDirector {
       entryDone =
         this.aimedDashSpawnedCount >= moveEntry.count &&
         this.activeMoves.length === 0;
+    } else if (moveEntry.type === 'domino') {
+      entryDone =
+        this.dominoSpawnedCount >= moveEntry.count &&
+        this.activeMoves.length === 0;
+    }
+
+    const raceStillOn =
+      phase.gateRace !== undefined && this.phaseElapsedSec < phase.gateRace.minDurationSec;
+    if (entryDone && raceStillOn && this.phaseMoveEntryIndex >= phase.moves.length - 1) {
+      return;
     }
 
     if (entryDone) {
@@ -604,6 +654,7 @@ export class BossDirector {
       this.lastFormationTracker = null;
       this.aimedDashSpawnedCount = 0;
       this.aimedDashLaunchTimerSec = 0;
+      this.dominoSpawnedCount = 0;
 
       if (this.phaseMoveEntryIndex >= phase.moves.length) {
         this.advanceAfterPhase(ctx, playerHearts);
@@ -643,6 +694,8 @@ export class BossDirector {
     } else if (entry.type === 'aimed_dash') {
       this.spawnAimedDash(entry, ctx);
       this.aimedDashLaunchTimerSec = entry.launchIntervalSec;
+    } else if (entry.type === 'domino') {
+      this.tickDominoScheduler(entry, ctx);
     }
   }
 
@@ -673,8 +726,29 @@ export class BossDirector {
     const dir = this.sweepDirection;
     this.sweepDirection = (dir * -1) as 1 | -1;
 
-    const safeOverride = this.pendingPhase3SafeZone ?? undefined;
+    let safeOverride = this.pendingPhase3SafeZone ?? undefined;
     this.pendingPhase3SafeZone = null;
+
+    // Parked-bike arena: sweep a whole lane and make sure a gap next to it is open
+    const arena = entry.lanes ? this.world.bossParking : undefined;
+    let bandCenterY: number | undefined;
+    if (arena) {
+      const hitY = ctx.playerY + PLAYER_HIT_OFFSET_Y;
+      const lane = entry.lanes === 'outer' ? arena.outerLaneAt(hitY) : arena.laneAt(hitY);
+      bandCenterY = arena.laneCenterY(lane);
+      if (lane === arena.laneAt(hitY)) {
+        safeOverride = arena.openEscape(
+          lane,
+          ctx.playerX,
+          this.currentPhaseIndex >= 1 ? MIN_SAFE_ZONE_PLAYER_DIST : 60,
+          ctx.visibleLeft,
+          Math.min(ctx.visibleRight, arena.sweepRight),
+          this.sweepSpawnedCount % 2 === 0,
+        );
+      } else {
+        safeOverride = arena.laneRect(arena.laneAt(hitY), ctx.playerX - 62, 124);
+      }
+    }
 
     const move = new SweepMove(ctx, {
       id: moveId,
@@ -686,6 +760,8 @@ export class BossDirector {
       speed: entry.speed,
       dropBehind: entry.dropBehind,
       safeZoneOverride: safeOverride,
+      bandCenterY,
+      rightLimitX: arena?.sweepRight,
       skipDistanceWarn: Boolean(safeOverride),
       label: `阶段${this.currentPhaseIndex + 1}-横扫${this.sweepSpawnedCount}`,
     });
@@ -700,6 +776,36 @@ export class BossDirector {
     });
     this.activeMoves.push(move);
     this.lastSweepTracker = { move, nextSpawned: false };
+  }
+
+  private tickDominoScheduler(entry: BossDominoMoveConfig, ctx: BossMoveContext): void {
+    const arena = this.world.bossParking;
+    if (!arena || this.dominoSpawnedCount >= entry.count) return;
+    // One row at a time: the next one starts once the last bike of the previous one is down
+    if (this.activeMoves.some((m) => m.type === 'domino' && m.state !== 'done')) return;
+
+    const moveId = this.nextMoveId++;
+    this.dominoSpawnedCount += 1;
+    const move = new DominoMove(ctx, {
+      id: moveId,
+      phaseIndex: this.currentPhaseIndex,
+      roundInPhase: this.dominoSpawnedCount,
+      totalInPhase: entry.count,
+      telegraphSec: entry.telegraphSec,
+      fallIntervalSec: entry.fallIntervalSec,
+      arena,
+      playerHitY: ctx.playerY + PLAYER_HIT_OFFSET_Y,
+      label: `阶段${this.currentPhaseIndex + 1}-多米诺${this.dominoSpawnedCount}`,
+    });
+    this.logicalMoves.set(moveId, {
+      id: moveId,
+      phaseIndex: this.currentPhaseIndex,
+      hitPlayer: false,
+      sweepDone: false,
+      linkedDropIds: new Set<number>(),
+      resolved: false,
+    });
+    this.activeMoves.push(move);
   }
 
   private tickFormationScheduler(
@@ -953,6 +1059,23 @@ export class BossDirector {
     this.logicalMoves.delete(logical.id);
   }
 
+  /** Final race won: the player made it to the gate, so whatever was still coming counts as dodged. */
+  private completeByEscape(): void {
+    const entry = this.bossConfig.phases[this.currentPhaseIndex]?.moves[this.phaseMoveEntryIndex];
+    this.lastGapEscape = this.world.bossParking?.isLastGapOnly() ?? false;
+    for (const logical of [...this.logicalMoves.values()]) {
+      logical.sweepDone = true;
+      logical.linkedDropIds.clear();
+      this.tryResolveLogicalMove(logical);
+    }
+    if (entry?.type === 'sweep') {
+      const skipped = Math.max(0, entry.count - this.sweepSpawnedCount);
+      this.movesDodged += skipped;
+      this.phase3Dodged += skipped;
+    }
+    this.completeFight();
+  }
+
   private completeFight(): void {
     if (this.defeated) return;
     this.defeated = true;
@@ -1134,6 +1257,8 @@ export class BossDirector {
     this.lastFormationTracker = null;
     this.aimedDashSpawnedCount = 0;
     this.aimedDashLaunchTimerSec = 0;
+    this.dominoSpawnedCount = 0;
+    this.lastGapEscape = false;
     this.emergencyChangfenDropped = false;
     this.pendingPhase3SafeZone = null;
     this.fightElapsedSec = 0;

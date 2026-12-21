@@ -11,6 +11,7 @@ import type {
   PassengerBikeBehavior,
   RaincoatBikeBehavior,
   RedLightBikeBehavior,
+  SeatFinderBikeBehavior,
   SegmentRuntime,
   SidewalkBikeBehavior,
   TuningConfig,
@@ -52,6 +53,8 @@ export type BikeState =
   | 'brake_stopped'
   | 'brake_burst'
   | 'checkpoint_pause'
+  | 'parking'
+  | 'pull_out'
   | 'boss_intro'
   | 'boss_telegraph'
   | 'boss_dash'
@@ -74,6 +77,7 @@ export interface BikeEntity {
   capeVisual?: Phaser.GameObjects.Rectangle;
   brakeLightVisual?: Phaser.GameObjects.Arc;
   brakeGlowVisual?: Phaser.GameObjects.Arc;
+  headlightVisual?: Phaser.GameObjects.Triangle;
   speechBubble?: Phaser.GameObjects.Container;
   speechTimer: number;
   loopSound?: ManagedLoopSound | null;
@@ -122,6 +126,8 @@ export interface BikeEntity {
   brakeDelayTimer: number;
   brakeStateTimer: number;
   hasBrakeStopped: boolean;
+  // Seat-finder bike (找车位电鸡)
+  parkTimer: number;
   // Boss knight countdown
   bossCountdownSec: number;
   // Cargo
@@ -162,6 +168,7 @@ export class BikeSpawner {
   private spawnTimerMs = 800;
   private deliveryRushTimerMs = 900;
   private lockerFullTimerMs = 850;
+  private pullOutTimerSec = 2.4;
   private lastRedLightCycle = -1;
   private globalBubbleCooldown = 0;
   private readonly routeId?: string;
@@ -251,6 +258,7 @@ export class BikeSpawner {
         this.spawnTimerMs = 500;
         this.deliveryRushTimerMs = 900;
         this.lockerFullTimerMs = 850;
+        this.pullOutTimerSec = 2.4;
       }
     }
     // Queue any newly introduced bikes for solo debut (except Boss, which is triggered by BossDirector)
@@ -410,10 +418,21 @@ export class BikeSpawner {
       }
     }
 
+    // Parking sea: now and then a parked e-bike between the rows is ridden out (warned by its headlight)
+    if (currentSeg.mechanicType === 'parking_sea' && !introBlockingTraffic && !inBossFight) {
+      this.pullOutTimerSec -= dtSec;
+      if (this.pullOutTimerSec <= 0) {
+        const beh = this.bikeMap.seat_finder.behavior as SeatFinderBikeBehavior;
+        this.pullOutTimerSec = this.trafficRng.floatBetween(beh.pullOutMinSec, beh.pullOutMaxSec);
+        this.pullOutParkedBike(currentSeg, camRight, playerX);
+      }
+    }
+
     // 4. Update all active bikes
     const cullMargin = this.tuning.spawning.offscreenCullMargin;
     for (let i = this.bikes.length - 1; i >= 0; i--) {
       const bike = this.bikes[i];
+      const prevX = bike.x;
       this.updateBikeEntity(
         bike,
         dtSec,
@@ -423,6 +442,14 @@ export class BikeSpawner {
         playerX,
         playerY,
       );
+
+      this.steerThroughParkingSea(bike, prevX, dtSec);
+      if (bike.state === 'parking' && bike.parkTimer <= 0) {
+        this.leaveBikeParked(bike);
+        this.destroyBike(bike);
+        this.bikes.splice(i, 1);
+        continue;
+      }
 
       bike.container
         .setPosition(bike.x, bike.y)
@@ -500,6 +527,141 @@ export class BikeSpawner {
     }
   }
 
+  /** Slides horizontal traffic towards the gaps so nothing drives through a parked row. */
+  private steerThroughParkingSea(bike: BikeEntity, prevX: number, dtSec: number): void {
+    const sea = this.world.parkingSea;
+    if (!sea || bike.axis !== 'horizontal' || bike.config.isBoss) return;
+    if (bike.state === 'pre_warn' || bike.state === 'pull_out' || !sea.contains(bike.x)) return;
+    const box = this.getHitbox(bike);
+    const res = sea.steer(bike.x, box.centerY, bike.direction, box.width / 2, dtSec);
+    if (!res) return;
+    if (bike.state !== 'parking') bike.y += res.dy;
+    if (res.hold) {
+      bike.x = prevX;
+      bike.vx = 0;
+    }
+  }
+
+  private pullOutParkedBike(seg: SegmentRuntime, camRight: number, playerX: number): void {
+    const cfg = this.bikeMap.seat_finder;
+    const candidates = this.world.obstacles.filter(
+      (o) =>
+        o.kind === 'parked_ebike' &&
+        !o.rowOwned &&
+        o.segmentId === seg.id &&
+        o.x > playerX + 240 &&
+        o.x < Math.min(camRight - 50, seg.endX - 80),
+    );
+    const picked = this.trafficRng.pick(candidates);
+    if (!cfg || !picked) return;
+    const beh = cfg.behavior as SeatFinderBikeBehavior;
+    const footY = picked.y + picked.height / 2;
+    const entity = this.createEntity(
+      cfg,
+      picked.x,
+      footY - cfg.height / 2,
+      'horizontal',
+      'left',
+      cfg.width,
+      cfg.height,
+      -1,
+      -1,
+      seg.id,
+      'pull_out',
+    );
+    this.world.removeObstacle(picked);
+    entity.preWarnTimer = beh.pullOutWarnSec;
+    // Riding out for good: it does not look for a space again
+    entity.parkTimer = 99;
+    this.setupSeatFinder(entity, '要出来了!', true);
+    this.bikes.push(entity);
+    playSfx(this.scene, 'sfx_kickstand');
+  }
+
+  private setupSeatFinder(bike: BikeEntity, label: string, headlight: boolean): void {
+    bike.warnOffsetY = -bike.visualHeight / 2 - 16;
+    bike.warnTag = addText(this.scene, bike.x, bike.y + bike.warnOffsetY, label, {
+      fontSize: '14px',
+      color: '#1e293b',
+      backgroundColor: '#fde047',
+      padding: { x: 5, y: 2 },
+    }, { outline: false, shadow: false })
+      .setOrigin(0.5)
+      .setDepth(89);
+    if (headlight) {
+      const beam = this.scene.add
+        .triangle(-bike.visualWidth * 0.42, bike.visualHeight * 0.1, 0, 0, -78, -24, -78, 24, 0xfef08a, 0.65)
+        .setOrigin(0, 0);
+      bike.headlightVisual = beam;
+      bike.visualRoot.addAt(beam, 0);
+    }
+  }
+
+  /** Turns a seat-finder that found a spot into a parked obstacle for a while. */
+  private leaveBikeParked(bike: BikeEntity): void {
+    const beh = bike.config.behavior as SeatFinderBikeBehavior;
+    const spec = this.world.getObstacleSpec('parked_ebike');
+    const obs = this.world.addObstacle(
+      'parked_ebike',
+      bike.x,
+      bike.y + bike.visualHeight / 2 - spec.height / 2,
+      bike.segmentId,
+      undefined,
+      true,
+    );
+    obs.ttlSec = beh.parkedTtlSec;
+    obs.rowOwned = true;
+  }
+
+  private updateSeatFinder(bike: BikeEntity, dtSec: number, speedMul: number, playerX: number): void {
+    const beh = bike.config.behavior as SeatFinderBikeBehavior;
+    if (bike.state === 'pull_out') {
+      bike.preWarnTimer -= dtSec;
+      bike.vx = 0;
+      bike.headlightVisual?.setAlpha(Math.floor(bike.preWarnTimer * 12) % 2 === 0 ? 1 : 0.35);
+      if (bike.preWarnTimer <= 0) {
+        bike.state = 'driving';
+        bike.warnTag?.setVisible(false);
+      }
+      return;
+    }
+
+    const speed = bike.config.speed * speedMul;
+    if (bike.state === 'parking') {
+      bike.parkTimer = Math.max(0, bike.parkTimer - dtSec);
+      bike.vx = bike.direction * speed * (bike.parkTimer / beh.parkSlowSec);
+      bike.x += bike.vx * dtSec;
+      return;
+    }
+
+    bike.vx = bike.direction * speed;
+    bike.x += bike.vx * dtSec;
+    bike.parkTimer -= dtSec;
+    const sea = this.world.parkingSea;
+    if (bike.parkTimer > 0 || !sea) return;
+
+    const spec = this.world.getObstacleSpec('parked_ebike');
+    const stopX = bike.x + bike.direction * speed * beh.parkSlowSec * 0.5;
+    const seg = sea.segment;
+    if (
+      stopX > seg.startX + 120 &&
+      stopX < seg.endX - 120 &&
+      Math.abs(stopX - playerX) > 120 &&
+      !sea.isNearRow(stopX, 110) &&
+      this.world.canPlaceObstacle(
+        stopX,
+        bike.y + bike.visualHeight / 2 - spec.height / 2,
+        spec.width,
+        spec.height,
+        seg,
+      )
+    ) {
+      bike.state = 'parking';
+      bike.parkTimer = beh.parkSlowSec;
+      bike.warnTag?.setText('就停这儿!');
+    }
+  }
+
   private spawnSoloDebut(
     cfg: BikeConfig,
     seg: SegmentRuntime,
@@ -538,8 +700,11 @@ export class BikeSpawner {
     playerX: number,
     playerY: number,
   ): void {
+    // Nobody looks for a space from inside the Boss arena behind the parking sea
+    if (seg.mechanicType === 'parking_sea' && camRight > seg.endX - 60) return;
+
     // During rainstorm, replace all non-boss spawns with raincoat bikes!
-    if (this.events.isRainstorm()) {
+    if (this.events.isRainstorm() && seg.mechanicType !== 'parking_sea') {
       const rainCfg = this.bikeMap.raincoat;
       if (seg.mechanicType === 'crosswalk' && this.trafficRng.next() < 0.55) {
         this.trySpawnVerticalCrosswalkBike(rainCfg, camLeft, camRight, seg);
@@ -807,6 +972,8 @@ export class BikeSpawner {
     let dir: 1 | -1;
     if (forcedDir !== undefined) {
       dir = forcedDir;
+    } else if (cfg.id === 'seat_finder') {
+      dir = -1; // always oncoming, so none of them follows the player into the Boss arena
     } else if (cfg.id === 'sidewalk') {
       dir = this.trafficRng.next() < 0.5 ? -1 : 1; // both directions equally
     } else if (cfg.id === 'wrong_way') {
@@ -976,6 +1143,13 @@ export class BikeSpawner {
         .setOrigin(0.5)
         .setDepth(89)
         .setVisible(false);
+    }
+
+    // Seat-finder setup (找车位电鸡)
+    if (cfg.id === 'seat_finder') {
+      const beh = cfg.behavior as SeatFinderBikeBehavior;
+      entity.parkTimer = this.trafficRng.floatBetween(beh.parkDelayMinSec, beh.parkDelayMaxSec);
+      this.setupSeatFinder(entity, '找车位…', false);
     }
 
     // Cargo setup
@@ -1294,6 +1468,7 @@ export class BikeSpawner {
       brakeDelayTimer: 0.9,
       brakeStateTimer: 0,
       hasBrakeStopped: false,
+      parkTimer: 0,
       bossCountdownSec: 55,
       cargoType,
       cargoWobblePhase: this.trafficRng.next() * Phaser.Math.TAU,
@@ -1606,6 +1781,11 @@ export class BikeSpawner {
 
     if (id === 'raincoat') {
       this.updateRaincoatCape(bike, dtSec);
+    }
+
+    if (id === 'seat_finder') {
+      this.updateSeatFinder(bike, dtSec, speedMul, playerX);
+      return;
     }
 
     if (id === 'brake_stop') {

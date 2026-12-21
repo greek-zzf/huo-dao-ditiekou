@@ -1303,6 +1303,9 @@ export class GameScene extends Phaser.Scene {
   /** Per-frame touch UI state: shout button dims during cooldown, the stick hint times out. */
   private updateTouchUi(): void {
     if (!this.touchActive) return;
+    // 抢位王's lower gap sits right under the buttons, so let it show through during that fight
+    const overGap = this.world.bossParking !== undefined && this.bossArenaCameraLock;
+    this.touchButtonsContainer?.setAlpha(overGap ? 0.5 : 1);
     const ready = this.shoutCooldown <= 0;
     this.touchShoutBtn?.setAlpha(ready ? 1 : 0.4);
     this.touchShoutLabel?.setAlpha(ready ? 1 : 0.55);
@@ -1583,6 +1586,7 @@ export class GameScene extends Phaser.Scene {
     this.eventManager.update(dtSec, this.playerX, this.playerY, camRight, currentSeg);
     this.world.updatePickups(dtSec);
     this.world.updateTemporaryObstacles(dtSec);
+    this.updateParkedRows(dtSec, camLeft, camRight);
     this.checkPickupCollisions();
 
     // 7. Trigger & update BossDirector + all bikes
@@ -1652,6 +1656,32 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** Moving parked rows (停车海 / 抢位王) and standing water, for the routes that have them. */
+  private updateParkedRows(dtSec: number, camLeft: number, camRight: number): void {
+    const playerBox = this.getPlayerHitbox();
+    if (this.world.parkingSea) {
+      const occupants = [{ x: playerBox.centerX, halfW: playerBox.width / 2 }];
+      for (const bike of this.spawner.bikes) {
+        if (bike.config.isBoss || bike.state === 'pre_warn') continue;
+        occupants.push({ x: bike.x, halfW: this.spawner.getHitbox(bike).width / 2 });
+      }
+      this.world.parkingSea.update(dtSec, camLeft, camRight, occupants);
+    }
+    this.world.bossParking?.update(dtSec, playerBox);
+    this.eventManager.updatePuddles(
+      dtSec,
+      this.spawner.bikes.map((b) => ({
+        footX: b.x,
+        footY: b.y + b.visualHeight / 2,
+        speed: Math.hypot(b.vx, b.vy),
+      })),
+      this.playerX,
+      this.playerY,
+      camLeft,
+      camRight,
+    );
+  }
+
   private updatePlayer(dtSec: number, deltaMs: number): void {
     const p = tuning.player;
 
@@ -1705,7 +1735,11 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    const speed = isSprinting ? p.sprintSpeed : p.walkSpeed;
+    const groundMul = this.eventManager.getGroundSpeedMultiplier(
+      this.playerX,
+      this.playerY + p.height / 2,
+    );
+    const speed = (isSprinting ? p.sprintSpeed : p.walkSpeed) * groundMul;
     this.isPlayerSprinting = isSprinting && this.knockbackTimer <= 0;
 
     if (this.knockbackTimer > 0) {
@@ -2088,7 +2122,13 @@ export class GameScene extends Phaser.Scene {
     );
 
     for (const bike of this.spawner.bikes) {
-      if (bike.state === 'pre_warn' || bike.state === 'boss_telegraph') continue;
+      if (
+        bike.state === 'pre_warn' ||
+        bike.state === 'boss_telegraph' ||
+        bike.state === 'pull_out'
+      ) {
+        continue;
+      }
 
       const bikeBox = this.spawner.getHitbox(bike);
 
@@ -2730,6 +2770,7 @@ export class GameScene extends Phaser.Scene {
     // Static obstacles (grounded bottom-aligned footprint)
     g.lineStyle(1.5, 0xf59e0b, 0.85);
     for (const obs of this.world.obstacles) {
+      if (obs.ghost) continue;
       const box = this.world.getObstacleHitbox(obs);
       g.strokeRect(box.x, box.y, box.width, box.height);
     }

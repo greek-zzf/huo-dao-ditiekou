@@ -633,5 +633,417 @@
         }
       }
     ]
+  },
+  {
+    "id": "lingzhi",
+    "name": "宝安灵芝站线",
+    "subtitle": "早上 8:40 出门，9:00 前挤进灵芝站",
+    "clock": {
+      "start": "08:40",
+      "end": "09:00"
+    },
+    "goalText": "早上 8:40 出门，9:00 前挤进灵芝站",
+    "endings": {
+      "on_time": {
+        "title": "准时打卡",
+        "subtitle": "从电鸡停车海里挤进了灵芝站，全勤奖还在。",
+        "color": "#4ade80"
+      },
+      "sick_leave": {
+        "title": "今天请病假",
+        "subtitle": "被电鸡撞了 3 次，倒在了停车海里。",
+        "color": "#f87171"
+      },
+      "late": {
+        "title": "全勤奖没了",
+        "subtitle": "9:00 到了还在找缝，车海比人海难挤。",
+        "color": "#facc15"
+      }
+    },
+    "assets": {
+      "images": [
+        "bg_seg1_village",
+        "bg_lz_2_breakfast",
+        "bg_kjy_2_breakfast",
+        "bg_seg3_crosswalk",
+        "bg_lz_4_parking",
+        "bg_seg2_sidewalk",
+        "bg_lz_5_station",
+        "bg_seg5_subway",
+        "obstacle_queue",
+        "obstacle_ebike_fallen",
+        "bike_normal",
+        "bike_normal_down",
+        "bike_normal_up",
+        "bike_sidewalk",
+        "bike_wrong_way",
+        "bike_delivery",
+        "bike_red_light_down",
+        "bike_red_light_up",
+        "bike_passenger",
+        "bike_passenger_down",
+        "bike_passenger_up",
+        "bike_raincoat",
+        "bike_raincoat_down",
+        "bike_raincoat_up",
+        "bike_parker",
+        "bike_boss_seat_king",
+        "bike_boss"
+      ],
+      "audio": [
+        "sfx_horn_normal",
+        "sfx_horn_sidewalk",
+        "sfx_horn_wrong_way",
+        "sfx_horn_delivery",
+        "sfx_horn_red_light",
+        "sfx_horn_passenger",
+        "sfx_horn_raincoat",
+        "sfx_horn_boss",
+        "sfx_domino",
+        "sfx_kickstand",
+        "sfx_splash"
+      ]
+    },
+    "boss": {
+      "id": "seat_boss",
+      "name": "抢位王",
+      "introSec": 1.2,
+      "transitionSec": 0.8,
+      "shoutReaction": {
+        "type": "hold_gap",
+        "holdSec": 1.0,
+        "fallbackExtraSec": 0.4
+      },
+      "shoutLine": "让就让，哪来这么大火气。",
+      "phases": [
+        {
+          "name": "找车位",
+          "line": "让一让，我就停一下！",
+          "moves": [
+            {
+              "type": "sweep",
+              "count": 2,
+              "telegraphSec": 1.2,
+              "speed": 650,
+              "nextTelegraphAt": "midline",
+              "lanes": "outer"
+            }
+          ]
+        },
+        {
+          "name": "多米诺",
+          "line": "就差一个车位，让我挤一下！",
+          "moves": [
+            {
+              "type": "domino",
+              "count": 3,
+              "telegraphSec": 1.0,
+              "fallIntervalSec": 0.09
+            }
+          ]
+        },
+        {
+          "name": "最后一条缝",
+          "line": "这个位是我的！",
+          "gateRace": {
+            "closeAfterSec": 2.0,
+            "warnSec": 1.0,
+            "minDurationSec": 5.0
+          },
+          "moves": [
+            {
+              "type": "sweep",
+              "count": 2,
+              "telegraphSec": 1.0,
+              "speed": 800,
+              "nextTelegraphAt": "midline",
+              "lanes": "any"
+            }
+          ]
+        }
+      ]
+    },
+    "possibleEvents": [
+      "rainstorm",
+      "puddles",
+      "rush_green"
+    ],
+    "segments": [
+      {
+        "id": 1,
+        "name": "1 城中村巷口",
+        "shortName": "城中村巷口",
+        "sceneDesc": "握手楼巷口，电鸡从拐角窜出",
+        "targetDurationSec": 15,
+        "width": 2400,
+        "playableTop": 262,
+        "playableBottom": 536,
+        "bgSprite": "bg_seg1_village",
+        "roadColor": "#333945",
+        "sidewalkColor": "#475569",
+        "accentColor": "#38bdf8",
+        "mechanicType": "village_alley",
+        "startLabel": "出租屋\n出发",
+        "newBikes": [
+          "normal"
+        ],
+        "bikePool": [
+          {
+            "id": "normal",
+            "weight": 10
+          }
+        ],
+        "spawnIntervalMs": 1350,
+        "spawnIntervalJitter": 0.3,
+        "maxLocalBikes": 7,
+        "obstacles": [
+          {
+            "kind": "shared_bike",
+            "count": 2
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 1,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [],
+        "alley": {
+          "cornerSpacing": 420,
+          "cornerWidth": 124
+        }
+      },
+      {
+        "id": 2,
+        "name": "2 早餐摊一条街",
+        "shortName": "早餐摊",
+        "sceneDesc": "肠粉、包子摊一路排开，队伍占掉半条路",
+        "targetDurationSec": 20,
+        "width": 2900,
+        "playableTop": 196,
+        "playableBottom": 590,
+        "bgSprite": "bg_lz_2_breakfast",
+        "bgFallbackSprite": "bg_kjy_2_breakfast",
+        "roadColor": "#3f4654",
+        "sidewalkColor": "#64748b",
+        "accentColor": "#fbbf24",
+        "mechanicType": "sidewalk",
+        "newBikes": [
+          "sidewalk",
+          "wrong_way"
+        ],
+        "bikePool": [
+          {
+            "id": "sidewalk",
+            "weight": 5
+          },
+          {
+            "id": "wrong_way",
+            "weight": 4
+          },
+          {
+            "id": "normal",
+            "weight": 3
+          }
+        ],
+        "spawnIntervalMs": 1150,
+        "spawnIntervalJitter": 0.32,
+        "maxLocalBikes": 10,
+        "obstacles": [
+          {
+            "kind": "queue",
+            "count": 5
+          },
+          {
+            "kind": "shared_bike",
+            "count": 3
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [
+          "rainstorm",
+          "puddles"
+        ],
+        "signLocation": "sign_bike_lane",
+        "signText": "排队买肠粉，请靠右走"
+      },
+      {
+        "id": 3,
+        "name": "3 创业二路斑马线",
+        "shortName": "大路口",
+        "sceneDesc": "创业二路和前进一路的大路口，绿灯只够跑",
+        "targetDurationSec": 25,
+        "width": 3400,
+        "playableTop": 172,
+        "playableBottom": 626,
+        "bgSprite": "bg_seg3_crosswalk",
+        "roadColor": "#2b303a",
+        "sidewalkColor": "#475569",
+        "accentColor": "#facc15",
+        "mechanicType": "crosswalk",
+        "newBikes": [
+          "passenger",
+          "delivery",
+          "red_light"
+        ],
+        "bikePool": [
+          {
+            "id": "normal",
+            "weight": 5
+          },
+          {
+            "id": "passenger",
+            "weight": 3
+          },
+          {
+            "id": "delivery",
+            "weight": 4
+          }
+        ],
+        "spawnIntervalMs": 700,
+        "spawnIntervalJitter": 0.25,
+        "maxLocalBikes": 18,
+        "obstacles": [
+          {
+            "kind": "shared_bike",
+            "count": 2
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [
+          "rainstorm",
+          "rush_green"
+        ],
+        "signLocation": "sign_crosswalk",
+        "crosswalkTitle": "创业二路\n安全岛",
+        "crosswalk": {
+          "leftCurbWidth": 200,
+          "medianWidth": 240,
+          "rightCurbWidth": 200,
+          "lanesPerSide": 9
+        }
+      },
+      {
+        "id": 4,
+        "name": "4 电鸡停车海",
+        "shortName": "电鸡停车海",
+        "sceneDesc": "地铁口外停满电鸡，只留几条会动的缝",
+        "targetDurationSec": 20,
+        "width": 2700,
+        "playableTop": 196,
+        "playableBottom": 590,
+        "bgSprite": "bg_lz_4_parking",
+        "bgFallbackSprite": "bg_seg2_sidewalk",
+        "roadColor": "#525866",
+        "sidewalkColor": "#64748b",
+        "accentColor": "#2dd4bf",
+        "mechanicType": "parking_sea",
+        "newBikes": [
+          "seat_finder"
+        ],
+        "bikePool": [
+          {
+            "id": "seat_finder",
+            "weight": 10
+          }
+        ],
+        "spawnIntervalMs": 1900,
+        "spawnIntervalJitter": 0.3,
+        "maxLocalBikes": 6,
+        "obstacles": [
+          {
+            "kind": "parked_ebike",
+            "count": 9
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [
+          "puddles"
+        ],
+        "signLocation": "sign_bike_lane",
+        "signText": "黄的要关，绿的能走",
+        "parking": {
+          "rows": 4,
+          "firstRowOffset": 480,
+          "rowSpacing": 550,
+          "cells": 8,
+          "gapCells": 3,
+          "shiftMinSec": 3.0,
+          "shiftMaxSec": 4.0,
+          "warnSec": 1.0
+        }
+      },
+      {
+        "id": 5,
+        "name": "5 灵芝站口",
+        "shortName": "灵芝站口",
+        "sceneDesc": "站口也停满了车，扛过抢位王，抢最后一条缝",
+        "targetDurationSec": 20,
+        "width": 1900,
+        "playableTop": 270,
+        "playableBottom": 616,
+        "bgSprite": "bg_lz_5_station",
+        "bgFallbackSprite": "bg_seg5_subway",
+        "roadColor": "#27303f",
+        "sidewalkColor": "#334155",
+        "accentColor": "#2dd4bf",
+        "mechanicType": "subway_boss",
+        "stationLabel": "灵芝站",
+        "bossGateLockedText": "先扛过抢位王前 2 个阶段",
+        "newBikes": [
+          "seat_boss"
+        ],
+        "bikePool": [],
+        "spawnIntervalMs": 99999,
+        "spawnIntervalJitter": 0,
+        "maxLocalBikes": 2,
+        "obstacles": [],
+        "items": {
+          "countMin": 0,
+          "countMax": 0,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [],
+        "bossArena": {
+          "bottleneckWidth": 420,
+          "triggerOffsetX": 460,
+          "gateOffsetFromRight": 240,
+          "finishOffsetFromRight": 180,
+          "parkedArena": true
+        }
+      }
+    ]
   }
 ]

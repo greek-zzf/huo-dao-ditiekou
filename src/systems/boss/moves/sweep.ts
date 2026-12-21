@@ -29,6 +29,10 @@ export interface SweepMoveOptions {
   speed: number;
   dropBehind?: BossDropBehindConfig;
   safeZoneOverride?: BossSafeZone;
+  /** Centre of the lane to sweep; defaults to the player's height. */
+  bandCenterY?: number;
+  /** Right edge of the drivable part of the arena; defaults to the arena edge. */
+  rightLimitX?: number;
   skipDistanceWarn?: boolean;
   label?: string;
 }
@@ -89,26 +93,30 @@ export class SweepMove implements BossMoveInstance {
       ? ctx.playableTop + hb.height + 8 - bike.visualHeight / 2
       : ctx.playableTop + bike.visualHeight / 2 + 12;
     const maxY = Math.max(minY + 4, ctx.playableBottom - bike.visualHeight / 2 - 8);
-    this.sweepY = Phaser.Math.Clamp(ctx.playerY, minY, maxY);
-
     const hbHeight = Math.max(hb.height, bike.visualHeight * 0.44);
     this.dashBandHeight = hbHeight;
     // Align band center with the bottom-aligned hitbox when bike sprite exists
     const footOffset = bike.config.hitboxBottomAligned && bike.bodyImage
       ? bike.visualHeight / 2 - hb.height / 2
       : 0;
+    this.sweepY =
+      opts.bandCenterY !== undefined
+        ? opts.bandCenterY - footOffset
+        : Phaser.Math.Clamp(ctx.playerY, minY, maxY);
     this.dashBandCenterY = this.sweepY + footOffset;
 
     this.arenaLeft = ctx.arenaLeft;
-    this.arenaRight = ctx.arenaRight;
+    this.arenaRight = opts.rightLimitX ?? ctx.arenaRight;
     this.startX =
       this.direction === -1
-        ? ctx.arenaRight - bike.visualWidth * 0.48
+        ? this.arenaRight - bike.visualWidth * 0.48
         : ctx.arenaLeft + bike.visualWidth * 0.48;
     this.finishX =
       this.direction === -1
         ? ctx.arenaLeft - bike.visualWidth * 0.55
-        : ctx.arenaRight + bike.visualWidth * 0.55;
+        : opts.rightLimitX !== undefined
+          ? opts.rightLimitX - bike.visualWidth * 0.48
+          : ctx.arenaRight + bike.visualWidth * 0.55;
 
     this.safeZone =
       opts.safeZoneOverride ??
@@ -387,14 +395,15 @@ export class SweepMove implements BossMoveInstance {
     const pulse = 0.2 + Math.abs(Math.sin(ctx.scene.time.now * 0.015)) * 0.25;
     const bandTop = this.dashBandCenterY - this.dashBandHeight / 2;
     const bandBottom = this.dashBandCenterY + this.dashBandHeight / 2;
-    const bandW = ctx.arenaRight - ctx.arenaLeft;
+    const bandRight = this.arenaRight;
+    const bandW = bandRight - ctx.arenaLeft;
 
     g.fillStyle(0xef4444, pulse);
     g.fillRect(ctx.arenaLeft, bandTop, bandW, this.dashBandHeight);
 
     g.lineStyle(3, 0xfef08a, 0.95);
-    for (let sx = ctx.arenaLeft; sx < ctx.arenaRight; sx += 44) {
-      const ex = Math.min(sx + 26, ctx.arenaRight);
+    for (let sx = ctx.arenaLeft; sx < bandRight; sx += 44) {
+      const ex = Math.min(sx + 26, bandRight);
       g.lineBetween(sx, bandTop, ex, bandTop);
       g.lineBetween(sx, bandBottom, ex, bandBottom);
     }

@@ -216,6 +216,243 @@
       "routeIds": ["kejiyuan"]
     },
     {
+      "id": "lz_boss_p1",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "boss_phase_1",
+      "tone": "荒诞夸张",
+      "text": "让一让，我就停一下！",
+      "bikeIds": [
+        "seat_boss"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_boss_p2",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "boss_phase_2",
+      "tone": "荒诞夸张",
+      "text": "就差一个车位，让我挤一下！",
+      "bikeIds": [
+        "seat_boss"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_boss_p3",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "boss_phase_3",
+      "tone": "荒诞夸张",
+      "text": "这个位是我的！",
+      "bikeIds": [
+        "seat_boss"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_player_1",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "这么多车，我都不知道哪辆是路。",
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_player_2",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "地铁口就在眼前，中间隔着一片海。",
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_player_3",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "早知道今天穿瘦一点的裤子。",
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_player_4",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "他们下班的时候，怎么找到自己的车？",
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_player_5",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "肠粉可以不吃，这趟地铁不能不挤。",
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_rider_1",
+      "location": "rider_line",
+      "segment": 4,
+      "trigger": "hit_or_pass",
+      "tone": "荒诞夸张",
+      "text": "有位吗有位吗？",
+      "bikeIds": [
+        "seat_finder"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_rider_2",
+      "location": "rider_line",
+      "segment": 4,
+      "trigger": "hit_or_pass",
+      "tone": "荒诞夸张",
+      "text": "我就停五分钟！",
+      "bikeIds": [
+        "seat_finder"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_rider_3",
+      "location": "rider_line",
+      "segment": 4,
+      "trigger": "hit_or_pass",
+      "tone": "荒诞夸张",
+      "text": "麻烦抬一下脚，这是个车位。",
+      "bikeIds": [
+        "seat_finder"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_rider_4",
+      "location": "rider_line",
+      "segment": 4,
+      "trigger": "hit_or_pass",
+      "tone": "荒诞夸张",
+      "text": "我的车呢？早上明明停这儿的！",
+      "bikeIds": [
+        "seat_finder"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_rider_5",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "再晚一分钟，车位就没了！",
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "wrong_way",
+        "red_light",
+        "delivery",
+        "passenger",
+        "raincoat",
+        "seat_finder"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_rider_6",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "荒诞夸张",
+      "text": "借过借过，前面还有个空！",
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "wrong_way",
+        "red_light",
+        "delivery",
+        "passenger",
+        "raincoat",
+        "seat_finder"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_rider_7",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "地铁口的位，比房租还难抢。",
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "wrong_way",
+        "red_light",
+        "delivery",
+        "passenger",
+        "raincoat",
+        "seat_finder"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_rider_8",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "荒诞夸张",
+      "text": "让我先停，你再走！",
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "wrong_way",
+        "red_light",
+        "delivery",
+        "passenger",
+        "raincoat",
+        "seat_finder"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
       "id": "delivery_system_90s",
       "location": "delivery_rider_line",
       "segment": "all",
@@ -311,6 +548,10 @@
     "locker_full": {
       "title": "随机事件：外卖柜爆满",
       "banner": "外卖柜前排起长队！急停车数量翻倍，随时刹停再冲"
+    },
+    "puddles": {
+      "title": "随机事件：路面积水",
+      "banner": "昨晚的雨还没退！踩水走不快，电鸡开过还溅你一身"
     }
   },
   "ui": {

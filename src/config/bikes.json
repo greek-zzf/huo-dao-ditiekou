@@ -279,5 +279,50 @@
     "sfx": "sfx_horn_boss",
     "firstSegment": 5,
     "spawnIntervalMs": 0
+  },
+  {
+    "id": "seat_finder",
+    "name": "找车位电鸡",
+    "speed": 180,
+    "width": 70,
+    "height": 86,
+    "hitboxScale": [0.84, 0.52],
+    "hitboxBottomAligned": true,
+    "color": "#0f766e",
+    "accentColor": "#ccfbf1",
+    "warning": "headlight",
+    "sprite": "bike_parker",
+    "fallbackSprite": "bike_normal",
+    "sfx": "sfx_horn_normal",
+    "firstSegment": 4,
+    "spawnIntervalMs": 2000,
+    "behavior": {
+      "parkDelayMinSec": 1.6,
+      "parkDelayMaxSec": 3.4,
+      "parkSlowSec": 0.45,
+      "parkedTtlSec": 7,
+      "pullOutWarnSec": 0.6,
+      "pullOutMinSec": 2.6,
+      "pullOutMaxSec": 4.2
+    }
+  },
+  {
+    "id": "seat_boss",
+    "name": "Boss：抢位王",
+    "isBoss": true,
+    "speed": 650,
+    "width": 122,
+    "height": 164,
+    "hitboxScale": [0.88, 0.44],
+    "hitboxBottomAligned": true,
+    "color": "#0f766e",
+    "accentColor": "#fde047",
+    "warning": "dash_line",
+    "sprite": "bike_boss_seat_king",
+    "fallbackSprite": "bike_boss",
+    "fallbackTint": "#d6e8ff",
+    "sfx": "sfx_horn_boss",
+    "firstSegment": 5,
+    "spawnIntervalMs": 0
   }
 ]

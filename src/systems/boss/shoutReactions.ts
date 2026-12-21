@@ -63,6 +63,28 @@ const SHOUT_REACTION_HANDLERS: Record<BossShoutReactionType, ShoutReactionHandle
       affectedCount: 0,
     };
   },
+  hold_gap: ({ moves, reaction, arena }) => {
+    if (reaction.type !== 'hold_gap') {
+      return { triggered: false, label: '', affectedCount: 0 };
+    }
+    // During the final race the closing gap stays open longer; earlier phases just buy warning time
+    if (arena?.delayClosing(reaction.holdSec)) {
+      return {
+        triggered: true,
+        label: `缝晚 ${reaction.holdSec.toFixed(0)} 秒关！`,
+        affectedCount: 1,
+      };
+    }
+    let extended = 0;
+    for (const move of moves) {
+      if (move.extendTelegraph(reaction.fallbackExtraSec)) extended += 1;
+    }
+    return {
+      triggered: extended > 0,
+      label: extended > 0 ? `预警 +${reaction.fallbackExtraSec.toFixed(1)}s` : '无当前预警',
+      affectedCount: extended,
+    };
+  },
 };
 
 export function applyBossShoutReaction(
