@@ -61,7 +61,9 @@ export type BikeState =
 export interface BikeEntity {
   config: BikeConfig;
   container: Phaser.GameObjects.Container;
+  shadow: Phaser.GameObjects.Ellipse;
   visualRoot: Phaser.GameObjects.Container;
+  bobPhase: number;
   bodyRect?: Phaser.GameObjects.Rectangle;
   bodyImage?: Phaser.GameObjects.Image;
   slowTag: Phaser.GameObjects.Text;
@@ -425,6 +427,23 @@ export class BikeSpawner {
       bike.container
         .setPosition(bike.x, bike.y)
         .setDepth(depthFromFootY(bike.y + (bike.visualHeight * bike.dynamicScaleY) / 2));
+
+      // Drive-state body bobbing (visualRoot only; physics container & hitbox stay grounded)
+      const isMoving =
+        Math.hypot(bike.vx, bike.vy) > 5 ||
+        bike.state === 'boss_dash' ||
+        bike.state === 'swerving' ||
+        bike.state === 'surging';
+      if (isMoving && bike.state !== 'pre_warn' && bike.state !== 'checkpoint_pause') {
+        bike.bobPhase += dtSec * Math.PI * this.tuning.juice.bikeBobFreqHz;
+        const amp = bike.config.isBoss
+          ? this.tuning.juice.bossBobPx
+          : this.tuning.juice.bikeBobPx;
+        bike.visualRoot.setY(-Math.abs(Math.sin(bike.bobPhase)) * amp);
+      } else {
+        bike.visualRoot.setY(0);
+      }
+      bike.shadow.setPosition(0, (bike.visualHeight * bike.dynamicScaleY) / 2 - 4);
       this.syncBikeOverlays(bike);
 
       // Update speech bubble timer & smart anti-overlap placement
@@ -987,8 +1006,18 @@ export class BikeSpawner {
     const container = this.scene.add
       .container(x, y)
       .setDepth(depthFromFootY(y + visualHeight / 2));
+    const shadowW = Math.max(36, Math.round(visualWidth * (cfg.isBoss ? 0.78 : 0.72)));
+    const shadowH = Math.max(12, Math.round(visualHeight * (cfg.isBoss ? 0.14 : 0.16)));
+    const shadow = this.scene.add.ellipse(
+      0,
+      visualHeight / 2 - 4,
+      shadowW,
+      shadowH,
+      0x0f172a,
+      this.tuning.juice.shadowAlpha,
+    );
     const visualRoot = this.scene.add.container(0, 0);
-    container.add(visualRoot);
+    container.add([shadow, visualRoot]);
 
     let bodyRect: Phaser.GameObjects.Rectangle | undefined;
     let bodyImage: Phaser.GameObjects.Image | undefined;
@@ -1216,7 +1245,9 @@ export class BikeSpawner {
     return {
       config: cfg,
       container,
+      shadow,
       visualRoot,
+      bobPhase: this.trafficRng.next() * Phaser.Math.TAU,
       bodyRect,
       bodyImage,
       slowTag,

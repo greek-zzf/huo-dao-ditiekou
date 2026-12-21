@@ -59,6 +59,19 @@ export function createKnightVisual(
   const width = cfg.width;
   const height = cfg.height;
   const container = scene.add.container(x, y).setDepth(depth);
+  const shadow = scene.add.ellipse(
+    0,
+    height / 2 - 4,
+    Math.max(36, Math.round(width * 0.72)),
+    Math.max(12, Math.round(height * 0.16)),
+    0x0f172a,
+    0.28,
+  );
+  const visualRoot = scene.add.container(0, 0);
+  container.add([shadow, visualRoot]);
+  let bobPhase = Math.random() * Math.PI * 2;
+  let lastPx = x;
+  let lastPy = y;
 
   let bodyImage: Phaser.GameObjects.Image | undefined;
   let bodyRect: Phaser.GameObjects.Rectangle | undefined;
@@ -66,13 +79,13 @@ export function createKnightVisual(
   if (hasTexture(scene, cfg.sprite)) {
     bodyImage = scene.add.image(0, 0, cfg.sprite).setDisplaySize(width, height);
     if (direction === 1) bodyImage.setFlipX(true);
-    container.add(bodyImage);
+    visualRoot.add(bodyImage);
   } else if (cfg.fallbackSprite && hasTexture(scene, cfg.fallbackSprite)) {
     bodyImage = scene.add.image(0, 0, cfg.fallbackSprite).setDisplaySize(width, height);
     const tintNum = cfg.fallbackTint ? hexToNumber(cfg.fallbackTint) : 0xb066ff;
     bodyImage.setTint(tintNum);
     if (direction === 1) bodyImage.setFlipX(true);
-    container.add(bodyImage);
+    visualRoot.add(bodyImage);
   } else {
     bodyRect = scene.add
       .rectangle(0, 0, width, height, hexToNumber(cfg.color))
@@ -82,7 +95,7 @@ export function createKnightVisual(
       fontSize: '10px',
       color: '#ffffff',
     }).setOrigin(0.5);
-    container.add([bodyRect, box, lbl]);
+    visualRoot.add([bodyRect, box, lbl]);
   }
 
   const badgeY = -height / 2 - 10;
@@ -118,6 +131,15 @@ export function createKnightVisual(
     },
     setCountdown,
     setPosition: (px: number, py: number) => {
+      const moved = Math.hypot(px - lastPx, py - lastPy);
+      lastPx = px;
+      lastPy = py;
+      if (moved > 0.5) {
+        bobPhase += moved * 0.035;
+        visualRoot.setY(-Math.abs(Math.sin(bobPhase)) * 2.5);
+      } else {
+        visualRoot.setY(0);
+      }
       container.setPosition(px, py).setDepth(depthFromFootY(py + height / 2));
     },
     destroy: () => container.destroy(),
