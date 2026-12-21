@@ -793,10 +793,13 @@ export class WorldBuilder {
     const container = this.scene.add.container(x, footY).setDepth(depth);
 
     if (hasTexture(this.scene, key)) {
+      // Keep the drawn art's own proportions (only the height comes from the spec) so it never stretches
+      const src = this.scene.textures.get(key).getSourceImage() as { width: number; height: number };
+      const imgW = src && src.height > 0 ? Math.round(dispH * (src.width / src.height)) : dispW;
       const img = this.scene.add
         .image(0, 0, key)
         .setOrigin(0.5, 1)
-        .setDisplaySize(dispW, dispH);
+        .setDisplaySize(imgW, dispH);
       container.add(img);
     } else {
       this.buildTransitionPropPlaceholder(container, key, dispW, dispH);
