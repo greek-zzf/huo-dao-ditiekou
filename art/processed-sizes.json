@@ -171,6 +171,18 @@
     "w": 118,
     "h": 88
   },
+  "prop_fence": {
+    "w": 143,
+    "h": 80
+  },
+  "prop_lamp_post": {
+    "w": 33,
+    "h": 180
+  },
+  "prop_street_tree": {
+    "w": 117,
+    "h": 150
+  },
   "prop_subway_gate": {
     "w": 133,
     "h": 180
