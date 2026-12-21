@@ -286,6 +286,25 @@ export interface TuningConfig {
     bikeBobFreqHz: number;
     shadowAlpha: number;
   };
+  result: {
+    stampStartSec: number;
+    stampDurationSec: number;
+    stampStartScale: number;
+    stampShakeDurationSec: number;
+    stampShakeIntensity: number;
+    statsStartSec: number;
+    statRowStaggerSec: number;
+    statRollSec: number;
+    titleFlipStartSec: number;
+    titleFlipDurationSec: number;
+    confettiCount: number;
+    newBestFlashStartSec: number;
+    newBestFlashDurationSec: number;
+    cardSlideStartSec: number;
+    cardSlideDurationSec: number;
+    roastFadeStartSec: number;
+    roastFadeDurationSec: number;
+  };
 }
 
 export interface NormalBikeBehavior {

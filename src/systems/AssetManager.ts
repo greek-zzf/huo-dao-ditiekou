@@ -47,6 +47,7 @@ export const COMMON_AUDIO_KEYS: string[] = Array.from(
     'sfx_rain_loop',
     'sfx_finish_subway',
     'sfx_fail',
+    'sfx_stamp',
   ]),
 );
 
@@ -118,6 +119,7 @@ const DEFAULT_VOLUMES: Record<string, number> = {
   sfx_event_alert: 0.55,
   sfx_finish_subway: 0.66,
   sfx_fail: 0.60,
+  sfx_stamp: 0.65,
 };
 
 interface ActiveHornEntry {

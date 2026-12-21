@@ -248,5 +248,24 @@
     "bossBobPx": 3,
     "bikeBobFreqHz": 6.5,
     "shadowAlpha": 0.28
+  },
+  "result": {
+    "stampStartSec": 0.0,
+    "stampDurationSec": 0.25,
+    "stampStartScale": 2.0,
+    "stampShakeDurationSec": 0.16,
+    "stampShakeIntensity": 0.005,
+    "statsStartSec": 0.4,
+    "statRowStaggerSec": 0.1,
+    "statRollSec": 0.5,
+    "titleFlipStartSec": 1.2,
+    "titleFlipDurationSec": 0.4,
+    "confettiCount": 36,
+    "newBestFlashStartSec": 1.6,
+    "newBestFlashDurationSec": 0.35,
+    "cardSlideStartSec": 1.8,
+    "cardSlideDurationSec": 0.4,
+    "roastFadeStartSec": 2.15,
+    "roastFadeDurationSec": 0.25
   }
 }

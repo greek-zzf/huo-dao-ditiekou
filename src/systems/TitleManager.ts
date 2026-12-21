@@ -13,6 +13,33 @@ import { getRouteById, getRouteEndingMeta } from './DailyRouteManager';
 
 export const titlesConfig = rawTitles as TitlesConfig;
 const tuning = rawTuning as TuningConfig;
+const UNLOCKED_TITLES_STORAGE_KEY = 'huo_dao_ditiekou_unlocked_titles_v1';
+
+function readUnlockedTitleIds(): string[] {
+  try {
+    const raw = localStorage.getItem(UNLOCKED_TITLES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Persists a title ID in localStorage and returns true if this is the first time unlocking it.
+ */
+export function recordTitleUnlocked(titleId: string): boolean {
+  if (!titleId) return false;
+  const current = readUnlockedTitleIds();
+  if (current.includes(titleId)) return false;
+  try {
+    localStorage.setItem(UNLOCKED_TITLES_STORAGE_KEY, JSON.stringify([...current, titleId]));
+  } catch {
+    // Ignore storage errors (private mode, sandboxed iframe, etc.)
+  }
+  return true;
+}
 
 function getEndGameSeconds(routeId?: string): number {
   const route = getRouteById(routeId);
