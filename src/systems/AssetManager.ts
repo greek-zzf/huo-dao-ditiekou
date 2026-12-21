@@ -237,6 +237,9 @@ export function attachMuteToggleUI(
   }).setOrigin(0.5);
 
   container.add([bg, label]);
+  // Children must also ignore the camera, or the tap area drifts away when the camera scrolls
+  bg.setScrollFactor(0);
+  label.setScrollFactor(0);
 
   const touch = isTouchDevice();
   const refresh = () => {
