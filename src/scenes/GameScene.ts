@@ -20,6 +20,7 @@ import {
   unlockAudioOnGesture,
 } from '../systems/AssetManager';
 import { setWeChatBannerVisible } from '../systems/ChallengeManager';
+import { addText } from '../systems/TextStyle';
 import {
   createRunContext,
   createTodayDailyContext,
@@ -435,22 +436,26 @@ export class GameScene extends Phaser.Scene {
       .setDepth(hudDepth);
 
     // Left: Hearts + Helmet badge + Stamina + Shout cooldown
-    this.heartsText = this.add
-      .text(20, 10, '', {
-        fontSize: '24px',
-        color: '#f87171',
-      })
+    this.heartsText = addText(this, 20, 10, '', {
+      fontSize: '24px',
+      color: '#f87171',
+    })
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
 
-    this.helmetHudTag = this.add
-      .text(124, 15, '头盔护盾', {
+    this.helmetHudTag = addText(
+      this,
+      124,
+      15,
+      '头盔护盾',
+      {
         fontSize: '12px',
-        fontStyle: 'bold',
         color: '#052e16',
         backgroundColor: '#4ade80',
         padding: { x: 6, y: 2 },
-      })
+      },
+      { outline: false, shadow: false },
+    )
       .setScrollFactor(0)
       .setDepth(hudDepth + 1)
       .setVisible(false);
@@ -462,25 +467,22 @@ export class GameScene extends Phaser.Scene {
         : this.runContext.isChallenge
           ? `⚔ ${this.runContext.date} · ${this.route.name}`
           : `${this.runContext.date} · ${this.route.name}`;
-    this.add
-      .text(216, 15, routeHudLabel, {
-        fontSize: '12px',
-        fontStyle: 'bold',
-        color:
-          this.runContext.mode === 'archive'
-            ? '#fdba74'
-            : this.runContext.isChallenge
-              ? '#fde047'
-              : '#93c5fd',
-        backgroundColor: '#1e293bcc',
-        padding: { x: 6, y: 2 },
-      })
+    addText(this, 216, 15, routeHudLabel, {
+      fontSize: '12px',
+      color:
+        this.runContext.mode === 'archive'
+          ? '#fdba74'
+          : this.runContext.isChallenge
+            ? '#fde047'
+            : '#93c5fd',
+      backgroundColor: '#1e293bcc',
+      padding: { x: 6, y: 2 },
+    })
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
 
     // Stamina bar
-    this.staminaLabel = this.add
-      .text(20, 46, '体力', { fontSize: '13px', color: '#94a3b8' })
+    this.staminaLabel = addText(this, 20, 46, '体力', { fontSize: '13px', color: '#94a3b8' })
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
     this.add
@@ -495,8 +497,7 @@ export class GameScene extends Phaser.Scene {
       .setDepth(hudDepth + 2);
 
     // Shout cooldown bar
-    this.shoutText = this.add
-      .text(216, 46, '喊话: 就绪', { fontSize: '13px', color: '#fde047' })
+    this.shoutText = addText(this, 216, 46, '喊话: 就绪', { fontSize: '13px', color: '#fde047' })
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
     this.add
@@ -514,12 +515,10 @@ export class GameScene extends Phaser.Scene {
     const initClockText = formatGameClock(
       getRouteClockBounds(this.route, tuning.clock).startSec,
     );
-    this.clockText = this.add
-      .text(width / 2 - 122, 9, initClockText, {
-        fontSize: '30px',
-        fontStyle: 'bold',
-        color: '#f8fafc',
-      })
+    this.clockText = addText(this, width / 2 - 122, 9, initClockText, {
+      fontSize: '32px',
+      color: '#f8fafc',
+    })
       .setOrigin(0.5, 0)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
@@ -529,12 +528,10 @@ export class GameScene extends Phaser.Scene {
       .setStrokeStyle(1.5, 0x64748b)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
-    this.contextBadgeText = this.add
-      .text(width / 2 + 88, 27, '1 城中村', {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      })
+    this.contextBadgeText = addText(this, width / 2 + 88, 27, '1 城中村', {
+      fontSize: '14px',
+      color: '#ffffff',
+    })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(hudDepth + 2);
@@ -575,13 +572,11 @@ export class GameScene extends Phaser.Scene {
       .circle(barX, barY, 6, 0x38bdf8)
       .setScrollFactor(0)
       .setDepth(hudDepth + 3);
-    const progressStartLabel = this.add
-      .text(barX - 8, barY, '起', { fontSize: '12px', color: '#94a3b8' })
+    const progressStartLabel = addText(this, barX - 8, barY, '起', { fontSize: '12px', color: '#94a3b8' })
       .setOrigin(1, 0.5)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
-    const progressEndLabel = this.add
-      .text(barX + barW + 8, barY, '地铁口', { fontSize: '12px', color: '#86efac' })
+    const progressEndLabel = addText(this, barX + barW + 8, barY, '地铁口', { fontSize: '12px', color: '#86efac' })
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
@@ -605,26 +600,20 @@ export class GameScene extends Phaser.Scene {
       .setDepth(hudDepth + 2)
       .setVisible(false);
 
-    this.bossHudNameText = this.add
-      .text(-122, 60, this.route.boss.name, {
-        fontSize: '17px',
-        fontStyle: 'bold',
-        color: '#fde047',
-      })
-      .setOrigin(0.5);
+    this.bossHudNameText = addText(this, -122, 60, this.route.boss.name, {
+      fontSize: '18px',
+      color: '#fde047',
+    }).setOrigin(0.5);
 
     const bossPanelCenterX = 86;
     const totalPhaseBarW = 224;
     this.bossHudPhaseBadgeBg = this.add
       .rectangle(bossPanelCenterX, 22, totalPhaseBarW, 26, 0x7f1d1d)
       .setStrokeStyle(1.5, 0xfde047);
-    this.bossHudPhaseBadgeText = this.add
-      .text(bossPanelCenterX, 22, '', {
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      })
-      .setOrigin(0.5);
+    this.bossHudPhaseBadgeText = addText(this, bossPanelCenterX, 22, '', {
+      fontSize: '13px',
+      color: '#ffffff',
+    }).setOrigin(0.5);
 
     this.bossHudContainer.add([
       this.bossHudNameText,
@@ -645,33 +634,27 @@ export class GameScene extends Phaser.Scene {
       this.bossHudContainer.add(cell);
     }
 
-    this.bossHudSubText = this.add
-      .text(bossPanelCenterX, 68, '', {
-        fontSize: '12px',
-        fontStyle: 'bold',
-        color: '#e2e8f0',
-      })
-      .setOrigin(0.5);
+    this.bossHudSubText = addText(this, bossPanelCenterX, 68, '', {
+      fontSize: '12px',
+      color: '#e2e8f0',
+    }).setOrigin(0.5);
     this.bossHudContainer.add(this.bossHudSubText);
 
     // Right: Score + Near miss + Key hints + Mute toggle
     attachMuteToggleUI(this, 926, 27, hudDepth + 2);
 
-    this.scoreText = this.add
-      .text(width - 20, 14, '擦肩: 0   分数: 0', {
-        fontSize: '20px',
-        fontStyle: 'bold',
-        color: '#fde047',
-      })
+    this.scoreText = addText(this, width - 20, 14, '擦肩: 0   分数: 0', {
+      fontSize: '20px',
+      color: '#fde047',
+    })
       .setOrigin(1, 0)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
 
-    this.add
-      .text(width - 20, 50, 'WASD 移动 · Shift 冲刺 · 空格 喊话 · R 重开 · H 框 · M 静音', {
-        fontSize: '12px',
-        color: '#94a3b8',
-      })
+    addText(this, width - 20, 50, 'WASD 移动 · Shift 冲刺 · 空格 喊话 · R 重开 · H 框 · M 静音', {
+      fontSize: '12px',
+      color: '#94a3b8',
+    })
       .setOrigin(1, 0)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
@@ -679,12 +662,16 @@ export class GameScene extends Phaser.Scene {
     if (import.meta.env.DEV) {
       const devOverride = getDevDateOverride();
       const devDateSuffix = devOverride ? ` · 模拟日期 ${devOverride}` : '';
-      this.add
-        .text(width - 20, 68, `[DEV] 1-5 路段 · B Boss · 6/7/8 阶段 · E 事件${devDateSuffix}`, {
+      addText(
+        this,
+        width - 20,
+        68,
+        `[DEV] 1-5 路段 · B Boss · 6/7/8 阶段 · E 事件${devDateSuffix}`,
+        {
           fontSize: '11px',
-          fontStyle: 'bold',
           color: '#38bdf8',
-        })
+        },
+      )
         .setOrigin(1, 0)
         .setScrollFactor(0)
         .setDepth(hudDepth + 1);
@@ -699,13 +686,10 @@ export class GameScene extends Phaser.Scene {
     const evBg = this.add
       .rectangle(0, 0, 620, 32, 0x7c2d12, 0.92)
       .setStrokeStyle(1.5, 0xfbbf24);
-    this.eventBannerText = this.add
-      .text(0, 0, '', {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#fef08a',
-      })
-      .setOrigin(0.5);
+    this.eventBannerText = addText(this, 0, 0, '', {
+      fontSize: '14px',
+      color: '#fef08a',
+    }).setOrigin(0.5);
     this.eventBannerContainer.add([evBg, this.eventBannerText]);
 
     // Bike debut / Boss notice toast
@@ -717,13 +701,10 @@ export class GameScene extends Phaser.Scene {
     const toastBg = this.add
       .rectangle(0, 0, 440, 32, 0x1e293b, 0.96)
       .setStrokeStyle(2, 0x38bdf8);
-    this.debutToastText = this.add
-      .text(0, 0, '', {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#e0f2fe',
-      })
-      .setOrigin(0.5);
+    this.debutToastText = addText(this, 0, 0, '', {
+      fontSize: '14px',
+      color: '#e0f2fe',
+    }).setOrigin(0.5);
     this.debutToastContainer.add([toastBg, this.debutToastText]);
 
     // Segment 1 shout tutorial strip at bottom
@@ -735,13 +716,10 @@ export class GameScene extends Phaser.Scene {
     const tutBg = this.add
       .rectangle(0, 0, 680, 34, 0x1e293b, 0.94)
       .setStrokeStyle(1.5, 0xfde047);
-    const tutText = this.add
-      .text(0, 0, linesConfig.ui.shoutTutorial, {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#fef08a',
-      })
-      .setOrigin(0.5);
+    const tutText = addText(this, 0, 0, linesConfig.ui.shoutTutorial, {
+      fontSize: '14px',
+      color: '#fef08a',
+    }).setOrigin(0.5);
     this.tutorialBanner.add([tutBg, tutText]);
   }
 
@@ -971,25 +949,26 @@ export class GameScene extends Phaser.Scene {
       .circle(width - 216, height - 98, 54, 0x0ea5e9, 0.72)
       .setStrokeStyle(3, 0xbae6fd)
       .setInteractive();
-    const sprintLabel = this.add
-      .text(width - 216, height - 98, '冲刺', {
-        fontSize: '20px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      })
-      .setOrigin(0.5);
+    const sprintLabel = addText(this, width - 216, height - 98, '冲刺', {
+      fontSize: '21px',
+      color: '#ffffff',
+    }).setOrigin(0.5);
 
     const shoutBtn = this.add
       .circle(width - 86, height - 126, 54, 0xeab308, 0.80)
       .setStrokeStyle(3, 0xfef08a)
       .setInteractive();
-    const shoutLabel = this.add
-      .text(width - 86, height - 126, '喊话', {
-        fontSize: '20px',
-        fontStyle: 'bold',
+    const shoutLabel = addText(
+      this,
+      width - 86,
+      height - 126,
+      '喊话',
+      {
+        fontSize: '21px',
         color: '#1e293b',
-      })
-      .setOrigin(0.5);
+      },
+      { outline: false, shadow: false },
+    ).setOrigin(0.5);
 
     container.add([sprintBtn, sprintLabel, shoutBtn, shoutLabel]);
     container.setVisible(isTouch);
@@ -1681,11 +1660,10 @@ export class GameScene extends Phaser.Scene {
             .image(this.playerX, this.playerY, 'fx_star')
             .setDisplaySize(22, 22)
             .setDepth(50)
-        : this.add
-            .text(this.playerX, this.playerY, '★', {
-              fontSize: '18px',
-              color: '#fde047',
-            })
+        : addText(this, this.playerX, this.playerY, '★', {
+            fontSize: '18px',
+            color: '#fde047',
+          })
             .setOrigin(0.5)
             .setDepth(50);
 
@@ -1726,14 +1704,12 @@ export class GameScene extends Phaser.Scene {
     color: string,
     fontSize: string,
   ): void {
-    const text = this.add
-      .text(x, y, content, {
-        fontSize,
-        fontStyle: 'bold',
-        color,
-        stroke: '#0f172a',
-        strokeThickness: 4,
-      })
+    const text = addText(this, x, y, content, {
+      fontSize,
+      color,
+      stroke: '#0f172a',
+      strokeThickness: 4,
+    })
       .setOrigin(0.5)
       .setDepth(60);
 

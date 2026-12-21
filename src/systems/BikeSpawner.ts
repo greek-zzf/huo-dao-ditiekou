@@ -17,6 +17,7 @@ import type {
   WrongWayBikeBehavior,
 } from '../types';
 import { depthFromFootY, hexToNumber } from '../types';
+import { addText } from './TextStyle';
 import {
   hasTexture,
   playSfx,
@@ -284,14 +285,12 @@ export class BikeSpawner {
         bike.warnTag.setText('查车！掉头!').setVisible(true);
       } else {
         bike.warnOffsetY = -bike.visualHeight / 2 - 20;
-        const tag = this.scene.add
-          .text(bike.x, bike.y + bike.warnOffsetY, '查车！掉头!', {
-            fontSize: '12px',
-            fontStyle: 'bold',
-            color: '#ffffff',
-            backgroundColor: '#dc2626',
-            padding: { x: 5, y: 2 },
-          })
+        const tag = addText(this.scene, bike.x, bike.y + bike.warnOffsetY, '查车！掉头!', {
+          fontSize: '12px',
+          color: '#ffffff',
+          backgroundColor: '#dc2626',
+          padding: { x: 5, y: 2 },
+        })
           .setOrigin(0.5)
           .setDepth(89);
         bike.warnTag = tag;
@@ -761,14 +760,12 @@ export class BikeSpawner {
 
       const warnY = lane.direction === 1 ? vH / 2 + 16 : -vH / 2 - 16;
       entity.warnOffsetY = warnY;
-      const warnTag = this.scene.add
-        .text(lane.centerX, spawnY + warnY, '蓄势!', {
-          fontSize: '12px',
-          fontStyle: 'bold',
-          color: '#ffffff',
-          backgroundColor: '#dc2626',
-          padding: { x: 4, y: 1 },
-        })
+      const warnTag = addText(this.scene, lane.centerX, spawnY + warnY, '蓄势!', {
+        fontSize: '12px',
+        color: '#ffffff',
+        backgroundColor: '#dc2626',
+        padding: { x: 4, y: 1 },
+      })
         .setOrigin(0.5)
         .setDepth(89);
       entity.warnTag = warnTag;
@@ -907,14 +904,19 @@ export class BikeSpawner {
       entity.willUTurn = this.trafficRng.next() < beh.uTurnChance;
 
       entity.warnOffsetY = -cfg.height / 2 - 20;
-      const warnTag = this.scene.add
-        .text(spawnX, spawnY + entity.warnOffsetY, beh.popupText, {
+      const warnTag = addText(
+        this.scene,
+        spawnX,
+        spawnY + entity.warnOffsetY,
+        beh.popupText,
+        {
           fontSize: '13px',
-          fontStyle: 'bold',
           color: '#1e1b4b',
           backgroundColor: '#fde047',
           padding: { x: 6, y: 2 },
-        })
+        },
+        { outline: false, shadow: false },
+      )
         .setOrigin(0.5)
         .setDepth(89)
         .setVisible(false);
@@ -926,14 +928,12 @@ export class BikeSpawner {
         rushCfg.countdownMinSec,
         rushCfg.countdownMaxSec,
       );
-      const cdTag = this.scene.add
-        .text(spawnX, spawnY - cfg.height / 2 - 40, '', {
-          fontSize: '12px',
-          fontStyle: 'bold',
-          color: '#ffffff',
-          backgroundColor: '#dc2626',
-          padding: { x: 5, y: 1 },
-        })
+      const cdTag = addText(this.scene, spawnX, spawnY - cfg.height / 2 - 40, '', {
+        fontSize: '12px',
+        color: '#ffffff',
+        backgroundColor: '#dc2626',
+        padding: { x: 5, y: 1 },
+      })
         .setOrigin(0.5)
         .setDepth(90)
         .setVisible(this.events.isDeliveryRush());
@@ -948,14 +948,12 @@ export class BikeSpawner {
         beh.brakeDelayMaxSec,
       );
       entity.warnOffsetY = -cfg.height / 2 - 18;
-      entity.warnTag = this.scene.add
-        .text(spawnX, spawnY + entity.warnOffsetY, '刹车!', {
-          fontSize: '12px',
-          fontStyle: 'bold',
-          color: '#fef08a',
-          backgroundColor: '#dc2626',
-          padding: { x: 5, y: 2 },
-        })
+      entity.warnTag = addText(this.scene, spawnX, spawnY + entity.warnOffsetY, '刹车!', {
+        fontSize: '12px',
+        color: '#fef08a',
+        backgroundColor: '#dc2626',
+        padding: { x: 5, y: 2 },
+      })
         .setOrigin(0.5)
         .setDepth(89)
         .setVisible(false);
@@ -1066,13 +1064,10 @@ export class BikeSpawner {
           this.scene.add.rectangle(boxX, 0, 16, visualHeight - 8, 0x7e22ce),
         );
         visualRoot.add(
-          this.scene.add
-            .text(0, 0, cfg.id === 'brake_stop' ? '急停' : '急急送', {
-              fontSize: '10px',
-              fontStyle: 'bold',
-              color: '#ffffff',
-            })
-            .setOrigin(0.5),
+          addText(this.scene, 0, 0, cfg.id === 'brake_stop' ? '急停' : '急急送', {
+            fontSize: '10px',
+            color: '#ffffff',
+          }).setOrigin(0.5),
         );
       } else if (cfg.id === 'passenger') {
         // 3 adults + 2 kids head dots so player recognizes it at a glance
@@ -1092,29 +1087,30 @@ export class BikeSpawner {
         }
         const pBeh = cfg.behavior as PassengerBikeBehavior;
         visualRoot.add(
-          this.scene.add
-            .text(0, 1, pBeh.passengerLabel, {
-              fontSize: '10px',
-              fontStyle: 'bold',
-              color: '#ffffff',
-              stroke: '#0f172a',
-              strokeThickness: 2,
-            })
-            .setOrigin(0.5),
+          addText(this.scene, 0, 1, pBeh.passengerLabel, {
+            fontSize: '10px',
+            color: '#ffffff',
+            stroke: '#0f172a',
+            strokeThickness: 2,
+          }).setOrigin(0.5),
         );
       } else if (cfg.id === 'cargo') {
         cargoVisual = this.scene.add.container(0, 0);
         const crate = this.scene.add
           .rectangle(4, 0, visualWidth - 22, visualHeight - 12, 0xfef3c7, 0.94)
           .setStrokeStyle(2, 0x92400e);
-        const label = this.scene.add
-          .text(4, 0, `晃!\n${cargoType}`, {
+        const label = addText(
+          this.scene,
+          4,
+          0,
+          `晃!\n${cargoType}`,
+          {
             fontSize: '13px',
-            fontStyle: 'bold',
             color: '#78350f',
             align: 'center',
-          })
-          .setOrigin(0.5);
+          },
+          { outline: false, shadow: false },
+        ).setOrigin(0.5);
         cargoVisual.add([crate, label]);
         visualRoot.add(cargoVisual);
       } else if (cfg.id === 'dj') {
@@ -1125,19 +1121,28 @@ export class BikeSpawner {
             .setStrokeStyle(2, 0x22d3ee),
         );
         visualRoot.add(
-          this.scene.add
-            .text(2, 0, 'DJ ♪', { fontSize: '11px', fontStyle: 'bold', color: '#083344' })
-            .setOrigin(0.5),
+          addText(
+            this.scene,
+            2,
+            0,
+            'DJ ♪',
+            { fontSize: '11px', color: '#083344' },
+            { outline: false, shadow: false },
+          ).setOrigin(0.5),
         );
       } else if (cfg.id === 'raincoat') {
         visualRoot.add(
-          this.scene.add
-            .text(0, 0, '雨衣披风', {
+          addText(
+            this.scene,
+            0,
+            0,
+            '雨衣披风',
+            {
               fontSize: '10px',
-              fontStyle: 'bold',
               color: '#042f2e',
-            })
-            .setOrigin(0.5),
+            },
+            { outline: false, shadow: false },
+          ).setOrigin(0.5),
         );
       } else if (cfg.isBoss && cfg.id === 'knight_boss') {
         visualRoot.add(
@@ -1145,16 +1150,13 @@ export class BikeSpawner {
             .rectangle(orientation === 'left' ? visualWidth / 2 - 11 : -visualWidth / 2 + 11, 0, 16, visualHeight - 10, 0x581c87),
         );
         visualRoot.add(
-          this.scene.add
-            .text(0, 0, '急急送\n骑士团', {
-              fontSize: '10px',
-              fontStyle: 'bold',
-              color: '#f3e8ff',
-              stroke: '#0f172a',
-              strokeThickness: 3,
-              align: 'center',
-            })
-            .setOrigin(0.5),
+          addText(this.scene, 0, 0, '急急送\n骑士团', {
+            fontSize: '10px',
+            color: '#f3e8ff',
+            stroke: '#0f172a',
+            strokeThickness: 3,
+            align: 'center',
+          }).setOrigin(0.5),
         );
       } else if (cfg.isBoss) {
         // Fridge + 3 kids + dog + phone visual callout
@@ -1164,16 +1166,13 @@ export class BikeSpawner {
             .setStrokeStyle(2, 0x1e293b),
         );
         visualRoot.add(
-          this.scene.add
-            .text(0, 0, '电鸡之王\n冰箱·3娃·1狗·打电话', {
-              fontSize: '13px',
-              fontStyle: 'bold',
-              color: '#fef08a',
-              stroke: '#0f172a',
-              strokeThickness: 4,
-              align: 'center',
-            })
-            .setOrigin(0.5),
+          addText(this.scene, 0, 0, '电鸡之王\n冰箱·3娃·1狗·打电话', {
+            fontSize: '13px',
+            color: '#fef08a',
+            stroke: '#0f172a',
+            strokeThickness: 4,
+            align: 'center',
+          }).setOrigin(0.5),
         );
       }
     }
@@ -1194,26 +1193,22 @@ export class BikeSpawner {
 
     // Code-drawn overhead countdown timer for 外卖骑士团 lead entity
     if (cfg.isBoss && cfg.id === 'knight_boss') {
-      countdownTag = this.scene.add
-        .text(x, y - visualHeight / 2 - 18, '00:55', {
-          fontSize: '12px',
-          fontStyle: 'bold',
-          color: '#f3e8ff',
-          backgroundColor: '#581c87',
-          padding: { x: 6, y: 2 },
-        })
+      countdownTag = addText(this.scene, x, y - visualHeight / 2 - 18, '00:55', {
+        fontSize: '12px',
+        color: '#f3e8ff',
+        backgroundColor: '#581c87',
+        padding: { x: 6, y: 2 },
+      })
         .setOrigin(0.5)
         .setDepth(90);
     }
 
-    const slowTag = this.scene.add
-      .text(x, y - visualHeight / 2 - 14, '减速!', {
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#fef08a',
-        backgroundColor: '#1e293b',
-        padding: { x: 4, y: 1 },
-      })
+    const slowTag = addText(this.scene, x, y - visualHeight / 2 - 14, '减速!', {
+      fontSize: '13px',
+      color: '#fef08a',
+      backgroundColor: '#1e293b',
+      padding: { x: 4, y: 1 },
+    })
       .setOrigin(0.5)
       .setDepth(85)
       .setVisible(false);
@@ -1361,13 +1356,10 @@ export class BikeSpawner {
     const bg = this.scene.add
       .rectangle(0, 0, 102, 32, bgColor, 0.94)
       .setStrokeStyle(2, 0xffffff);
-    const txt = this.scene.add
-      .text(0, 0, textStr, {
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      })
-      .setOrigin(0.5);
+    const txt = addText(this.scene, 0, 0, textStr, {
+      fontSize: '13px',
+      color: '#ffffff',
+    }).setOrigin(0.5);
     c.add([bg, txt]);
     return c;
   }
@@ -2045,14 +2037,12 @@ export class BikeSpawner {
       const sym =
         beh.musicSymbols[Math.floor(Math.random() * beh.musicSymbols.length)] ?? '♪';
       const fontSize = `${Math.round(13 + proximity * 14)}px`;
-      const note = this.scene.add
-        .text(emitX + Phaser.Math.Between(-8, 8), emitY - 8, sym, {
-          fontSize,
-          fontStyle: 'bold',
-          color: '#67e8f9',
-          stroke: '#083344',
-          strokeThickness: 3,
-        })
+      const note = addText(this.scene, emitX + Phaser.Math.Between(-8, 8), emitY - 8, sym, {
+        fontSize,
+        color: '#67e8f9',
+        stroke: '#083344',
+        strokeThickness: 3,
+      })
         .setOrigin(0.5)
         .setDepth(43);
       this.scene.tweens.add({

@@ -221,7 +221,7 @@ export function showManualCopyOverlay(url: string): void {
 
   const tip = document.createElement('p');
   tip.textContent = '自动复制失败（微信或非 HTTPS 环境常见），请长按/全选下方链接手动复制：';
-  tip.style.cssText = 'font-size:14px;line-height:1.5;color:#fde047;margin-bottom:12px;font-weight:600;';
+  tip.style.cssText = 'font-size:14px;line-height:1.5;color:#fde047;margin-bottom:12px;font-weight:400;';
 
   const input = document.createElement('input');
   input.type = 'text';
@@ -250,7 +250,7 @@ export function showManualCopyOverlay(url: string): void {
     'background:#22c55e',
     'color:#052e16',
     'font-size:15px',
-    'font-weight:700',
+    'font-weight:400',
     'cursor:pointer',
   ].join(';');
   closeBtn.addEventListener('click', () => overlay.remove());

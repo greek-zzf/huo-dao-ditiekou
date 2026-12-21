@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { BossDropBehindConfig } from '../../../types';
 import { playSfx } from '../../AssetManager';
+import { addText } from '../../TextStyle';
 import type { BubbleAvoidRect } from '../../LineManager';
 import {
   checkSafeZonePlayerDistance,
@@ -147,14 +148,18 @@ export class SweepMove implements BossMoveInstance {
     this.dashGraphics = ctx.scene.add.graphics().setDepth(86);
     const arrow = this.direction === -1 ? '◀◀◀' : '▶▶▶';
     const labelStr = `${arrow} ${this.bossName}横扫预警 (${this.roundInPhase}/${this.totalInPhase}) ${arrow}`;
-    this.dashLabel = ctx.scene.add
-      .text((ctx.arenaLeft + ctx.arenaRight) / 2, this.dashBandCenterY, labelStr, {
+    this.dashLabel = addText(
+      ctx.scene,
+      (ctx.arenaLeft + ctx.arenaRight) / 2,
+      this.dashBandCenterY,
+      labelStr,
+      {
         fontSize: '18px',
-        fontStyle: 'bold',
         color: '#fef08a',
         backgroundColor: '#7f1d1dcc',
         padding: { x: 10, y: 4 },
-      })
+      },
+    )
       .setOrigin(0.5)
       .setDepth(87);
 

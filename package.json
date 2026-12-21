@@ -15,6 +15,7 @@
     "deploy": "cf deploy"
   },
   "dependencies": {
+    "@fontsource/zcool-kuaile": "^5.3.1",
     "phaser": "^4.3.0",
     "qrcode": "^1.5.4"
   },

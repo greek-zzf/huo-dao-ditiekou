@@ -8,6 +8,7 @@ import {
 } from './AssetManager';
 import type { ManagedLoopSound } from './AssetManager';
 import { linesConfig } from './LineManager';
+import { addText } from './TextStyle';
 import { planEventFromRng } from './DailyRouteManager';
 import type { PlannedEvent } from './DailyRouteManager';
 import { Rng } from './SeededRandom';
@@ -253,14 +254,12 @@ export class EventManager {
       .graphics()
       .setScrollFactor(0)
       .setDepth(83);
-    this.typhoonWarnTag = this.scene.add
-      .text(width / 2, 184, '◀◀ 横风来袭！注意站稳 ◀◀', {
-        fontSize: '15px',
-        fontStyle: 'bold',
-        color: '#fef08a',
-        backgroundColor: '#0f172add',
-        padding: { x: 10, y: 4 },
-      })
+    this.typhoonWarnTag = addText(this.scene, width / 2, 184, '◀◀ 横风来袭！注意站稳 ◀◀', {
+      fontSize: '15px',
+      color: '#fef08a',
+      backgroundColor: '#0f172add',
+      padding: { x: 10, y: 4 },
+    })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(84)
@@ -424,13 +423,17 @@ export class EventManager {
       const board = this.scene.add
         .rectangle(0, 0, 128, 42, 0xfacc15)
         .setStrokeStyle(3, 0x0f172a);
-      const text = this.scene.add
-        .text(0, 0, '前方查车点', {
+      const text = addText(
+        this.scene,
+        0,
+        0,
+        '前方查车点',
+        {
           fontSize: '15px',
-          fontStyle: 'bold',
           color: '#0f172a',
-        })
-        .setOrigin(0.5);
+        },
+        { outline: false, shadow: false },
+      ).setOrigin(0.5);
       // Traffic cones below sign
       const c1 = this.scene.add.triangle(-36, 34, 0, -10, -8, 10, 8, 10, 0xf97316);
       const c2 = this.scene.add.triangle(0, 34, 0, -10, -8, 10, 8, 10, 0xf97316);
