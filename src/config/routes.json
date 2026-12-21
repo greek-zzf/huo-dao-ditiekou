@@ -415,7 +415,7 @@
           "moves": [
             {
               "type": "formation",
-              "patterns": ["v_shape", "double_column", "double_column"],
+              "patterns": ["v_shape", "double_column"],
               "riderCount": 5,
               "telegraphSec": 1.0,
               "speed": 600,
@@ -435,7 +435,7 @@
               "type": "aimed_dash",
               "count": 5,
               "telegraphSec": 0.8,
-              "launchIntervalSec": 0.6,
+              "launchIntervalSec": 0.7,
               "speed": 700,
               "warnLineWidth": 3
             }

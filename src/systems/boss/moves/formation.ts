@@ -497,6 +497,7 @@ export class FormationMove implements BossMoveInstance {
 
     // Tick overhead delivery countdown on every rider
     for (const col of this.columns) {
+      if (col.exited) continue;
       for (const r of col.riders) {
         r.countdownSec = Math.max(0, r.countdownSec - dtSec);
         r.visual.setCountdown(r.countdownSec, this.phaseIndex >= 2);
