@@ -86,6 +86,7 @@ export class GameScene extends Phaser.Scene {
   private hearts = 0;
   private hasHelmet = false;
   private hitsTaken = 0;
+  private deliveryHitsTaken = 0;
   private helmetBlocks = 0;
   private firstHitSegment: number | null = null;
   private invincibleTimer = 0;
@@ -255,6 +256,7 @@ export class GameScene extends Phaser.Scene {
         },
       },
       this.runRng,
+      this.route.id,
     );
 
     const bossBikeCfg =
@@ -342,6 +344,7 @@ export class GameScene extends Phaser.Scene {
     this.hearts = tuning.player.maxHearts;
     this.hasHelmet = false;
     this.hitsTaken = 0;
+    this.deliveryHitsTaken = 0;
     this.helmetBlocks = 0;
     this.firstHitSegment = null;
     this.invincibleTimer = 0;
@@ -1249,7 +1252,8 @@ export class GameScene extends Phaser.Scene {
       this.playerX += this.knockbackVx * dtSec;
       this.playerY += this.knockbackVy * dtSec;
     } else {
-      this.playerX += moveX * speed * dtSec;
+      const windPushX = this.eventManager.getWindPushX();
+      this.playerX += (moveX * speed + windPushX) * dtSec;
       this.playerY += moveY * speed * dtSec;
     }
 
@@ -1366,7 +1370,7 @@ export class GameScene extends Phaser.Scene {
     this.playerMonologueTimer -= dtSec;
     if (this.playerMonologueTimer <= 0) {
       this.playerMonologueTimer = tuning.dialogue.playerMonologueIntervalSec;
-      const monologue = getPlayerMonologue();
+      const monologue = getPlayerMonologue(this.route.id);
       if (monologue) {
         this.showPlayerBubble(monologue);
       }
@@ -1588,12 +1592,21 @@ export class GameScene extends Phaser.Scene {
   private onPlayerHit(bike: BikeEntity): void {
     // Rider never stops: drops a speech bubble and zooms off
     this.spawner.showRiderHitBubble(bike);
-    this.applyPlayerDamage(bike.x, bike.y);
+    const isDeliveryBike = bike.config.id === 'delivery' || bike.config.id === 'brake_stop';
+    this.applyPlayerDamage(bike.x, bike.y, () => {
+      if (isDeliveryBike) {
+        this.deliveryHitsTaken += 1;
+      }
+    });
   }
 
   private onPlayerHitByBoss(hit: BossHitResult): void {
+    const isDeliveryBoss = this.route.boss.id === 'knight_boss';
     this.applyPlayerDamage(hit.hitX, hit.hitY, () => {
       this.bossDirector.notifyHeartLost(hit.phaseIndex);
+      if (isDeliveryBoss) {
+        this.deliveryHitsTaken += 1;
+      }
     });
   }
 
@@ -1744,7 +1757,14 @@ export class GameScene extends Phaser.Scene {
     let badgeStroke = 0x86efac;
     let badgeLabel = `行人绿灯 ${this.trafficLight.remainingSec.toFixed(1)}s`;
 
-    if (phase === 'warning') {
+    const rushGreenNow = this.eventManager.isRushGreenActive(this.trafficLight);
+    if (rushGreenNow) {
+      pedColor = blinkOn ? 0xef4444 : 0x7f1d1d;
+      vehColor = 0x22c55e;
+      badgeBg = 0x991b1b;
+      badgeStroke = 0xfef08a;
+      badgeLabel = `抢绿灯! ${this.trafficLight.remainingSec.toFixed(1)}s`;
+    } else if (phase === 'warning') {
       pedColor = blinkOn ? 0xfacc15 : 0x422006;
       vehColor = 0xf59e0b;
       badgeBg = 0x854d0e;
@@ -1932,7 +1952,7 @@ export class GameScene extends Phaser.Scene {
     // Bike hitboxes (including dynamic raincoat expansion & Boss)
     g.lineStyle(2, 0xf87171, 1);
     for (const bike of this.spawner.bikes) {
-      if (bike.state === 'pre_warn') continue;
+      if (bike.state === 'pre_warn' || !bike.visualRoot.visible) continue;
       const bBox = this.spawner.getHitbox(bike);
       g.strokeRect(bBox.x, bBox.y, bBox.width, bBox.height);
     }
@@ -1962,6 +1982,7 @@ export class GameScene extends Phaser.Scene {
       reachedSegment: this.reachedSegmentId,
       firstHitSegment: this.firstHitSegment,
       ...bossStats,
+      deliveryHitsTaken: this.deliveryHitsTaken,
       date: this.runContext.date,
       startedDate: this.runStartedDate,
       routeId: this.runContext.routeId,

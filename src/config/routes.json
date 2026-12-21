@@ -320,5 +320,318 @@
         }
       }
     ]
+  },
+  {
+    "id": "kejiyuan",
+    "name": "南山科技园线",
+    "subtitle": "早上 8:40 出门，9:00 前到地铁口",
+    "clock": {
+      "start": "08:40",
+      "end": "09:00"
+    },
+    "goalText": "早上 8:40 出门，9:00 前到地铁口",
+    "endings": {
+      "on_time": {
+        "title": "准时打卡",
+        "subtitle": "活着冲进了地铁口，今天保住了全勤奖。",
+        "color": "#4ade80"
+      },
+      "sick_leave": {
+        "title": "今天请病假",
+        "subtitle": "被电鸡撞了 3 次，原地转圈冒星星。",
+        "color": "#f87171"
+      },
+      "late": {
+        "title": "全勤奖没了",
+        "subtitle": "9:00 到了还没走到地铁口，这个月白干了。",
+        "color": "#facc15"
+      }
+    },
+    "assets": {
+      "images": [
+        "bg_kjy_1_apartment",
+        "bg_kjy_2_breakfast",
+        "bg_seg3_crosswalk",
+        "bg_kjy_4_lockers",
+        "bg_seg5_subway",
+        "obstacle_queue",
+        "bike_normal",
+        "bike_normal_down",
+        "bike_normal_up",
+        "bike_sidewalk",
+        "bike_wrong_way",
+        "bike_delivery",
+        "bike_red_light_down",
+        "bike_red_light_up",
+        "bike_passenger",
+        "bike_passenger_down",
+        "bike_passenger_up",
+        "bike_raincoat",
+        "bike_raincoat_down",
+        "bike_raincoat_up",
+        "bike_knight"
+      ],
+      "audio": [
+        "sfx_horn_normal",
+        "sfx_horn_sidewalk",
+        "sfx_horn_wrong_way",
+        "sfx_horn_delivery",
+        "sfx_horn_red_light",
+        "sfx_horn_passenger",
+        "sfx_horn_raincoat",
+        "sfx_horn_boss"
+      ]
+    },
+    "boss": {
+      "id": "knight_boss",
+      "name": "外卖骑士团",
+      "introSec": 1.2,
+      "transitionSec": 0.8,
+      "shoutReaction": {
+        "type": "widen_gap",
+        "widenedGapPx": 160,
+        "fallbackExtraSec": 0.4
+      },
+      "phases": [
+        {
+          "name": "横排扫荡",
+          "line": "早餐要凉了，让一让！",
+          "moves": [
+            {
+              "type": "formation",
+              "patterns": ["line", "line"],
+              "riderCount": 5,
+              "telegraphSec": 1.2,
+              "speed": 600,
+              "gapPx": 110,
+              "widenedGapPx": 160,
+              "nextTelegraphAt": "midline"
+            }
+          ]
+        },
+        {
+          "name": "变阵",
+          "line": "超时要扣钱的！",
+          "moves": [
+            {
+              "type": "formation",
+              "patterns": ["v_shape", "double_column", "double_column"],
+              "riderCount": 5,
+              "telegraphSec": 1.0,
+              "speed": 600,
+              "gapPx": 110,
+              "widenedGapPx": 160,
+              "secondColumnDelaySec": 0.7,
+              "vOffsetPx": 54,
+              "nextTelegraphAt": "second_column"
+            }
+          ]
+        },
+        {
+          "name": "全员超时",
+          "line": "还剩 30 秒！冲！",
+          "moves": [
+            {
+              "type": "aimed_dash",
+              "count": 5,
+              "telegraphSec": 0.8,
+              "launchIntervalSec": 0.6,
+              "speed": 700,
+              "warnLineWidth": 3
+            }
+          ]
+        }
+      ]
+    },
+    "possibleEvents": [
+      "rainstorm",
+      "rush_green",
+      "locker_full",
+      "typhoon"
+    ],
+    "segments": [
+      {
+        "id": 1,
+        "name": "1 公寓楼下",
+        "shortName": "公寓楼下",
+        "sceneDesc": "新公寓楼下，快递柜和充电桩，电鸡从出口窜出",
+        "targetDurationSec": 15,
+        "width": 2400,
+        "playableTop": 262,
+        "playableBottom": 536,
+        "bgSprite": "bg_kjy_1_apartment",
+        "roadColor": "#334155",
+        "sidewalkColor": "#475569",
+        "accentColor": "#a855f7",
+        "mechanicType": "village_alley",
+        "startLabel": "公寓\n出发",
+        "newBikes": ["normal"],
+        "bikePool": [
+          { "id": "normal", "weight": 10 }
+        ],
+        "spawnIntervalMs": 1350,
+        "spawnIntervalJitter": 0.3,
+        "maxLocalBikes": 7,
+        "obstacles": [
+          { "kind": "shared_bike", "count": 2 }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 1,
+          "pool": ["changfen", "milktea", "helmet"]
+        },
+        "allowedEvents": [],
+        "alley": {
+          "cornerSpacing": 420,
+          "cornerWidth": 124
+        }
+      },
+      {
+        "id": 2,
+        "name": "2 早餐街",
+        "shortName": "早餐街",
+        "sceneDesc": "早餐摊前排队的人占掉半条路",
+        "targetDurationSec": 20,
+        "width": 3200,
+        "playableTop": 196,
+        "playableBottom": 590,
+        "bgSprite": "bg_kjy_2_breakfast",
+        "roadColor": "#3f4654",
+        "sidewalkColor": "#64748b",
+        "accentColor": "#fbbf24",
+        "mechanicType": "sidewalk",
+        "newBikes": ["sidewalk", "wrong_way"],
+        "bikePool": [
+          { "id": "sidewalk", "weight": 5 },
+          { "id": "wrong_way", "weight": 4 },
+          { "id": "normal", "weight": 3 }
+        ],
+        "spawnIntervalMs": 1150,
+        "spawnIntervalJitter": 0.32,
+        "maxLocalBikes": 10,
+        "obstacles": [
+          { "kind": "queue", "count": 5 },
+          { "kind": "shared_bike", "count": 4 }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": ["changfen", "milktea", "helmet"]
+        },
+        "allowedEvents": ["rainstorm", "typhoon"],
+        "signLocation": "sign_bike_lane",
+        "signText": "早餐排队区（请走通道）"
+      },
+      {
+        "id": 3,
+        "name": "3 园区大路斑马线",
+        "shortName": "园区斑马线",
+        "sceneDesc": "园区大路红绿灯，全城都在赶时间",
+        "targetDurationSec": 25,
+        "width": 3400,
+        "playableTop": 172,
+        "playableBottom": 626,
+        "bgSprite": "bg_seg3_crosswalk",
+        "roadColor": "#2b303a",
+        "sidewalkColor": "#475569",
+        "accentColor": "#facc15",
+        "mechanicType": "crosswalk",
+        "newBikes": ["passenger", "delivery", "red_light"],
+        "bikePool": [
+          { "id": "normal", "weight": 5 },
+          { "id": "passenger", "weight": 3 },
+          { "id": "delivery", "weight": 4 }
+        ],
+        "spawnIntervalMs": 700,
+        "spawnIntervalJitter": 0.25,
+        "maxLocalBikes": 18,
+        "obstacles": [
+          { "kind": "shared_bike", "count": 2 }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": ["changfen", "milktea", "helmet"]
+        },
+        "allowedEvents": ["rainstorm", "rush_green", "typhoon"],
+        "signLocation": "sign_crosswalk",
+        "crosswalkTitle": "科苑大道\n安全岛",
+        "crosswalk": {
+          "leftCurbWidth": 200,
+          "medianWidth": 240,
+          "rightCurbWidth": 200,
+          "lanesPerSide": 9
+        }
+      },
+      {
+        "id": 4,
+        "name": "4 外卖柜",
+        "shortName": "外卖柜",
+        "sceneDesc": "园区门口外卖柜排满，急停车成群出现",
+        "targetDurationSec": 20,
+        "width": 3200,
+        "playableTop": 268,
+        "playableBottom": 604,
+        "bgSprite": "bg_kjy_4_lockers",
+        "roadColor": "#313644",
+        "sidewalkColor": "#4b5563",
+        "accentColor": "#c084fc",
+        "mechanicType": "lockers",
+        "newBikes": ["brake_stop"],
+        "bikePool": [
+          { "id": "brake_stop", "weight": 6 },
+          { "id": "delivery", "weight": 4 },
+          { "id": "normal", "weight": 2 }
+        ],
+        "spawnIntervalMs": 1150,
+        "spawnIntervalJitter": 0.3,
+        "maxLocalBikes": 11,
+        "obstacles": [
+          { "kind": "parked_ebike", "count": 6 },
+          { "kind": "shared_bike", "count": 2 }
+        ],
+        "items": {
+          "countMin": 2,
+          "countMax": 2,
+          "pool": ["changfen", "milktea", "helmet"]
+        },
+        "allowedEvents": ["rainstorm", "locker_full", "typhoon"]
+      },
+      {
+        "id": 5,
+        "name": "5 地铁口",
+        "shortName": "地铁口",
+        "sceneDesc": "科技园站门口停满电鸡，扛过外卖骑士团 3 个阶段",
+        "targetDurationSec": 20,
+        "width": 2000,
+        "playableTop": 274,
+        "playableBottom": 608,
+        "bgSprite": "bg_seg5_subway",
+        "roadColor": "#27303f",
+        "sidewalkColor": "#334155",
+        "accentColor": "#a855f7",
+        "mechanicType": "subway_boss",
+        "stationLabel": "科技园站",
+        "bossGateLockedText": "扛过外卖骑士团 3 个阶段即可冲进闸机",
+        "newBikes": ["knight_boss"],
+        "bikePool": [],
+        "spawnIntervalMs": 99999,
+        "spawnIntervalJitter": 0,
+        "maxLocalBikes": 2,
+        "obstacles": [],
+        "items": {
+          "countMin": 1,
+          "countMax": 1,
+          "pool": ["changfen", "helmet", "milktea"]
+        },
+        "allowedEvents": [],
+        "bossArena": {
+          "bottleneckWidth": 420,
+          "triggerOffsetX": 460,
+          "gateOffsetFromRight": 240,
+          "finishOffsetFromRight": 180
+        }
+      }
+    ]
   }
 ]

@@ -48,7 +48,35 @@
       "subtitle": "电鸡之王掉货雨阶段 0 次被砸，头顶长了雷达",
       "priority": 78,
       "condition": "boss_phase2_zero_hit",
-      "allowedEndings": ["on_time"]
+      "allowedEndings": ["on_time"],
+      "routeIds": ["huaqiangbei"]
+    },
+    {
+      "id": "kjy_ontime_100",
+      "title": "准时率 100%",
+      "subtitle": "外卖骑士团的 5 次点名冲刺全躲开，比算法算得还准",
+      "priority": 82,
+      "condition": "boss_phase3_all_dodged",
+      "allowedEndings": ["on_time"],
+      "routeIds": ["kejiyuan"]
+    },
+    {
+      "id": "kjy_no_takeout",
+      "title": "不点外卖了",
+      "subtitle": "整局没被任何外卖车撞到，今天午饭决定下楼吃",
+      "priority": 79,
+      "condition": "no_delivery_hit",
+      "allowedEndings": ["on_time"],
+      "routeIds": ["kejiyuan"]
+    },
+    {
+      "id": "kjy_workstation_guardian",
+      "title": "工位守护者",
+      "subtitle": "顶着满街倒计时准时冲进科技园站，工位保住了",
+      "priority": 40,
+      "condition": "route_on_time",
+      "allowedEndings": ["on_time"],
+      "routeIds": ["kejiyuan"]
     },
     {
       "id": "boss_ko",
@@ -56,7 +84,8 @@
       "subtitle": "都看见闸机了，偏偏被电鸡之王送回医院",
       "priority": 76,
       "condition": "boss_ko",
-      "allowedEndings": ["sick_leave"]
+      "allowedEndings": ["sick_leave"],
+      "routeIds": ["huaqiangbei"]
     },
     {
       "id": "last_minute",
@@ -177,7 +206,7 @@
     {
       "id": "roast_sick_segment",
       "text": "倒在第 {段号} 段·{到达路段}，老板问怎么请假，你说被冰箱电鸡逼停了。",
-      "when": { "endings": ["sick_leave"] }
+      "when": { "endings": ["sick_leave"], "routeIds": ["huaqiangbei"] }
     },
     {
       "id": "roast_sick_nearmiss",

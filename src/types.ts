@@ -3,19 +3,22 @@ export type BikeId =
   | 'sidewalk'
   | 'wrong_way'
   | 'delivery'
+  | 'brake_stop'
   | 'red_light'
   | 'passenger'
   | 'cargo'
   | 'dj'
   | 'raincoat'
-  | 'boss';
+  | 'boss'
+  | 'knight_boss';
 
 export type ObstacleKind =
   | 'shared_bike'
   | 'construction_barrier'
   | 'courier_trike'
   | 'dropped_cargo'
-  | 'parked_ebike';
+  | 'parked_ebike'
+  | 'queue';
 
 export type ItemKind = 'changfen' | 'milktea' | 'helmet';
 
@@ -23,13 +26,17 @@ export type RandomEventId =
   | 'rainstorm'
   | 'checkpoint'
   | 'delivery_rush'
-  | 'road_construction';
+  | 'road_construction'
+  | 'typhoon'
+  | 'rush_green'
+  | 'locker_full';
 
 export type SegmentMechanicType =
   | 'village_alley'
   | 'sidewalk'
   | 'crosswalk'
   | 'huaqiangbei'
+  | 'lockers'
   | 'subway_boss';
 
 export type TrafficLightPhase = 'pedestrian_green' | 'warning' | 'pedestrian_red';
@@ -55,6 +62,7 @@ export interface LineEntry {
   tone: string;
   text: string;
   bikeIds?: BikeId[];
+  routeIds?: string[];
 }
 
 export interface LinesConfig {
@@ -220,6 +228,23 @@ export interface TuningConfig {
       blockedFraction: number;
       taperLengthPx: number;
     };
+    typhoon: {
+      durationSec: number;
+      gustIntervalSec: number;
+      gustDurationSec: number;
+      warnLeadSec: number;
+      pushSpeedPx: number;
+      raincoatSpawnChance: number;
+    };
+    rush_green: {
+      durationSec: number;
+      finalGreenSec: number;
+      speedMultiplier: number;
+    };
+    locker_full: {
+      durationSec: number;
+      brakeStopSpawnMultiplier: number;
+    };
   };
   dialogue: {
     bubbleDurationSec: number;
@@ -254,6 +279,14 @@ export interface DeliveryBikeBehavior {
   swerveDistance: number;
   swerveDurationSec: number;
   uTurnChance: number;
+}
+
+export interface BrakeStopBikeBehavior {
+  brakeDelayMinSec: number;
+  brakeDelayMaxSec: number;
+  brakeWarnSec: number;
+  stopDurationSec: number;
+  burstSpeed: number;
 }
 
 export interface RedLightBikeBehavior {
@@ -296,14 +329,22 @@ export interface RaincoatBikeBehavior {
   expandedScaleX: number;
 }
 
-export type BossShoutReactionType = 'extend_telegraph';
+export type BossShoutReactionType = 'extend_telegraph' | 'widen_gap';
 
 export interface BossExtendTelegraphReaction {
   type: 'extend_telegraph';
   extraSec: number;
 }
 
-export type BossShoutReactionConfig = BossExtendTelegraphReaction;
+export interface BossWidenGapReaction {
+  type: 'widen_gap';
+  widenedGapPx: number;
+  fallbackExtraSec?: number;
+}
+
+export type BossShoutReactionConfig =
+  | BossExtendTelegraphReaction
+  | BossWidenGapReaction;
 
 export interface BossDropBehindConfig {
   count: number;
@@ -337,7 +378,35 @@ export interface BossDropMoveConfig {
   fallbackSprite: string;
 }
 
-export type BossMoveConfig = BossSweepMoveConfig | BossDropMoveConfig;
+export type FormationPattern = 'line' | 'v_shape' | 'double_column';
+
+export interface BossFormationMoveConfig {
+  type: 'formation';
+  patterns: FormationPattern[];
+  riderCount?: number;
+  telegraphSec: number;
+  speed: number;
+  gapPx: number;
+  widenedGapPx?: number;
+  secondColumnDelaySec?: number;
+  vOffsetPx?: number;
+  nextTelegraphAt?: 'midline' | 'dash_start' | 'second_column';
+}
+
+export interface BossAimedDashMoveConfig {
+  type: 'aimed_dash';
+  count: number;
+  telegraphSec: number;
+  launchIntervalSec: number;
+  speed: number;
+  warnLineWidth?: number;
+}
+
+export type BossMoveConfig =
+  | BossSweepMoveConfig
+  | BossDropMoveConfig
+  | BossFormationMoveConfig
+  | BossAimedDashMoveConfig;
 
 export interface BossPhaseConfig {
   name: string;
@@ -350,6 +419,7 @@ export type BikeBehavior =
   | SidewalkBikeBehavior
   | WrongWayBikeBehavior
   | DeliveryBikeBehavior
+  | BrakeStopBikeBehavior
   | RedLightBikeBehavior
   | PassengerBikeBehavior
   | CargoBikeBehavior
@@ -370,6 +440,8 @@ export interface BikeConfig {
   accentColor: string;
   warning: string;
   sprite: string;
+  fallbackSprite?: string;
+  fallbackTint?: string;
   verticalSprites?: {
     down: string;
     up: string;
@@ -434,6 +506,11 @@ export interface SegmentConfig {
   };
   allowedEvents: RandomEventId[];
   signLocation?: 'sign_crosswalk' | 'sign_bike_lane';
+  signText?: string;
+  startLabel?: string;
+  crosswalkTitle?: string;
+  stationLabel?: string;
+  bossGateLockedText?: string;
   crosswalk?: SegmentCrosswalkConfig;
   alley?: SegmentAlleyConfig;
   bossArena?: SegmentBossConfig;
@@ -585,7 +662,10 @@ export interface RunResult {
   bossMovesTotal: number;
   bossHitsTaken: number;
   bossPhase2Hits: number;
+  bossPhase3Hits: number;
+  bossPhase3Dodged: number;
   bossDefeated: boolean;
+  deliveryHitsTaken: number;
   date: string;
   startedDate?: string;
   routeId: string;
@@ -602,6 +682,9 @@ export type TitleCondition =
   | 'rainstorm_on_time'
   | 'near_miss_12_plus'
   | 'boss_phase2_zero_hit'
+  | 'boss_phase3_all_dodged'
+  | 'no_delivery_hit'
+  | 'route_on_time'
   | 'boss_ko'
   | 'last_minute_on_time'
   | 'shout_over_10'
@@ -619,10 +702,12 @@ export interface TitleEntry {
   priority: number;
   condition: TitleCondition;
   allowedEndings: EndingType[];
+  routeIds?: string[];
 }
 
 export interface RoastCondition {
   endings?: EndingType[];
+  routeIds?: string[];
   minNearMiss?: number;
   maxNearMiss?: number;
   minHits?: number;

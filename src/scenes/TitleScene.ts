@@ -369,7 +369,7 @@ export class TitleScene extends Phaser.Scene {
               : '已上线'
         : cell.releaseDate
           ? `${formatMonthDay(cell.releaseDate)} 上线`
-          : '敬请期待';
+          : '即将开通';
       this.add
         .text(cx, weekY + weekH * 0.31, footLabel, {
           fontSize: '10px',
@@ -480,9 +480,24 @@ export class TitleScene extends Phaser.Scene {
     // Divider
     this.add.rectangle(panelX - 60, panelY, 1.5, panelH - 26, 0x334155);
 
-    // Right column: All 9 bikes + Boss
+    // Right column: Bikes appearing on the active route + Boss
+    const routeBikeIdSet = new Set<string>();
+    for (const seg of activeRoute.segments) {
+      for (const bId of seg.newBikes) routeBikeIdSet.add(bId);
+      for (const entry of seg.bikePool) routeBikeIdSet.add(entry.id);
+    }
+    if (
+      activeRoute.possibleEvents.includes('rainstorm') ||
+      activeRoute.possibleEvents.includes('typhoon')
+    ) {
+      routeBikeIdSet.add('raincoat');
+    }
+    routeBikeIdSet.add(activeRoute.boss.id);
+    const routeBikes = bikes.filter((b) => routeBikeIdSet.has(b.id));
+    const regularCount = routeBikes.filter((b) => !b.isBoss).length;
+
     const rightX = panelX - 28;
-    this.add.text(rightX, topY, '电鸡图鉴（9 种 + Boss）', {
+    this.add.text(rightX, topY, `本线电鸡图鉴（${regularCount} 种 + Boss）`, {
       fontSize: '16px',
       fontStyle: 'bold',
       color: '#f8fafc',
@@ -490,7 +505,7 @@ export class TitleScene extends Phaser.Scene {
 
     const colW = 272;
     const bikeRowStep = challenge ? 38 : 41;
-    bikes.forEach((b, idx) => {
+    routeBikes.forEach((b, idx) => {
       const col = idx < 5 ? 0 : 1;
       const row = idx % 5;
       const rx = rightX + col * colW;
@@ -505,7 +520,7 @@ export class TitleScene extends Phaser.Scene {
         color: '#f8fafc',
       });
       const segLabel =
-        b.firstSegment === 0 ? '暴雨事件' : `第 ${b.firstSegment} 段登场`;
+        b.firstSegment === 0 ? '暴雨/台风' : `第 ${b.firstSegment} 段登场`;
       const detailLabel = b.isBoss ? segLabel : `${segLabel} · ${b.speed} px/s`;
       this.add.text(rx + 30, ry + 14, detailLabel, {
         fontSize: '11px',

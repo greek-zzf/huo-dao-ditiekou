@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type {
   BikeConfig,
   BikeId,
+  BrakeStopBikeBehavior,
   CargoBikeBehavior,
   DeliveryBikeBehavior,
   DjBikeBehavior,
@@ -46,6 +47,9 @@ export type BikeState =
   | 'telegraph'
   | 'swerving'
   | 'uturn_pause'
+  | 'brake_warn'
+  | 'brake_stopped'
+  | 'brake_burst'
   | 'checkpoint_pause'
   | 'boss_intro'
   | 'boss_telegraph'
@@ -65,6 +69,8 @@ export interface BikeEntity {
   edgeWarnContainer?: Phaser.GameObjects.Container;
   cargoVisual?: Phaser.GameObjects.Container;
   capeVisual?: Phaser.GameObjects.Rectangle;
+  brakeLightVisual?: Phaser.GameObjects.Arc;
+  brakeGlowVisual?: Phaser.GameObjects.Arc;
   speechBubble?: Phaser.GameObjects.Container;
   speechTimer: number;
   loopSound?: ManagedLoopSound | null;
@@ -109,6 +115,12 @@ export interface BikeEntity {
   willUTurn: boolean;
   hasSwerved: boolean;
   deliveryCountdownSec: number;
+  // Brake-stop bike
+  brakeDelayTimer: number;
+  brakeStateTimer: number;
+  hasBrakeStopped: boolean;
+  // Boss knight countdown
+  bossCountdownSec: number;
   // Cargo
   cargoType: string;
   cargoWobblePhase: number;
@@ -146,8 +158,10 @@ export class BikeSpawner {
 
   private spawnTimerMs = 800;
   private deliveryRushTimerMs = 900;
+  private lockerFullTimerMs = 850;
   private lastRedLightCycle = -1;
   private globalBubbleCooldown = 0;
+  private readonly routeId?: string;
 
   // Boss fight pause flag (BossDirector owns Boss state machine & visuals)
   private bossFightActive = false;
@@ -161,6 +175,7 @@ export class BikeSpawner {
     events: EventManager,
     callbacks: SpawnerCallbacks,
     baseRng: Rng = Rng.unseeded(),
+    routeId?: string,
   ) {
     this.scene = scene;
     this.tuning = tuning;
@@ -168,6 +183,7 @@ export class BikeSpawner {
     this.events = events;
     this.callbacks = callbacks;
     this.baseRng = baseRng;
+    this.routeId = routeId;
     this.trafficRng = baseRng.fork('traffic:init');
 
     const map = {} as Record<BikeId, BikeConfig>;
@@ -231,6 +247,7 @@ export class BikeSpawner {
       if (seg.id > 1) {
         this.spawnTimerMs = 500;
         this.deliveryRushTimerMs = 900;
+        this.lockerFullTimerMs = 850;
       }
     }
     // Queue any newly introduced bikes for solo debut (except Boss, which is triggered by BossDirector)
@@ -283,7 +300,7 @@ export class BikeSpawner {
   }
 
   public showRiderHitBubble(bike: BikeEntity): void {
-    const line = getRiderLine(bike.config.id, Boolean(bike.config.isBoss));
+    const line = getRiderLine(bike.config.id, Boolean(bike.config.isBoss), this.routeId);
     if (line) {
       this.attachSpeechBubble(bike, line, true);
     }
@@ -376,6 +393,20 @@ export class BikeSpawner {
           }
         }
       }
+
+      // Locker-full event extra spawns (doubles brake_stop traffic!)
+      if (this.events.isLockerFull() && this.bikeMap.brake_stop) {
+        this.lockerFullTimerMs -= dtMs;
+        if (this.lockerFullTimerMs <= 0) {
+          const brakeCfg = this.bikeMap.brake_stop;
+          const mul = this.tuning.events.locker_full.brakeStopSpawnMultiplier;
+          this.lockerFullTimerMs =
+            (brakeCfg.spawnIntervalMs / mul) * this.trafficRng.floatBetween(0.7, 1.15);
+          if (this.bikes.length < this.tuning.spawning.maxActiveBikes) {
+            this.spawnHorizontalBike(brakeCfg, currentSeg, camLeft, camRight, playerY);
+          }
+        }
+      }
     }
 
     // 4. Update all active bikes
@@ -420,7 +451,7 @@ export class BikeSpawner {
           this.globalBubbleCooldown <= 0 &&
           Math.random() < this.tuning.dialogue.riderPassBubbleChance
         ) {
-          const line = getRiderLine(bike.config.id, Boolean(bike.config.isBoss));
+          const line = getRiderLine(bike.config.id, Boolean(bike.config.isBoss), this.routeId);
           if (line) {
             this.attachSpeechBubble(bike, line, false);
           }
@@ -493,6 +524,20 @@ export class BikeSpawner {
     if (this.events.isRainstorm()) {
       const rainCfg = this.bikeMap.raincoat;
       if (seg.mechanicType === 'crosswalk' && this.trafficRng.next() < 0.55) {
+        this.trySpawnVerticalCrosswalkBike(rainCfg, camLeft, camRight, seg);
+      } else {
+        this.spawnHorizontalBike(rainCfg, seg, camLeft, camRight, playerY);
+      }
+      return;
+    }
+
+    // During typhoon, raincoat bikes appear much more frequently
+    if (
+      this.events.isTyphoon() &&
+      this.trafficRng.next() < this.tuning.events.typhoon.raincoatSpawnChance
+    ) {
+      const rainCfg = this.bikeMap.raincoat;
+      if (seg.mechanicType === 'crosswalk' && this.trafficRng.next() < 0.5) {
         this.trySpawnVerticalCrosswalkBike(rainCfg, camLeft, camRight, seg);
       } else {
         this.spawnHorizontalBike(rainCfg, seg, camLeft, camRight, playerY);
@@ -895,6 +940,27 @@ export class BikeSpawner {
       entity.countdownTag = cdTag;
     }
 
+    // Brake-stop bike setup (急停车)
+    if (cfg.id === 'brake_stop') {
+      const beh = cfg.behavior as BrakeStopBikeBehavior;
+      entity.brakeDelayTimer = this.trafficRng.floatBetween(
+        beh.brakeDelayMinSec,
+        beh.brakeDelayMaxSec,
+      );
+      entity.warnOffsetY = -cfg.height / 2 - 18;
+      entity.warnTag = this.scene.add
+        .text(spawnX, spawnY + entity.warnOffsetY, '刹车!', {
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: '#fef08a',
+          backgroundColor: '#dc2626',
+          padding: { x: 5, y: 2 },
+        })
+        .setOrigin(0.5)
+        .setDepth(89)
+        .setVisible(false);
+    }
+
     // Cargo setup
     if (cfg.id === 'cargo') {
       const beh = cfg.behavior as CargoBikeBehavior;
@@ -930,6 +996,9 @@ export class BikeSpawner {
     let bodyImage: Phaser.GameObjects.Image | undefined;
     let cargoVisual: Phaser.GameObjects.Container | undefined;
     let capeVisual: Phaser.GameObjects.Rectangle | undefined;
+    let brakeLightVisual: Phaser.GameObjects.Arc | undefined;
+    let brakeGlowVisual: Phaser.GameObjects.Arc | undefined;
+    let countdownTag: Phaser.GameObjects.Text | undefined;
     let cargoType = '冰箱';
 
     if (cfg.id === 'cargo') {
@@ -946,10 +1015,18 @@ export class BikeSpawner {
     }
 
     const spriteKey = this.resolveSpriteKey(cfg, orientation);
-    if (spriteKey && hasTexture(this.scene, spriteKey)) {
+    const useFallback =
+      (!spriteKey || !hasTexture(this.scene, spriteKey)) &&
+      Boolean(cfg.fallbackSprite && hasTexture(this.scene, cfg.fallbackSprite));
+    const finalSpriteKey = useFallback ? cfg.fallbackSprite! : spriteKey;
+
+    if (finalSpriteKey && hasTexture(this.scene, finalSpriteKey)) {
       const img = this.scene.add
-        .image(0, 0, spriteKey)
+        .image(0, 0, finalSpriteKey)
         .setDisplaySize(visualWidth, visualHeight);
+      if (useFallback && cfg.fallbackTint) {
+        img.setTint(hexToNumber(cfg.fallbackTint));
+      }
       // Oblique top-down: only horizontal right uses flipX; up/down use dedicated PNGs (no rotation, no flipY)
       if (orientation === 'right') {
         img.setFlipX(true);
@@ -983,14 +1060,18 @@ export class BikeSpawner {
       }
 
       // Distinctive greybox details per bike type
-      if (cfg.id === 'delivery') {
+      if (cfg.id === 'delivery' || cfg.id === 'brake_stop') {
         const boxX = orientation === 'left' ? visualWidth / 2 - 11 : -visualWidth / 2 + 11;
         visualRoot.add(
           this.scene.add.rectangle(boxX, 0, 16, visualHeight - 8, 0x7e22ce),
         );
         visualRoot.add(
           this.scene.add
-            .text(0, 0, '急急送', { fontSize: '10px', fontStyle: 'bold', color: '#ffffff' })
+            .text(0, 0, cfg.id === 'brake_stop' ? '急停' : '急急送', {
+              fontSize: '10px',
+              fontStyle: 'bold',
+              color: '#ffffff',
+            })
             .setOrigin(0.5),
         );
       } else if (cfg.id === 'passenger') {
@@ -1058,6 +1139,23 @@ export class BikeSpawner {
             })
             .setOrigin(0.5),
         );
+      } else if (cfg.isBoss && cfg.id === 'knight_boss') {
+        visualRoot.add(
+          this.scene.add
+            .rectangle(orientation === 'left' ? visualWidth / 2 - 11 : -visualWidth / 2 + 11, 0, 16, visualHeight - 10, 0x581c87),
+        );
+        visualRoot.add(
+          this.scene.add
+            .text(0, 0, '急急送\n骑士团', {
+              fontSize: '10px',
+              fontStyle: 'bold',
+              color: '#f3e8ff',
+              stroke: '#0f172a',
+              strokeThickness: 3,
+              align: 'center',
+            })
+            .setOrigin(0.5),
+        );
       } else if (cfg.isBoss) {
         // Fridge + 3 kids + dog + phone visual callout
         visualRoot.add(
@@ -1080,6 +1178,34 @@ export class BikeSpawner {
       }
     }
 
+    // Code-drawn brake light for brake_stop bike (急停车)
+    if (cfg.id === 'brake_stop') {
+      const rearX = orientation === 'left' ? visualWidth * 0.44 : -visualWidth * 0.44;
+      const rearY = visualHeight * 0.08;
+      brakeGlowVisual = this.scene.add
+        .circle(rearX, rearY, 16, 0xef4444, 0.45)
+        .setVisible(false);
+      brakeLightVisual = this.scene.add
+        .circle(rearX, rearY, 6.5, 0xff2222, 1)
+        .setStrokeStyle(1.5, 0xfef08a)
+        .setVisible(false);
+      visualRoot.add([brakeGlowVisual, brakeLightVisual]);
+    }
+
+    // Code-drawn overhead countdown timer for 外卖骑士团 lead entity
+    if (cfg.isBoss && cfg.id === 'knight_boss') {
+      countdownTag = this.scene.add
+        .text(x, y - visualHeight / 2 - 18, '00:55', {
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: '#f3e8ff',
+          backgroundColor: '#581c87',
+          padding: { x: 6, y: 2 },
+        })
+        .setOrigin(0.5)
+        .setDepth(90);
+    }
+
     const slowTag = this.scene.add
       .text(x, y - visualHeight / 2 - 14, '减速!', {
         fontSize: '13px',
@@ -1099,8 +1225,11 @@ export class BikeSpawner {
       bodyRect,
       bodyImage,
       slowTag,
+      countdownTag,
       cargoVisual,
       capeVisual,
+      brakeLightVisual,
+      brakeGlowVisual,
       speechTimer: 0,
       axis,
       orientation,
@@ -1136,6 +1265,10 @@ export class BikeSpawner {
       willUTurn: false,
       hasSwerved: false,
       deliveryCountdownSec: 90,
+      brakeDelayTimer: 0.9,
+      brakeStateTimer: 0,
+      hasBrakeStopped: false,
+      bossCountdownSec: 55,
       cargoType,
       cargoWobblePhase: this.trafficRng.next() * Phaser.Math.TAU,
       cargoDropTimer: 2,
@@ -1247,8 +1380,13 @@ export class BikeSpawner {
       bike.warnTag.setPosition(bike.x, wy);
     }
     if (bike.countdownTag) {
-      const cy = Math.max(96, topY - 40);
+      const cy = bike.config.id === 'knight_boss' ? Math.max(96, topY - 14) : Math.max(96, topY - 40);
       bike.countdownTag.setPosition(bike.x, cy);
+    }
+    if (bike.brakeLightVisual && bike.brakeGlowVisual) {
+      const rearX = bike.orientation === 'left' ? bike.visualWidth * 0.44 : -bike.visualWidth * 0.44;
+      bike.brakeLightVisual.setX(rearX);
+      bike.brakeGlowVisual.setX(rearX);
     }
   }
 
@@ -1379,9 +1517,13 @@ export class BikeSpawner {
       }
     }
 
+    const rushMul = this.events.isRushGreenActive(trafficLight)
+      ? this.tuning.events.rush_green.speedMultiplier
+      : 1;
     const speedMul =
       (bike.slowTimer > 0 ? this.tuning.shout.slowSpeedMultiplier : 1) *
-      bike.checkpointSpeedMul;
+      bike.checkpointSpeedMul *
+      rushMul;
 
     // 1. Handle Checkpoint collective U-turn pause
     if (bike.state === 'checkpoint_pause') {
@@ -1431,11 +1573,21 @@ export class BikeSpawner {
 
     // Boss movement & attacks are orchestrated by BossDirector
     if (bike.config.isBoss) {
+      if (bike.config.id === 'knight_boss' && bike.countdownTag && bike.countdownTag.visible) {
+        bike.bossCountdownSec = Math.max(0, bike.bossCountdownSec - dtSec);
+        const s = Math.ceil(bike.bossCountdownSec);
+        bike.countdownTag.setText(`00:${String(s).padStart(2, '0')}`);
+      }
       return;
     }
 
     if (id === 'raincoat') {
       this.updateRaincoatCape(bike, dtSec);
+    }
+
+    if (id === 'brake_stop') {
+      this.updateBrakeStopBike(bike, dtSec, speedMul);
+      return;
     }
 
     if (id === 'red_light' || bike.state === 'queuing' || bike.state === 'waiting_surge' || bike.state === 'surging') {
@@ -1493,7 +1645,8 @@ export class BikeSpawner {
         ? (bike.config.behavior as NormalBikeBehavior).stopLineBuffer
         : 16;
 
-    if (obeys && trafficLight.isVehicleRed() && !this.events.isCheckpoint()) {
+    const rushActive = this.events.isRushGreenActive(trafficLight);
+    if (obeys && trafficLight.isVehicleRed() && !this.events.isCheckpoint() && !rushActive) {
       if (bike.direction === 1) {
         const stopFrontY = bike.stopY - buffer;
         const myFront = bike.y + halfH;
@@ -1560,6 +1713,13 @@ export class BikeSpawner {
     const beh = this.bikeMap.red_light.behavior as RedLightBikeBehavior;
     const speed = bike.config.speed * speedMul;
 
+    const rushActive = this.events.isRushGreenActive(trafficLight);
+    if (rushActive && (bike.state === 'queuing' || bike.state === 'waiting_surge')) {
+      bike.x = bike.baseX;
+      bike.state = 'surging';
+      bike.warnTag?.setText('抢绿灯!').setVisible(true);
+    }
+
     if (bike.state === 'queuing') {
       bike.y += bike.direction * speed * 0.85 * dtSec;
       const reached =
@@ -1596,6 +1756,77 @@ export class BikeSpawner {
 
     bike.vy = bike.direction * speed;
     bike.y += bike.vy * dtSec;
+  }
+
+  private updateBrakeStopBike(
+    bike: BikeEntity,
+    dtSec: number,
+    speedMul: number,
+  ): void {
+    const beh = bike.config.behavior as BrakeStopBikeBehavior;
+    const baseSpeed = bike.config.speed * speedMul;
+    const setBrakeLight = (on: boolean, pulse = false) => {
+      bike.brakeLightVisual?.setVisible(on);
+      bike.brakeGlowVisual?.setVisible(on);
+      if (on && bike.brakeGlowVisual) {
+        const s = pulse ? 1.0 + Math.abs(Math.sin(this.scene.time.now * 0.025)) * 0.45 : 1.15;
+        bike.brakeGlowVisual.setScale(s);
+      }
+    };
+
+    if (bike.state === 'driving') {
+      setBrakeLight(false);
+      bike.vx = bike.direction * baseSpeed;
+      bike.x += bike.vx * dtSec;
+
+      if (!bike.hasBrakeStopped) {
+        bike.brakeDelayTimer -= dtSec;
+        if (bike.brakeDelayTimer <= 0) {
+          bike.state = 'brake_warn';
+          bike.brakeStateTimer = beh.brakeWarnSec;
+          bike.warnTag?.setText('刹车灯亮!').setVisible(true);
+        }
+      }
+      return;
+    }
+
+    if (bike.state === 'brake_warn') {
+      // Brake light turns on 0.5s BEFORE full stop
+      setBrakeLight(true, true);
+      bike.vx = bike.direction * baseSpeed;
+      bike.x += bike.vx * dtSec;
+      bike.brakeStateTimer -= dtSec;
+      if (bike.brakeStateTimer <= 0) {
+        bike.state = 'brake_stopped';
+        bike.brakeStateTimer = beh.stopDurationSec;
+        bike.vx = 0;
+        bike.warnTag?.setText('急停!').setVisible(true);
+        if (Math.random() < 0.45 && this.globalBubbleCooldown <= 0) {
+          const line = getRiderLine('brake_stop', false, this.routeId);
+          if (line) this.attachSpeechBubble(bike, line, false);
+        }
+      }
+      return;
+    }
+
+    if (bike.state === 'brake_stopped') {
+      setBrakeLight(true, false);
+      bike.vx = 0;
+      bike.brakeStateTimer -= dtSec;
+      if (bike.brakeStateTimer <= 0) {
+        bike.state = 'brake_burst';
+        bike.hasBrakeStopped = true;
+        setBrakeLight(false);
+        bike.warnTag?.setText('猛冲!').setVisible(true);
+        playSfx(this.scene, bike.config.sfx, { volume: 0.42 });
+      }
+      return;
+    }
+
+    // brake_burst: zooms out at burstSpeed (380 px/s)
+    setBrakeLight(false);
+    bike.vx = bike.direction * beh.burstSpeed * speedMul;
+    bike.x += bike.vx * dtSec;
   }
 
   private updateDeliveryBike(
@@ -1645,7 +1876,7 @@ export class BikeSpawner {
         playSfx(this.scene, bike.config.sfx, { volume: 0.45 });
 
         if (Math.random() < 0.4 && this.globalBubbleCooldown <= 0) {
-          const line = getRiderLine('delivery');
+          const line = getRiderLine('delivery', false, this.routeId);
           if (line) this.attachSpeechBubble(bike, line, false);
         }
 
@@ -1757,7 +1988,7 @@ export class BikeSpawner {
         );
         if (dropped) {
           bike.cargoDroppedCount += 1;
-          const line = getRiderLine('cargo');
+          const line = getRiderLine('cargo', false, this.routeId);
           if (line) this.attachSpeechBubble(bike, line, true);
         } else {
           // Retry shortly if spot was blocked

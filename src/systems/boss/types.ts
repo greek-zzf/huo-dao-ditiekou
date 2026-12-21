@@ -24,7 +24,7 @@ export interface BossHitResult {
   hitY: number;
   moveId: number;
   phaseIndex: number;
-  source: 'sweep' | 'drop';
+  source: 'sweep' | 'drop' | 'formation' | 'aimed_dash';
 }
 
 export interface BossMoveContext {
@@ -59,7 +59,7 @@ export interface BossMoveContext {
 
 export interface BossMoveInstance {
   readonly id: number;
-  readonly type: 'sweep' | 'drop';
+  readonly type: 'sweep' | 'drop' | 'formation' | 'aimed_dash';
   readonly phaseIndex: number;
   readonly state: BossMoveState;
   readonly safeZone: BossSafeZone;
@@ -70,6 +70,8 @@ export interface BossMoveInstance {
   isBodyBusy(): boolean;
   hasStartedActive(): boolean;
   hasCrossedMidline(): boolean;
+  hasSecondColumnStarted?(): boolean;
+  widenGap?(widenedGapPx: number): boolean;
   extendTelegraph(extraSec: number): boolean;
   checkPlayerHit(playerBox: Phaser.Geom.Rectangle, ctx: BossMoveContext): BossHitResult | null;
   getAvoidRects(): BubbleAvoidRect[];
@@ -97,6 +99,8 @@ export interface BossRunStats {
   bossMovesTotal: number;
   bossHitsTaken: number;
   bossPhase2Hits: number;
+  bossPhase3Hits: number;
+  bossPhase3Dodged: number;
   bossDefeated: boolean;
 }
 
@@ -109,6 +113,7 @@ export interface BossDirectorCallbacks {
   onFightComplete: (stats: BossRunStats, zeroHitBonus: boolean) => void;
   onCameraLockChange: (locked: boolean) => void;
   onCameraShake: (durationMs: number, intensity: number) => void;
+  onSquadVisibilityChange?: (hideLeadBody: boolean) => void;
 }
 
 export interface BossShoutReactionContext {

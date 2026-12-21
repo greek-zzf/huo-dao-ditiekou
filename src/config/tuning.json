@@ -151,6 +151,14 @@
         "accentColor": "#cbd5e1",
         "label": "停放电鸡",
         "sprite": "obstacle_parked_ebike"
+      },
+      "queue": {
+        "width": 120,
+        "height": 70,
+        "color": "#60a5fa",
+        "accentColor": "#fef3c7",
+        "label": "排队的人",
+        "sprite": "obstacle_queue"
       }
     }
   },
@@ -182,6 +190,23 @@
       "zoneLengthPx": 1500,
       "blockedFraction": 0.5,
       "taperLengthPx": 180
+    },
+    "typhoon": {
+      "durationSec": 14,
+      "gustIntervalSec": 3.0,
+      "gustDurationSec": 1.2,
+      "warnLeadSec": 0.8,
+      "pushSpeedPx": 60,
+      "raincoatSpawnChance": 0.45
+    },
+    "rush_green": {
+      "durationSec": 18,
+      "finalGreenSec": 3.0,
+      "speedMultiplier": 1.4
+    },
+    "locker_full": {
+      "durationSec": 16,
+      "brakeStopSpawnMultiplier": 2.0
     }
   },
   "dialogue": {

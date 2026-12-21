@@ -44,6 +44,7 @@ export class WorldBuilder {
   private bossGateBarrier?: Phaser.GameObjects.Container;
   private bossGateBarRect?: Phaser.GameObjects.Rectangle;
   private bossGateStatusText?: Phaser.GameObjects.Text;
+  private bossGateLockedText = linesConfig.ui.bossGateLocked;
   private bossGateUnlocked = false;
   private constructionOverlay?: Phaser.GameObjects.Graphics;
 
@@ -221,6 +222,20 @@ export class WorldBuilder {
               g.fillRect(wx, yStart + 58, 14, 18);
             }
           }
+          if (seg.bgSprite === 'bg_kjy_1_apartment' && maxW >= 80 && yStart < 200) {
+            const aptLabels = ['公寓楼', '快递柜', '充电桩'];
+            const lbl = aptLabels[Math.floor(bx / 170) % aptLabels.length];
+            this.scene.add
+              .text(bx + maxW / 2, yStart + height - 22, lbl, {
+                fontSize: '12px',
+                fontStyle: 'bold',
+                color: '#e9d5ff',
+                backgroundColor: '#581c87cc',
+                padding: { x: 6, y: 2 },
+              })
+              .setOrigin(0.5)
+              .setDepth(2);
+          }
           bx += maxW + 10;
         }
       };
@@ -270,6 +285,27 @@ export class WorldBuilder {
       g.fillRect(seg.startX, seg.playableBottom - 76, seg.width, 72);
       g.lineStyle(2, 0x93c5fd, 0.5);
       g.lineBetween(seg.startX, seg.playableBottom - 76, seg.endX, seg.playableBottom - 76);
+
+      if (seg.bgSprite === 'bg_kjy_2_breakfast') {
+        const stalls = ['肠粉摊', '包子铺', '豆浆油条', '手抓饼', '粉面馆'];
+        const colors = [0x9a3412, 0x854d0e, 0x166534, 0x7c2d12, 0x581c87];
+        let sIdx = 0;
+        for (let sx = seg.startX + 40; sx < seg.endX - 180; sx += 260) {
+          g.fillStyle(colors[sIdx % colors.length], 0.82);
+          g.fillRect(sx, 96, 180, seg.playableTop - 104);
+          g.lineStyle(2, 0xfbbf24, 0.7);
+          g.strokeRect(sx, 96, 180, seg.playableTop - 104);
+          this.scene.add
+            .text(sx + 90, 96 + (seg.playableTop - 104) / 2, stalls[sIdx % stalls.length], {
+              fontSize: '15px',
+              fontStyle: 'bold',
+              color: '#fef3c7',
+            })
+            .setOrigin(0.5)
+            .setDepth(2);
+          sIdx += 1;
+        }
+      }
     } else if (seg.mechanicType === 'crosswalk' && seg.crosswalk) {
       const cw = seg.crosswalk;
       const roadTotalW =
@@ -354,6 +390,44 @@ export class WorldBuilder {
       for (let x = seg.startX + 20; x < seg.endX - 20; x += 64) {
         g.lineBetween(x, midY, x + 36, midY);
       }
+    } else if (seg.mechanicType === 'lockers') {
+      // Takeout locker banks along the top curb for 南山科技园线第 4 段 placeholder
+      const lockerNames = ['外卖柜 A', '外卖柜 B', '外卖柜 C', '急急送暂存'];
+      let idx = 0;
+      for (let bx = seg.startX + 36; bx < seg.endX - 180; bx += 230) {
+        g.fillStyle(0x581c87, 0.86);
+        g.fillRect(bx, 98, 196, seg.playableTop - 110);
+        g.lineStyle(2, 0xc084fc, 0.85);
+        g.strokeRect(bx, 98, 196, seg.playableTop - 110);
+        // Locker compartment grid
+        g.lineStyle(1, 0xe9d5ff, 0.35);
+        for (let cx = bx + 28; cx < bx + 190; cx += 28) {
+          g.lineBetween(cx, 126, cx, seg.playableTop - 18);
+        }
+        g.lineBetween(bx + 8, 126, bx + 188, 126);
+        g.lineBetween(bx + 8, seg.playableTop - 52, bx + 188, seg.playableTop - 52);
+
+        this.scene.add
+          .text(bx + 98, 112, lockerNames[idx % lockerNames.length], {
+            fontSize: '13px',
+            fontStyle: 'bold',
+            color: '#f3e8ff',
+          })
+          .setOrigin(0.5)
+          .setDepth(2);
+
+        // Lower tech-park curb planter blocks
+        g.fillStyle(0x1f2937, 0.9);
+        g.fillRect(bx, seg.playableBottom + 8, 196, worldH - seg.playableBottom - 18);
+        idx += 1;
+      }
+
+      // Purple/white dashed lane lines
+      g.lineStyle(2, 0xc084fc, 0.4);
+      const midY = (seg.playableTop + seg.playableBottom) / 2;
+      for (let x = seg.startX + 20; x < seg.endX - 20; x += 64) {
+        g.lineBetween(x, midY, x + 36, midY);
+      }
     } else if (seg.mechanicType === 'subway_boss' && seg.bossArena) {
       // Plaza tiles
       g.lineStyle(1, 0x475569, 0.35);
@@ -406,9 +480,9 @@ export class WorldBuilder {
     if (seg.signLocation === 'sign_bike_lane') {
       const signX = seg.startX + 440;
       const signY = seg.playableBottom + 26;
-      const signText = getSignText('sign_bike_lane');
+      const signText = seg.signText ?? getSignText('sign_bike_lane');
       this.scene.add
-        .rectangle(signX, signY, 214, 34, 0x1d4ed8, 0.95)
+        .rectangle(signX, signY, Math.max(214, signText.length * 16 + 32), 34, 0x1d4ed8, 0.95)
         .setStrokeStyle(2, 0xffffff)
         .setDepth(4);
       this.scene.add
@@ -446,15 +520,22 @@ export class WorldBuilder {
           .setDepth(2);
       }
 
-      // Safety island sign from lines.json
+      // Safety island sign from segment override or lines.json
       const signText = getSignText('sign_crosswalk');
       this.scene.add
-        .text(medianStart + cw.medianWidth / 2, seg.playableTop + 26, '深南大道\n安全岛', {
-          fontSize: '18px',
-          fontStyle: 'bold',
-          color: '#facc15',
-          align: 'center',
-        })
+        .text(
+          medianStart + cw.medianWidth / 2,
+          seg.playableTop + 26,
+          seg.crosswalkTitle ?? '深南大道\n安全岛',
+          {
+            fontSize: '18px',
+            fontStyle: 'bold',
+            color: '#facc15',
+            align: 'center',
+            backgroundColor: '#0f172abb',
+            padding: { x: 8, y: 4 },
+          },
+        )
         .setOrigin(0.5, 0)
         .setDepth(4);
 
@@ -517,14 +598,36 @@ export class WorldBuilder {
           .setDepth(6);
       }
 
-      // Boss lock gate barrier (blocks entering gate until 3 Boss sweeps are survived)
+      // Code-drawn metro station sign visible inside the Boss arena (e.g. 科技园站)
+      if (seg.stationLabel) {
+        const signX = this.bossGateX - 18;
+        const signY = seg.playableTop - 56;
+        const badgeText = `🚇 ${seg.stationLabel} · A口`;
+        const badgeW = Math.max(156, badgeText.length * 16 + 24);
+        this.scene.add
+          .rectangle(signX, signY, badgeW, 34, 0x15803d, 0.96)
+          .setStrokeStyle(2.5, 0xf8fafc)
+          .setOrigin(1, 0.5)
+          .setDepth(19);
+        this.scene.add
+          .text(signX - badgeW / 2, signY, badgeText, {
+            fontSize: '15px',
+            fontStyle: 'bold',
+            color: '#ffffff',
+          })
+          .setOrigin(0.5)
+          .setDepth(20);
+      }
+
+      // Boss lock gate barrier (blocks entering gate until all Boss phases are cleared)
+      this.bossGateLockedText = seg.bossGateLockedText ?? linesConfig.ui.bossGateLocked;
       const gateH = seg.playableBottom - seg.playableTop;
       const barrier = this.scene.add.container(this.bossGateX, midY).setDepth(18);
       const barRect = this.scene.add
         .rectangle(0, 0, 16, gateH, 0xef4444, 0.72)
         .setStrokeStyle(2, 0xfef08a);
       const statusText = this.scene.add
-        .text(-16, -gateH / 2 + 26, linesConfig.ui.bossGateLocked, {
+        .text(-16, -gateH / 2 + 26, this.bossGateLockedText, {
           fontSize: '14px',
           fontStyle: 'bold',
           color: '#fef08a',
@@ -542,7 +645,7 @@ export class WorldBuilder {
     // Subtle top/bottom world frame note on Seg 1 start
     if (seg.id === 1) {
       this.scene.add
-        .text(84, (seg.playableTop + seg.playableBottom) / 2, '出租屋\n出发', {
+        .text(84, (seg.playableTop + seg.playableBottom) / 2, seg.startLabel ?? '出租屋\n出发', {
           fontSize: '15px',
           fontStyle: 'bold',
           color: '#cbd5e1',
@@ -769,10 +872,26 @@ export class WorldBuilder {
         const strap = this.scene.add
           .rectangle(0, 0, spec.width - 8, 8, hexToNumber(spec.accentColor));
         container.add(strap);
+      } else if (kind === 'queue') {
+        // Code-drawn placeholder: neat row of 5 stylized people queuing for breakfast
+        body.setFillStyle(0x1e293b, 0.35).setStrokeStyle(1.5, 0x94a3b8);
+        const shirtColors = [0x3b82f6, 0xec4899, 0xf59e0b, 0x10b981, 0x8b5cf6];
+        const count = 5;
+        const stepX = (spec.width - 28) / (count - 1);
+        for (let i = 0; i < count; i++) {
+          const px = -spec.width / 2 + 14 + i * stepX;
+          const torso = this.scene.add
+            .rectangle(px, 6, 16, 28, shirtColors[i % shirtColors.length])
+            .setStrokeStyle(1.5, 0x0f172a);
+          const head = this.scene.add
+            .circle(px, -13, 8, 0xfde68a)
+            .setStrokeStyle(1.5, 0x0f172a);
+          container.add([torso, head]);
+        }
       }
 
       const tag = this.scene.add
-        .text(0, 0, labelOverride ?? spec.label, {
+        .text(0, kind === 'queue' ? spec.height / 2 - 11 : 0, labelOverride ?? spec.label, {
           fontSize: kind === 'shared_bike' || kind === 'parked_ebike' ? '10px' : '11px',
           fontStyle: 'bold',
           color: '#ffffff',
@@ -1183,7 +1302,7 @@ export class WorldBuilder {
     }
     if (this.bossGateStatusText) {
       this.bossGateStatusText
-        .setText(linesConfig.ui.bossGateLocked)
+        .setText(this.bossGateLockedText)
         .setStyle({
           color: '#fef08a',
           backgroundColor: '#7f1d1dee',
@@ -1237,6 +1356,7 @@ export class WorldBuilder {
       construction_barrier: 0.52,
       courier_trike: 0.50,
       dropped_cargo: 0.62,
+      queue: 0.56,
     };
     const scaleXMap: Record<ObstacleKind, number> = {
       shared_bike: 0.86,
@@ -1244,6 +1364,7 @@ export class WorldBuilder {
       construction_barrier: 0.92,
       courier_trike: 0.86,
       dropped_cargo: 0.88,
+      queue: 0.90,
     };
     const w = obs.width * (scaleXMap[obs.kind] ?? 0.88);
     const h = obs.height * (scaleYMap[obs.kind] ?? 0.56);

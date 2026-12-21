@@ -48,4 +48,18 @@ export class TrafficLight {
   public shouldQueueRedLight(queueAheadSec: number): boolean {
     return this.phase === 'pedestrian_red' && this.remainingSec <= queueAheadSec;
   }
+
+  /**
+   * Returns seconds left until pedestrian green ends (includes warning phase).
+   * Returns null when pedestrian light is currently red.
+   */
+  public getRemainingPedestrianGreenSec(): number | null {
+    if (this.phase === 'warning') {
+      return this.remainingSec;
+    }
+    if (this.phase === 'pedestrian_green') {
+      return this.remainingSec + this.durations.warning;
+    }
+    return null;
+  }
 }

@@ -81,6 +81,18 @@ function matchesTitleCondition(condition: TitleCondition, result: RunResult): bo
         result.bossDefeated &&
         result.bossPhase2Hits === 0
       );
+    case 'boss_phase3_all_dodged':
+      return (
+        result.ending === 'on_time' &&
+        result.bossEncountered &&
+        result.bossDefeated &&
+        result.bossPhase3Dodged >= 5 &&
+        result.bossPhase3Hits === 0
+      );
+    case 'no_delivery_hit':
+      return result.ending === 'on_time' && result.deliveryHitsTaken === 0;
+    case 'route_on_time':
+      return result.ending === 'on_time';
     case 'boss_ko':
       return result.ending === 'sick_leave' && result.reachedSegment >= 5;
     case 'last_minute_on_time':
@@ -113,7 +125,13 @@ function matchesTitleCondition(condition: TitleCondition, result: RunResult): bo
  */
 export function resolveTitleForRun(result: RunResult): TitleEntry {
   const sorted = [...titlesConfig.titles]
-    .filter((entry) => entry.allowedEndings.includes(result.ending))
+    .filter((entry) => {
+      if (!entry.allowedEndings.includes(result.ending)) return false;
+      if (entry.routeIds && entry.routeIds.length > 0) {
+        return entry.routeIds.includes(result.routeId);
+      }
+      return true;
+    })
     .sort((a, b) => b.priority - a.priority);
 
   for (const entry of sorted) {
@@ -139,6 +157,9 @@ export function resolveTitleForRun(result: RunResult): TitleEntry {
 function matchesRoastCondition(when: RoastCondition | undefined, result: RunResult): boolean {
   if (!when) return true;
   if (when.endings && !when.endings.includes(result.ending)) return false;
+  if (when.routeIds && when.routeIds.length > 0 && !when.routeIds.includes(result.routeId)) {
+    return false;
+  }
 
   const totalItems = getTotalItemsCollected(result);
   const minutesEarly = getMinutesEarly(result);

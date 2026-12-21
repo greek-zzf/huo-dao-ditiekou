@@ -11,6 +11,7 @@ import { linesConfig } from './LineManager';
 import { planEventFromRng } from './DailyRouteManager';
 import type { PlannedEvent } from './DailyRouteManager';
 import { Rng } from './SeededRandom';
+import type { TrafficLight } from './TrafficLight';
 import type { ConstructionZoneInfo, WorldBuilder } from './WorldBuilder';
 
 export type { PlannedEvent };
@@ -19,6 +20,21 @@ interface RainDrop {
   x: number;
   y: number;
   speedY: number;
+  length: number;
+}
+
+interface TyphoonBag {
+  x: number;
+  y: number;
+  speedX: number;
+  wobblePhase: number;
+  scale: number;
+}
+
+interface WindStreak {
+  x: number;
+  y: number;
+  speedX: number;
   length: number;
 }
 
@@ -53,6 +69,15 @@ export class EventManager {
   private rainSound: ManagedLoopSound | null = null;
 
   private checkpointProp?: Phaser.GameObjects.Container;
+
+  // Typhoon visuals & gust cycle
+  private typhoonElapsedSec = 0;
+  private typhoonGraphics?: Phaser.GameObjects.Graphics;
+  private typhoonOverlay?: Phaser.GameObjects.Rectangle;
+  private typhoonBags: TyphoonBag[] = [];
+  private windStreaks: WindStreak[] = [];
+  private typhoonWarnTag?: Phaser.GameObjects.Text;
+  private currentWindPushX = 0;
 
   private readonly scene: Phaser.Scene;
   private readonly tuning: TuningConfig;
@@ -117,6 +142,8 @@ export class EventManager {
 
     if (this.activeEvent === 'rainstorm') {
       this.updateRainVisuals(dtSec);
+    } else if (this.activeEvent === 'typhoon') {
+      this.updateTyphoon(dtSec);
     }
 
     if (this.activeRemainingSec <= 0) {
@@ -136,9 +163,12 @@ export class EventManager {
     this.world.clearConstructionZone();
     this.constructionZone = null;
 
-    const eventId = EventManager.DEV_EVENT_ORDER[this.devEventCursor];
-    this.devEventCursor =
-      (this.devEventCursor + 1) % EventManager.DEV_EVENT_ORDER.length;
+    const pool =
+      this.routePossibleEvents && this.routePossibleEvents.size > 0
+        ? Array.from(this.routePossibleEvents)
+        : EventManager.DEV_EVENT_ORDER;
+    const eventId = pool[this.devEventCursor % pool.length];
+    this.devEventCursor = (this.devEventCursor + 1) % pool.length;
     this.startEvent(eventId, playerX, playerY, camRight, seg);
     return eventId;
   }
@@ -196,9 +226,125 @@ export class EventManager {
         seg.id,
         blockedSide,
       );
+    } else if (eventId === 'typhoon') {
+      const cfg = this.tuning.events.typhoon;
+      this.activeRemainingSec = cfg.durationSec;
+      this.typhoonElapsedSec = 0;
+      this.currentWindPushX = 0;
+      this.createTyphoonVisuals();
+    } else if (eventId === 'rush_green') {
+      const cfg = this.tuning.events.rush_green;
+      this.activeRemainingSec = cfg.durationSec;
+    } else if (eventId === 'locker_full') {
+      const cfg = this.tuning.events.locker_full;
+      this.activeRemainingSec = cfg.durationSec;
     }
 
     this.callbacks.onEventStart(eventId, meta.title, meta.banner);
+  }
+
+  private createTyphoonVisuals(): void {
+    const { width, height } = this.scene.scale;
+    this.typhoonOverlay = this.scene.add
+      .rectangle(width / 2, height / 2, width, height, 0x1e293b, 0.16)
+      .setScrollFactor(0)
+      .setDepth(82);
+    this.typhoonGraphics = this.scene.add
+      .graphics()
+      .setScrollFactor(0)
+      .setDepth(83);
+    this.typhoonWarnTag = this.scene.add
+      .text(width / 2, 184, '◀◀ 横风来袭！注意站稳 ◀◀', {
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#fef08a',
+        backgroundColor: '#0f172add',
+        padding: { x: 10, y: 4 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(84)
+      .setVisible(false);
+
+    this.typhoonBags = [];
+    for (let i = 0; i < 6; i++) {
+      this.typhoonBags.push({
+        x: width + Math.random() * 240,
+        y: 130 + Math.random() * (height - 200),
+        speedX: Phaser.Math.FloatBetween(320, 480),
+        wobblePhase: Math.random() * Phaser.Math.TAU,
+        scale: Phaser.Math.FloatBetween(0.85, 1.35),
+      });
+    }
+    this.windStreaks = [];
+    for (let i = 0; i < 28; i++) {
+      this.windStreaks.push({
+        x: Math.random() * width,
+        y: 90 + Math.random() * (height - 120),
+        speedX: Phaser.Math.FloatBetween(620, 960),
+        length: Phaser.Math.FloatBetween(42, 95),
+      });
+    }
+  }
+
+  private updateTyphoon(dtSec: number): void {
+    const { width, height } = this.scene.scale;
+    const cfg = this.tuning.events.typhoon;
+    this.typhoonElapsedSec += dtSec;
+
+    // Cycle: [0 .. warnStart] calm, [warnStart .. gustStart] plastic bags warn (0.8s), [gustStart .. interval] wind gust (1.2s)
+    const interval = Math.max(cfg.gustDurationSec + cfg.warnLeadSec + 0.1, cfg.gustIntervalSec);
+    const phaseT = this.typhoonElapsedSec % interval;
+    const gustStart = interval - cfg.gustDurationSec;
+    const warnStart = gustStart - cfg.warnLeadSec;
+
+    const isWarning = phaseT >= warnStart && phaseT < gustStart;
+    const isGusting = phaseT >= gustStart;
+
+    this.currentWindPushX = isGusting ? -cfg.pushSpeedPx : 0;
+    this.typhoonOverlay?.setAlpha(isGusting ? 0.24 : isWarning ? 0.16 : 0.08);
+    this.typhoonWarnTag
+      ?.setText(isGusting ? '◀◀ 强横风吹袭中！ ◀◀' : '塑料袋飘过！横风马上来 ◀')
+      .setColor(isGusting ? '#f87171' : '#fef08a')
+      .setVisible(isWarning || isGusting);
+
+    const g = this.typhoonGraphics;
+    if (!g) return;
+    g.clear();
+
+    // Drifting plastic bags during warning & gust
+    if (isWarning || isGusting) {
+      for (const bag of this.typhoonBags) {
+        bag.x -= bag.speedX * dtSec * (isGusting ? 1.35 : 1.0);
+        bag.wobblePhase += dtSec * 8;
+        const by = bag.y + Math.sin(bag.wobblePhase) * 14;
+        if (bag.x < -60) {
+          bag.x = width + 40 + Math.random() * 140;
+          bag.y = 120 + Math.random() * (height - 190);
+        }
+        const s = 14 * bag.scale;
+        g.fillStyle(0xf8fafc, isGusting ? 0.65 : 0.55);
+        g.lineStyle(1.5, 0x94a3b8, 0.8);
+        g.fillRoundedRect(bag.x - s, by - s * 0.7, s * 2, s * 1.4, 5);
+        g.strokeRoundedRect(bag.x - s, by - s * 0.7, s * 2, s * 1.4, 5);
+        // Little bag handles
+        g.lineBetween(bag.x + s * 0.7, by - s * 0.4, bag.x + s * 1.25, by - s * 0.7);
+        g.lineBetween(bag.x + s * 0.7, by + s * 0.4, bag.x + s * 1.25, by + s * 0.7);
+      }
+    }
+
+    // Wind streaks during gust
+    if (isGusting) {
+      g.lineStyle(2, 0xe2e8f0, 0.48);
+      for (const st of this.windStreaks) {
+        st.x -= st.speedX * dtSec;
+        if (st.x < -st.length - 20) {
+          st.x = width + 20 + Math.random() * 120;
+          st.y = 95 + Math.random() * (height - 125);
+        }
+        g.lineBetween(st.x, st.y, st.x + st.length, st.y + 4);
+      }
+    }
   }
 
   private createRainVisuals(): void {
@@ -315,6 +461,16 @@ export class EventManager {
     } else if (finished === 'checkpoint') {
       this.checkpointProp?.destroy();
       this.checkpointProp = undefined;
+    } else if (finished === 'typhoon') {
+      this.typhoonOverlay?.destroy();
+      this.typhoonOverlay = undefined;
+      this.typhoonGraphics?.destroy();
+      this.typhoonGraphics = undefined;
+      this.typhoonWarnTag?.destroy();
+      this.typhoonWarnTag = undefined;
+      this.typhoonBags = [];
+      this.windStreaks = [];
+      this.currentWindPushX = 0;
     }
 
     this.callbacks.onEventEnd(finished);
@@ -330,6 +486,28 @@ export class EventManager {
 
   public isDeliveryRush(): boolean {
     return this.activeEvent === 'delivery_rush';
+  }
+
+  public isTyphoon(): boolean {
+    return this.activeEvent === 'typhoon';
+  }
+
+  public isLockerFull(): boolean {
+    return this.activeEvent === 'locker_full';
+  }
+
+  public isRushGreen(): boolean {
+    return this.activeEvent === 'rush_green';
+  }
+
+  public isRushGreenActive(trafficLight: TrafficLight): boolean {
+    if (this.activeEvent !== 'rush_green') return false;
+    const rem = trafficLight.getRemainingPedestrianGreenSec();
+    return rem !== null && rem <= this.tuning.events.rush_green.finalGreenSec;
+  }
+
+  public getWindPushX(): number {
+    return this.activeEvent === 'typhoon' ? this.currentWindPushX : 0;
   }
 
   public getConstructionBandAtX(
@@ -352,5 +530,8 @@ export class EventManager {
     stopAndDestroySound(this.rainSound);
     this.rainSound = null;
     this.checkpointProp?.destroy();
+    this.typhoonOverlay?.destroy();
+    this.typhoonGraphics?.destroy();
+    this.typhoonWarnTag?.destroy();
   }
 }

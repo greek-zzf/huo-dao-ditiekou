@@ -92,6 +92,30 @@
     }
   },
   {
+    "id": "brake_stop",
+    "name": "急停车",
+    "speed": 300,
+    "width": 74,
+    "height": 86,
+    "hitboxScale": [0.82, 0.52],
+    "hitboxBottomAligned": true,
+    "hitboxOffsetX": -5,
+    "color": "#9333ea",
+    "accentColor": "#f3e8ff",
+    "warning": "brake_light",
+    "sprite": "bike_delivery",
+    "sfx": "sfx_horn_delivery",
+    "firstSegment": 4,
+    "spawnIntervalMs": 2200,
+    "behavior": {
+      "brakeDelayMinSec": 0.6,
+      "brakeDelayMaxSec": 1.35,
+      "brakeWarnSec": 0.5,
+      "stopDurationSec": 0.8,
+      "burstSpeed": 380
+    }
+  },
+  {
     "id": "red_light",
     "name": "闯红灯电鸡",
     "speed": 265,
@@ -232,6 +256,26 @@
     "accentColor": "#fde047",
     "warning": "dash_line",
     "sprite": "bike_boss",
+    "sfx": "sfx_horn_boss",
+    "firstSegment": 5,
+    "spawnIntervalMs": 0
+  },
+  {
+    "id": "knight_boss",
+    "name": "Boss：外卖骑士团",
+    "isBoss": true,
+    "speed": 600,
+    "width": 74,
+    "height": 86,
+    "hitboxScale": [0.82, 0.52],
+    "hitboxBottomAligned": true,
+    "hitboxOffsetX": -5,
+    "color": "#7e22ce",
+    "accentColor": "#f3e8ff",
+    "warning": "dash_line",
+    "sprite": "bike_knight",
+    "fallbackSprite": "bike_delivery",
+    "fallbackTint": "#b066ff",
     "sfx": "sfx_horn_boss",
     "firstSegment": 5,
     "spawnIntervalMs": 0

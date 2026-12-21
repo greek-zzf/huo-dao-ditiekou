@@ -535,6 +535,12 @@ export function formatDailyTrafficForecast(
       return `${label}：${seg}迎来外卖高峰，急急送全城催单`;
     case 'road_construction':
       return `${label}：${seg}半幅道路施工，行人与电鸡挤一道`;
+    case 'typhoon':
+      return `${label}：${seg}附近预计台风过境，注意横风和雨衣电鸡`;
+    case 'rush_green':
+      return `${label}：${seg}红绿灯最后 3 秒易抢跑，过马路别放松`;
+    case 'locker_full':
+      return `${label}：外卖柜预计爆满，急停车排长队随时刹停`;
     default:
       return `${label}：${seg}路段预计有突发路况，多加小心`;
   }

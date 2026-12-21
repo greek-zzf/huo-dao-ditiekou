@@ -13,28 +13,65 @@ export function getEntriesByLocation(location: LineLocation): LineEntry[] {
   return linesConfig.entries.filter((e) => e.location === location);
 }
 
+function filterByRoute(entries: LineEntry[], routeId?: string): LineEntry[] {
+  if (!routeId) {
+    return entries.filter((e) => !e.routeIds || e.routeIds.length === 0);
+  }
+  const routeScoped = entries.filter((e) => e.routeIds?.includes(routeId));
+  if (routeScoped.length > 0) return routeScoped;
+  return entries.filter((e) => !e.routeIds || e.routeIds.length === 0);
+}
+
 export function getLoadingTip(): string {
   const tips = getEntriesByLocation('loading_tip');
   return pickRandom(tips)?.text ?? '';
 }
 
-export function getPlayerMonologue(): string {
+export function getPlayerMonologue(routeId?: string): string {
   const entries = getEntriesByLocation('player_monologue');
-  return pickRandom(entries)?.text ?? '';
+  const pool = filterByRoute(entries, routeId);
+  return (pickRandom(pool) ?? pickRandom(entries))?.text ?? '';
 }
 
-export function getRiderLine(bikeId: BikeId, isBoss = false): string {
+export function getRiderLine(bikeId: BikeId, isBoss = false, routeId?: string): string {
   if (isBoss) {
     const bossEntries = getEntriesByLocation('boss_line');
-    return pickRandom(bossEntries)?.text ?? '';
+    const exact = bossEntries.filter((e) => e.bikeIds?.includes(bikeId));
+    const scoped = filterByRoute(exact.length > 0 ? exact : bossEntries, routeId);
+    return (pickRandom(scoped) ?? pickRandom(bossEntries))?.text ?? '';
   }
   if (bikeId === 'delivery') {
+    if (routeId) {
+      const routeDeliveryEntries = getEntriesByLocation('rider_line').filter(
+        (e) => e.routeIds?.includes(routeId) && e.bikeIds?.includes('delivery'),
+      );
+      if (routeDeliveryEntries.length > 0) {
+        return pickRandom(routeDeliveryEntries)?.text ?? '';
+      }
+    }
     const delEntries = getEntriesByLocation('delivery_rider_line');
     return pickRandom(delEntries)?.text ?? '';
   }
   const riderEntries = getEntriesByLocation('rider_line');
-  const exact = riderEntries.filter((e) => e.bikeIds?.includes(bikeId));
-  return (pickRandom(exact) ?? pickRandom(riderEntries))?.text ?? '';
+  const exactBike = riderEntries.filter((e) => e.bikeIds?.includes(bikeId));
+  const routeExact = routeId
+    ? exactBike.filter((e) => e.routeIds?.includes(routeId))
+    : exactBike.filter((e) => !e.routeIds || e.routeIds.length === 0);
+  if (routeExact.length > 0) return pickRandom(routeExact)?.text ?? '';
+  if (routeId) {
+    const routeAny = riderEntries.filter(
+      (e) =>
+        e.routeIds?.includes(routeId) &&
+        (!e.bikeIds || e.bikeIds.includes(bikeId)),
+    );
+    if (routeAny.length > 0) return pickRandom(routeAny)?.text ?? '';
+  }
+  const globalExact = exactBike.filter((e) => !e.routeIds || e.routeIds.length === 0);
+  return (
+    pickRandom(globalExact) ??
+    pickRandom(filterByRoute(riderEntries, routeId)) ??
+    pickRandom(riderEntries)
+  )?.text ?? '';
 }
 
 export function getSignText(location: 'sign_crosswalk' | 'sign_bike_lane'): string {

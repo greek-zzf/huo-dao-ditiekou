@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import type {
   BikeConfig,
+  BossAimedDashMoveConfig,
   BossDropBehindConfig,
   BossDropMoveConfig,
+  BossFormationMoveConfig,
   BossSweepMoveConfig,
   RouteBossConfig,
   SegmentRuntime,
@@ -18,7 +20,9 @@ import {
   distancePointToRect,
   pickSafeZoneRect,
 } from './fairness';
+import { AimedDashMove } from './moves/aimed_dash';
 import { DropMove, planDropWaveTargets } from './moves/drop';
+import { FormationMove } from './moves/formation';
 import { SweepMove } from './moves/sweep';
 import { applyBossShoutReaction } from './shoutReactions';
 import type {
@@ -34,7 +38,7 @@ import type {
 } from './types';
 
 interface ActiveSweepTracker {
-  move: SweepMove;
+  move: BossMoveInstance;
   nextSpawned: boolean;
 }
 
@@ -70,6 +74,10 @@ export class BossDirector {
   private dropWaveTimerSec = 0;
   private dropPhaseSettleTimerSec = 0;
   private waitingDropSettle = false;
+  private formationSpawnedCount = 0;
+  private lastFormationTracker: ActiveSweepTracker | null = null;
+  private aimedDashSpawnedCount = 0;
+  private aimedDashLaunchTimerSec = 0;
 
   private nextMoveId = 1;
   private activeMoves: BossMoveInstance[] = [];
@@ -85,6 +93,8 @@ export class BossDirector {
   private readonly movesTotal: number;
   private bossHitsTaken = 0;
   private phase2Hits = 0;
+  private phase3Hits = 0;
+  private phase3Dodged = 0;
 
   // Dev timing metrics
   private fightElapsedSec = 0;
@@ -118,7 +128,13 @@ export class BossDirector {
     let total = 0;
     for (const phase of cfg.phases) {
       for (const mv of phase.moves) {
-        total += mv.type === 'sweep' ? mv.count : mv.waves;
+        if (mv.type === 'sweep' || mv.type === 'aimed_dash') {
+          total += mv.count;
+        } else if (mv.type === 'drop') {
+          total += mv.waves;
+        } else if (mv.type === 'formation') {
+          total += mv.patterns.length;
+        }
       }
     }
     return total;
@@ -162,6 +178,8 @@ export class BossDirector {
       bossMovesTotal: this.movesTotal,
       bossHitsTaken: this.bossHitsTaken,
       bossPhase2Hits: this.phase2Hits,
+      bossPhase3Hits: this.phase3Hits,
+      bossPhase3Dodged: this.phase3Dodged,
       bossDefeated: this.defeated,
     };
   }
@@ -232,6 +250,8 @@ export class BossDirector {
     this.movesDodged = 0;
     this.bossHitsTaken = 0;
     this.phase2Hits = 0;
+    this.phase3Hits = 0;
+    this.phase3Dodged = 0;
     this.emergencyChangfenDropped = false;
     this.pendingPhase3SafeZone = null;
 
@@ -353,6 +373,10 @@ export class BossDirector {
     this.dropWaveTimerSec = 0;
     this.dropPhaseSettleTimerSec = 0;
     this.waitingDropSettle = false;
+    this.formationSpawnedCount = 0;
+    this.lastFormationTracker = null;
+    this.aimedDashSpawnedCount = 0;
+    this.aimedDashLaunchTimerSec = 0;
     this.currentGapSec = 0;
 
     if (!this.segment || !this.bossBike) return;
@@ -361,6 +385,12 @@ export class BossDirector {
       this.completeFight();
       return;
     }
+
+    const firstMoveType = phase.moves[0]?.type;
+    const isSquadMove = firstMoveType === 'formation' || firstMoveType === 'aimed_dash';
+    this.bossBike.visualRoot.setVisible(!isSquadMove);
+    this.bossBike.countdownTag?.setVisible(!isSquadMove);
+    this.callbacks.onSquadVisibilityChange?.(isSquadMove);
 
     const ctx = this.buildContext(playerX, playerY, camLeft, camRight);
     this.spawnCurrentMoveEntryIfNeeded(ctx);
@@ -390,6 +420,11 @@ export class BossDirector {
     this.state = 'transition';
     this.stateTimerSec = this.bossConfig.transitionSec;
     this.currentGapSec = 0;
+
+    // Show the lead Boss body cleanly during transition so phase line & reaction are visible
+    this.bossBike.visualRoot.setVisible(true);
+    this.bossBike.countdownTag?.setVisible(true);
+    this.callbacks.onSquadVisibilityChange?.(false);
 
     this.spawner.attachBossSpeechBubble(this.bossBike, nextPhase.line);
     this.callbacks.onCameraShake(220, 0.008);
@@ -454,11 +489,15 @@ export class BossDirector {
       return;
     }
 
-    // 1. Schedule next sweep / drop wave according to phase rhythm
+    // 1. Schedule next sweep / drop / formation / aimed_dash according to phase rhythm
     if (moveEntry.type === 'sweep') {
       this.tickSweepScheduler(moveEntry, ctx);
     } else if (moveEntry.type === 'drop') {
       this.tickDropScheduler(moveEntry, dtSec, ctx);
+    } else if (moveEntry.type === 'formation') {
+      this.tickFormationScheduler(moveEntry, ctx);
+    } else if (moveEntry.type === 'aimed_dash') {
+      this.tickAimedDashScheduler(moveEntry, dtSec, ctx);
     }
 
     // Keep Boss visibly perched at the far arena edge during non-body phases (e.g. drop rain)
@@ -532,14 +571,26 @@ export class BossDirector {
     }
 
     // 5. Check if current move entry finished
-    const entryDone =
-      moveEntry.type === 'sweep'
-        ? this.sweepSpawnedCount >= moveEntry.count &&
-          this.activeMoves.length === 0 &&
-          this.linkedDrops.length === 0
-        : this.dropWavesSpawned >= moveEntry.waves &&
-          this.activeMoves.length === 0 &&
-          !this.waitingDropSettle;
+    let entryDone = false;
+    if (moveEntry.type === 'sweep') {
+      entryDone =
+        this.sweepSpawnedCount >= moveEntry.count &&
+        this.activeMoves.length === 0 &&
+        this.linkedDrops.length === 0;
+    } else if (moveEntry.type === 'drop') {
+      entryDone =
+        this.dropWavesSpawned >= moveEntry.waves &&
+        this.activeMoves.length === 0 &&
+        !this.waitingDropSettle;
+    } else if (moveEntry.type === 'formation') {
+      entryDone =
+        this.formationSpawnedCount >= moveEntry.patterns.length &&
+        this.activeMoves.length === 0;
+    } else if (moveEntry.type === 'aimed_dash') {
+      entryDone =
+        this.aimedDashSpawnedCount >= moveEntry.count &&
+        this.activeMoves.length === 0;
+    }
 
     if (entryDone) {
       this.phaseMoveEntryIndex += 1;
@@ -548,6 +599,10 @@ export class BossDirector {
       this.dropWavesSpawned = 0;
       this.dropWaveTimerSec = 0;
       this.waitingDropSettle = false;
+      this.formationSpawnedCount = 0;
+      this.lastFormationTracker = null;
+      this.aimedDashSpawnedCount = 0;
+      this.aimedDashLaunchTimerSec = 0;
 
       if (this.phaseMoveEntryIndex >= phase.moves.length) {
         this.advanceAfterPhase(ctx, playerHearts);
@@ -582,6 +637,11 @@ export class BossDirector {
     } else if (entry.type === 'drop') {
       this.spawnDropWave(entry, ctx);
       this.dropWaveTimerSec = entry.waveIntervalSec;
+    } else if (entry.type === 'formation') {
+      this.spawnFormation(entry, ctx);
+    } else if (entry.type === 'aimed_dash') {
+      this.spawnAimedDash(entry, ctx);
+      this.aimedDashLaunchTimerSec = entry.launchIntervalSec;
     }
   }
 
@@ -639,6 +699,108 @@ export class BossDirector {
     });
     this.activeMoves.push(move);
     this.lastSweepTracker = { move, nextSpawned: false };
+  }
+
+  private tickFormationScheduler(
+    entry: BossFormationMoveConfig,
+    ctx: BossMoveContext,
+  ): void {
+    if (this.formationSpawnedCount >= entry.patterns.length) return;
+    const prev = this.lastFormationTracker;
+    if (!prev) {
+      this.spawnFormation(entry, ctx);
+      return;
+    }
+    if (prev.nextSpawned) return;
+
+    const trigger = entry.nextTelegraphAt ?? 'midline';
+    const shouldTelegraphNext =
+      trigger === 'dash_start'
+        ? prev.move.hasStartedActive()
+        : trigger === 'second_column'
+          ? Boolean(prev.move.hasSecondColumnStarted?.() ?? prev.move.hasCrossedMidline())
+          : prev.move.hasCrossedMidline();
+
+    if (shouldTelegraphNext) {
+      prev.nextSpawned = true;
+      this.spawnFormation(entry, ctx);
+    }
+  }
+
+  private spawnFormation(entry: BossFormationMoveConfig, ctx: BossMoveContext): void {
+    const pattern = entry.patterns[this.formationSpawnedCount];
+    if (!pattern) return;
+
+    const moveId = this.nextMoveId++;
+    this.formationSpawnedCount += 1;
+
+    const move = new FormationMove(ctx, {
+      id: moveId,
+      phaseIndex: this.currentPhaseIndex,
+      roundInPhase: this.formationSpawnedCount,
+      totalInPhase: entry.patterns.length,
+      pattern,
+      riderCount: entry.riderCount ?? 5,
+      telegraphSec: entry.telegraphSec,
+      speed: entry.speed,
+      gapPx: entry.gapPx,
+      widenedGapPx: entry.widenedGapPx ?? Math.max(entry.gapPx, 160),
+      secondColumnDelaySec: entry.secondColumnDelaySec ?? 0.7,
+      vOffsetPx: entry.vOffsetPx ?? 54,
+      label: `阶段${this.currentPhaseIndex + 1}-阵型${this.formationSpawnedCount}(${pattern})`,
+    });
+
+    this.logicalMoves.set(moveId, {
+      id: moveId,
+      phaseIndex: this.currentPhaseIndex,
+      hitPlayer: false,
+      sweepDone: false,
+      linkedDropIds: new Set<number>(),
+      resolved: false,
+    });
+    this.activeMoves.push(move);
+    this.lastFormationTracker = { move, nextSpawned: false };
+  }
+
+  private tickAimedDashScheduler(
+    entry: BossAimedDashMoveConfig,
+    dtSec: number,
+    ctx: BossMoveContext,
+  ): void {
+    if (this.aimedDashSpawnedCount >= entry.count) return;
+    this.aimedDashLaunchTimerSec -= dtSec;
+    if (this.aimedDashLaunchTimerSec <= 0) {
+      this.spawnAimedDash(entry, ctx);
+      this.aimedDashLaunchTimerSec += entry.launchIntervalSec;
+    }
+  }
+
+  private spawnAimedDash(entry: BossAimedDashMoveConfig, ctx: BossMoveContext): void {
+    const moveId = this.nextMoveId++;
+    this.aimedDashSpawnedCount += 1;
+    const dir: 1 | -1 = this.aimedDashSpawnedCount % 2 === 1 ? -1 : 1;
+
+    const move = new AimedDashMove(ctx, {
+      id: moveId,
+      phaseIndex: this.currentPhaseIndex,
+      roundInPhase: this.aimedDashSpawnedCount,
+      totalInPhase: entry.count,
+      direction: dir,
+      telegraphSec: entry.telegraphSec,
+      speed: entry.speed,
+      warnLineWidth: entry.warnLineWidth ?? 3,
+      label: `阶段${this.currentPhaseIndex + 1}-点名冲刺${this.aimedDashSpawnedCount}`,
+    });
+
+    this.logicalMoves.set(moveId, {
+      id: moveId,
+      phaseIndex: this.currentPhaseIndex,
+      hitPlayer: false,
+      sweepDone: false,
+      linkedDropIds: new Set<number>(),
+      resolved: false,
+    });
+    this.activeMoves.push(move);
   }
 
   private tickDropScheduler(
@@ -770,6 +932,8 @@ export class BossDirector {
     this.bossHitsTaken += 1;
     if (phaseIndex === 1) {
       this.phase2Hits += 1;
+    } else if (phaseIndex === 2) {
+      this.phase3Hits += 1;
     }
   }
 
@@ -780,6 +944,9 @@ export class BossDirector {
     logical.resolved = true;
     if (!logical.hitPlayer) {
       this.movesDodged += 1;
+      if (logical.phaseIndex === 2) {
+        this.phase3Dodged += 1;
+      }
       this.callbacks.onMoveDodged(logical.id, this.movesDodged, this.movesTotal);
     }
     this.logicalMoves.delete(logical.id);
@@ -793,8 +960,11 @@ export class BossDirector {
     this.bodyOwnerMoveId = null;
 
     if (this.bossBike) {
+      this.bossBike.visualRoot.setVisible(true);
+      this.bossBike.countdownTag?.setVisible(false);
       this.bossBike.state = 'boss_exit';
     }
+    this.callbacks.onSquadVisibilityChange?.(false);
 
     this.world.unlockBossGate();
     this.callbacks.onCameraLockChange(false);
@@ -958,6 +1128,12 @@ export class BossDirector {
     this.movesDodged = 0;
     this.bossHitsTaken = 0;
     this.phase2Hits = 0;
+    this.phase3Hits = 0;
+    this.phase3Dodged = 0;
+    this.formationSpawnedCount = 0;
+    this.lastFormationTracker = null;
+    this.aimedDashSpawnedCount = 0;
+    this.aimedDashLaunchTimerSec = 0;
     this.emergencyChangfenDropped = false;
     this.pendingPhase3SafeZone = null;
     this.fightElapsedSec = 0;
