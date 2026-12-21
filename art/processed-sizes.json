@@ -1,4 +1,16 @@
 {
+  "bg_kjy_1_apartment": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_kjy_2_breakfast": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_kjy_4_lockers": {
+    "w": 1280,
+    "h": 720
+  },
   "bg_seg1_village": {
     "w": 1280,
     "h": 720
@@ -33,6 +45,10 @@
   },
   "bike_dj": {
     "w": 73,
+    "h": 86
+  },
+  "bike_knight": {
+    "w": 74,
     "h": 86
   },
   "bike_normal": {
@@ -126,6 +142,10 @@
   "obstacle_parked_ebike": {
     "w": 56,
     "h": 52
+  },
+  "obstacle_queue": {
+    "w": 124,
+    "h": 70
   },
   "obstacle_shared_bike": {
     "w": 60,

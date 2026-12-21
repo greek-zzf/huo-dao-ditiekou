@@ -31,6 +31,9 @@ BG_KEYS = {
     "bg_seg3_crosswalk",
     "bg_seg4_huaqiangbei",
     "bg_seg5_subway",
+    "bg_kjy_1_apartment",
+    "bg_kjy_2_breakfast",
+    "bg_kjy_4_lockers",
 }
 
 # Perspective tile straightening for backgrounds whose floor tiles slant outward from center.
@@ -62,6 +65,7 @@ TARGET_GAME_HEIGHTS: dict[str, int] = {
     "bike_raincoat": 86,
     "bike_cargo": 222,
     "bike_boss": 164,
+    "bike_knight": 86,
     # Vertical bikes (dedicated _down / _up sprites)
     "bike_normal_down": 86,
     "bike_normal_up": 86,
@@ -81,6 +85,7 @@ TARGET_GAME_HEIGHTS: dict[str, int] = {
     "obstacle_dropped_cargo": 46,
     "obstacle_barrier": 70,
     "obstacle_courier_trike": 88,
+    "obstacle_queue": 70,
     # World props
     "prop_checkpoint": 88,
     "prop_subway_gate": 180,
@@ -95,6 +100,7 @@ TARGET_GAME_HEIGHTS: dict[str, int] = {
 INTERIOR_HOLE_ZONES: dict[str, list[tuple[float, float, float, float]]] = {
     "bike_normal": [(0.0, 0.44, 1.0, 1.0)],
     "bike_delivery": [(0.0, 0.44, 1.0, 1.0)],
+    "bike_knight": [(0.0, 0.44, 1.0, 1.0)],
     "bike_sidewalk": [(0.0, 0.46, 1.0, 1.0)],
     "bike_wrong_way": [(0.0, 0.46, 1.0, 1.0)],
     "bike_dj": [(0.0, 0.48, 1.0, 1.0)],
@@ -120,6 +126,7 @@ INTERIOR_HOLE_ZONES: dict[str, list[tuple[float, float, float, float]]] = {
     "obstacle_barrier": [(0.0, 0.32, 1.0, 1.0)],
     "obstacle_parked_ebike": [(0.0, 0.35, 1.0, 1.0)],
     "obstacle_courier_trike": [(0.0, 0.52, 1.0, 1.0)],
+    "obstacle_queue": [(0.0, 0.50, 1.0, 1.0)],
     "item_helmet": [(0.15, 0.55, 0.85, 1.0)],
     "prop_checkpoint": [(0.0, 0.30, 1.0, 1.0)],
     "player": [(0.0, 0.55, 1.0, 1.0)],
