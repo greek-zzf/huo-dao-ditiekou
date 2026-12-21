@@ -1187,6 +1187,8 @@ export class GameScene extends Phaser.Scene {
     this.touchShoutLabel = shoutLabel;
 
     container.add([sprintBtn, sprintLabel, shoutBtn, shoutLabel]);
+    // Children must also ignore the camera, or their tap areas drift away once the road scrolls
+    container.list.forEach((child) => (child as Phaser.GameObjects.Arc).setScrollFactor(0));
 
     sprintBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       this.touchSprintHeld = true;
@@ -1320,6 +1322,7 @@ export class GameScene extends Phaser.Scene {
     const barL = this.add.rectangle(-5, 0, 5, 14, 0xe2e8f0);
     const barR = this.add.rectangle(5, 0, 5, 14, 0xe2e8f0);
     btn.add([bg, barL, barR]);
+    [bg, barL, barR].forEach((child) => child.setScrollFactor(0));
     bg.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => bg.setFillStyle(0x334155, 0.95));
     bg.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => bg.setFillStyle(0x1e293b, 0.92));
     bg.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.pauseGame());
