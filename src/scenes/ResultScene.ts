@@ -588,6 +588,11 @@ export class ResultScene extends Phaser.Scene {
     const secW = 166;
     const secH = 42;
     const secGap = 18;
+    // Secondary actions share one neutral grey outline style so only 保存图片 / 再来一局 carry color
+    const SECONDARY_FILL = 0x1e293b;
+    const SECONDARY_HOVER = 0x334155;
+    const SECONDARY_STROKE = 0x64748b;
+    const SECONDARY_TEXT = '#e2e8f0';
     const makeSecondaryBtn = (
       x: number,
       label: string,
@@ -624,10 +629,10 @@ export class ResultScene extends Phaser.Scene {
     makeSecondaryBtn(
       leftCenterX - secW - secGap,
       '复制链接',
-      0x0ea5e9,
-      0x38bdf8,
-      0xbae6fd,
-      '#082f49',
+      SECONDARY_FILL,
+      SECONDARY_HOVER,
+      SECONDARY_STROKE,
+      SECONDARY_TEXT,
       () => {
         void handleCopyLink();
       },
@@ -635,19 +640,19 @@ export class ResultScene extends Phaser.Scene {
     makeSecondaryBtn(
       leftCenterX,
       '关注作者',
-      0xf43f5e,
-      0xfb7185,
-      0xfecdd3,
-      '#ffffff',
+      SECONDARY_FILL,
+      SECONDARY_HOVER,
+      SECONDARY_STROKE,
+      SECONDARY_TEXT,
       handleFollowAuthor,
     );
     makeSecondaryBtn(
       leftCenterX + secW + secGap,
       '返回标题',
-      0x334155,
-      0x475569,
-      0x64748b,
-      '#f8fafc',
+      SECONDARY_FILL,
+      SECONDARY_HOVER,
+      SECONDARY_STROKE,
+      SECONDARY_TEXT,
       goTitle,
     );
 
