@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { enterMobileFullscreen, isTouchDevice } from '../systems/TouchSupport';
 import rawTuning from '../config/tuning.json';
 import rawBikes from '../config/bikes.json';
 import type { BikeConfig, RouteConfig, RunContext, TuningConfig } from '../types';
@@ -777,12 +778,20 @@ export class TitleScene extends Phaser.Scene {
     const ctrlGrid = document.createElement('div');
     ctrlGrid.style.cssText =
       'display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;margin-bottom:16px;';
-    const controls: Array<[string, string]> = [
-      ['WASD / 方向键', '八方向移动（手机左半屏拖动）'],
-      ['Shift', '冲刺（耗体力，松开自动回复）'],
-      ['空格', `喊话“${tuning.shout.label}”，减速附近电鸡`],
-      ['R / H / M', '重开 / 碰撞框调试 / 静音开关'],
-    ];
+    const controls: Array<[string, string]> = isTouchDevice()
+      ? [
+          ['左半屏拖动', '八方向移动，拖得越远走得越快'],
+          ['按住「冲刺」', '冲刺（耗体力，松开自动回复）'],
+          ['点「喊话」', `喊“${tuning.shout.label}”，减速附近电鸡`],
+          ['右上角 ⏸', '暂停 / 重新开始 / 回到标题'],
+        ]
+      : [
+          ['WASD / 方向键', '八方向移动（手机左半屏拖动）'],
+          ['Shift', '冲刺（耗体力，松开自动回复）'],
+          ['空格', `喊话“${tuning.shout.label}”，减速附近电鸡`],
+          ['Esc / P', '暂停'],
+          ['R / M', '重开 / 静音开关'],
+        ];
     for (const [key, desc] of controls) {
       const card = document.createElement('div');
       card.style.cssText =
@@ -950,6 +959,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private launchRouteWithProgress(targetContext: RunContext): void {
+    enterMobileFullscreen(this);
     const targetRoute = getRouteById(targetContext.routeId);
     if (isRouteAssetsLoaded(this, targetRoute)) {
       this.scene.start('GameScene', targetContext);

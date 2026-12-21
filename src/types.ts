@@ -87,6 +87,7 @@ export interface LinesConfig {
     titleSubtitle: string;
     loadingText: string;
     shoutTutorial: string;
+    shoutTutorialTouch: string;
     bossGateLocked: string;
     bossGateOpen: string;
   };

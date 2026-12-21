@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { enterMobileFullscreen, isTouchDevice } from '../systems/TouchSupport';
 import rawTuning from '../config/tuning.json';
 import type { EndingType, RunContext, RunResult, TitleEntry, TuningConfig } from '../types';
 import { formatGameClock } from '../types';
@@ -548,6 +549,7 @@ export class ResultScene extends Phaser.Scene {
         mode: this.result.mode,
         isChallenge: this.result.isChallenge,
       };
+      enterMobileFullscreen(this);
       this.scene.start('GameScene', nextContext);
     };
 
@@ -567,7 +569,7 @@ export class ResultScene extends Phaser.Scene {
       this,
       leftCenterX,
       replayY,
-      '再来一局 (R)',
+      isTouchDevice() ? '再来一局' : '再来一局 (R)',
       {
         fontSize: '23px',
         color: '#052e16',
