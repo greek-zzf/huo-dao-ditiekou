@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { isTouchDevice } from './TouchSupport';
 import rawTuning from '../config/tuning.json';
 import rawBikes from '../config/bikes.json';
 import rawRoutes from '../config/routes.json';
@@ -237,14 +238,15 @@ export function attachMuteToggleUI(
 
   container.add([bg, label]);
 
+  const touch = isTouchDevice();
   const refresh = () => {
     const muted = isAudioMuted();
     if (muted) {
       bg.setFillStyle(0x7f1d1d, 0.92).setStrokeStyle(1.5, 0xf87171);
-      label.setText('🔇 已静音 [M]').setColor('#fecaca');
+      label.setText(touch ? '🔇 已静音' : '🔇 已静音 [M]').setColor('#fecaca');
     } else {
       bg.setFillStyle(0x14532d, 0.90).setStrokeStyle(1.5, 0x4ade80);
-      label.setText('🔊 音效开 [M]').setColor('#bbf7d0');
+      label.setText(touch ? '🔊 音效开' : '🔊 音效开 [M]').setColor('#bbf7d0');
     }
   };
 

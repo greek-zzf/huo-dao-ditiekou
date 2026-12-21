@@ -21,6 +21,7 @@ import {
 } from '../systems/AssetManager';
 import { setWeChatBannerVisible } from '../systems/ChallengeManager';
 import { addText } from '../systems/TextStyle';
+import { isTouchDevice, tryVibrate } from '../systems/TouchSupport';
 import {
   createRunContext,
   createTodayDailyContext,
@@ -54,6 +55,27 @@ interface WasdKeys {
   S: Phaser.Input.Keyboard.Key;
   D: Phaser.Input.Keyboard.Key;
 }
+
+/** On-screen touch control layout, in game pixels (1280×720 canvas). */
+const TOUCH_UI = {
+  stickHomeX: 200,
+  stickHomeBottom: 170,
+  stickRadius: 66,
+  knobRadius: 30,
+  deadZonePx: 6,
+  deadZoneRatio: 0.12,
+  fullSpeedRatio: 0.7,
+  stickZoneWidthRatio: 0.55,
+  stickZoneTop: 96,
+  buttonRadius: 64,
+  sprintRight: 240,
+  sprintBottom: 100,
+  shoutRight: 92,
+  shoutBottom: 158,
+  pauseX: 1030,
+  pauseY: 27,
+  hintMaxSec: 6,
+} as const;
 
 export class GameScene extends Phaser.Scene {
   private runContext!: RunContext;
@@ -163,6 +185,18 @@ export class GameScene extends Phaser.Scene {
   private touchStickBase?: Phaser.GameObjects.Arc;
   private touchStickKnob?: Phaser.GameObjects.Arc;
   private touchButtonsContainer?: Phaser.GameObjects.Container;
+  private touchShoutBtn?: Phaser.GameObjects.Arc;
+  private touchShoutLabel?: Phaser.GameObjects.Text;
+  private touchSprintBtn?: Phaser.GameObjects.Arc;
+  private touchStickHint?: Phaser.GameObjects.Container;
+  private controlsHintText?: Phaser.GameObjects.Text;
+  private tutorialText?: Phaser.GameObjects.Text;
+
+  // Pause (button / Esc / P / leaving the tab or app)
+  private isPaused = false;
+  private pauseButton?: Phaser.GameObjects.Container;
+  private pauseOverlayEl?: HTMLDivElement;
+  private pauseKeyListener?: (e: KeyboardEvent) => void;
 
   // HUD elements
   private heartsText!: Phaser.GameObjects.Text;
@@ -370,7 +404,12 @@ export class GameScene extends Phaser.Scene {
       this.spawner.destroyAll();
       this.eventManager.destroyAll();
       this.world.destroyAll();
+      this.removePauseOverlay();
+      this.game.events.off(Phaser.Core.Events.HIDDEN, this.onGameHidden, this);
+      this.game.events.off(Phaser.Core.Events.BLUR, this.onGameHidden, this);
     });
+    this.game.events.on(Phaser.Core.Events.HIDDEN, this.onGameHidden, this);
+    this.game.events.on(Phaser.Core.Events.BLUR, this.onGameHidden, this);
   }
 
   private initReducedMotion(): void {
@@ -519,6 +558,7 @@ export class GameScene extends Phaser.Scene {
     this.touchVecY = 0;
     this.touchSprintHeld = false;
     this.touchSprintPointerId = null;
+    this.isPaused = false;
   }
 
   private createPlayer(): void {
@@ -792,7 +832,7 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
 
-    addText(this, width - 20, 50, 'WASD 移动 · Shift 冲刺 · 空格 喊话 · R 重开 · H 框 · M 静音', {
+    this.controlsHintText = addText(this, width - 20, 50, 'WASD 移动 · Shift 冲刺 · 空格 喊话 · Esc 暂停 · R 重开 · M 静音', {
       fontSize: '12px',
       color: '#94a3b8',
     })
@@ -862,6 +902,7 @@ export class GameScene extends Phaser.Scene {
       color: '#fef08a',
     }).setOrigin(0.5);
     this.tutorialBanner.add([tutBg, tutText]);
+    this.tutorialText = tutText;
   }
 
   private showEventBanner(text: string): void {
@@ -921,6 +962,10 @@ export class GameScene extends Phaser.Scene {
     kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'R', () => {
       this.scene.restart(this.runContext);
     });
+
+    // While paused the scene's own keyboard is frozen; the overlay listens on window instead.
+    kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'ESC', () => this.pauseGame());
+    kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'P', () => this.pauseGame());
 
     kb.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'H', () => {
       this.showDebugHitbox = !this.showDebugHitbox;
@@ -1067,56 +1112,86 @@ export class GameScene extends Phaser.Scene {
 
   private setupTouchControls(): void {
     const { width, height } = this.scale;
-    const isTouch = Boolean(this.sys.game.device.input.touch);
-    this.touchActive = isTouch;
+    const t = TOUCH_UI;
 
     this.touchStickBase = this.add
-      .circle(160, height - 140, 56, 0x0f172a, 0.45)
-      .setStrokeStyle(2, 0x94a3b8, 0.7)
+      .circle(t.stickHomeX, height - t.stickHomeBottom, t.stickRadius, 0x0f172a, 0.45)
+      .setStrokeStyle(3, 0x94a3b8, 0.75)
       .setScrollFactor(0)
       .setDepth(120)
       .setVisible(false);
     this.touchStickKnob = this.add
-      .circle(160, height - 140, 24, 0x38bdf8, 0.75)
+      .circle(t.stickHomeX, height - t.stickHomeBottom, t.knobRadius, 0x38bdf8, 0.8)
       .setScrollFactor(0)
       .setDepth(121)
       .setVisible(false);
 
+    // Resting hint so first-time players see where the thumb goes; hides on first drag
+    const hint = this.add
+      .container(t.stickHomeX, height - t.stickHomeBottom)
+      .setScrollFactor(0)
+      .setDepth(119)
+      .setVisible(false);
+    const hintRing = this.add
+      .circle(0, 0, t.stickRadius, 0x0f172a, 0.28)
+      .setStrokeStyle(3, 0xe2e8f0, 0.55);
+    const hintKnob = this.add.circle(0, 0, t.knobRadius, 0xe2e8f0, 0.35);
+    const hintLabel = addText(this, 0, -t.stickRadius - 22, '按住拖动 · 移动', {
+      fontSize: '22px',
+      color: '#f8fafc',
+    }).setOrigin(0.5);
+    hint.add([hintRing, hintKnob, hintLabel]);
+    this.touchStickHint = hint;
+    this.tweens.add({
+      targets: hintKnob,
+      x: { from: -18, to: 18 },
+      duration: 900,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.InOut',
+    });
+
     const container = this.add.container(0, 0).setScrollFactor(0).setDepth(120);
     this.touchButtonsContainer = container;
 
+    const sprintX = width - t.sprintRight;
+    const sprintY = height - t.sprintBottom;
     const sprintBtn = this.add
-      .circle(width - 216, height - 98, 54, 0x0ea5e9, 0.72)
-      .setStrokeStyle(3, 0xbae6fd)
+      .circle(sprintX, sprintY, t.buttonRadius, 0x0ea5e9, 0.72)
+      .setStrokeStyle(4, 0xbae6fd)
       .setInteractive();
-    const sprintLabel = addText(this, width - 216, height - 98, '冲刺', {
-      fontSize: '21px',
+    const sprintLabel = addText(this, sprintX, sprintY, '冲刺', {
+      fontSize: '26px',
       color: '#ffffff',
     }).setOrigin(0.5);
+    this.touchSprintBtn = sprintBtn;
 
+    const shoutX = width - t.shoutRight;
+    const shoutY = height - t.shoutBottom;
     const shoutBtn = this.add
-      .circle(width - 86, height - 126, 54, 0xeab308, 0.80)
-      .setStrokeStyle(3, 0xfef08a)
+      .circle(shoutX, shoutY, t.buttonRadius, 0xeab308, 0.82)
+      .setStrokeStyle(4, 0xfef08a)
       .setInteractive();
     const shoutLabel = addText(
       this,
-      width - 86,
-      height - 126,
+      shoutX,
+      shoutY,
       '喊话',
       {
-        fontSize: '21px',
+        fontSize: '26px',
         color: '#1e293b',
       },
       { outline: false, shadow: false },
     ).setOrigin(0.5);
+    this.touchShoutBtn = shoutBtn;
+    this.touchShoutLabel = shoutLabel;
 
     container.add([sprintBtn, sprintLabel, shoutBtn, shoutLabel]);
-    container.setVisible(isTouch);
 
     sprintBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       this.touchSprintHeld = true;
       this.touchSprintPointerId = pointer.id;
-      sprintBtn.setScale(0.94);
+      sprintBtn.setScale(0.92);
     });
     const releaseSprint = (pointer: Phaser.Input.Pointer) => {
       if (this.touchSprintPointerId !== null && pointer.id !== this.touchSprintPointerId) return;
@@ -1128,18 +1203,22 @@ export class GameScene extends Phaser.Scene {
     this.input.on(Phaser.Input.Events.POINTER_UP, releaseSprint);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, releaseSprint);
     shoutBtn.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => {
-      shoutBtn.setScale(0.94);
+      shoutBtn.setScale(0.92);
       this.tryShout();
       this.time.delayedCall(120, () => shoutBtn.setScale(1));
     });
 
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (pointer.wasTouch && !this.touchActive) {
-        this.touchActive = true;
-        this.touchButtonsContainer?.setVisible(true);
+        this.setTouchMode(true);
       }
-      if (!this.touchActive) return;
-      if (pointer.x < width * 0.55 && this.touchMovePointerId === null) {
+      if (!this.touchActive || this.isPaused) return;
+      // Left part of the screen below the HUD strip is the floating stick zone
+      if (
+        pointer.x < width * t.stickZoneWidthRatio &&
+        pointer.y > t.stickZoneTop &&
+        this.touchMovePointerId === null
+      ) {
         this.touchMovePointerId = pointer.id;
         this.touchOriginX = pointer.x;
         this.touchOriginY = pointer.y;
@@ -1147,42 +1226,234 @@ export class GameScene extends Phaser.Scene {
         this.touchVecY = 0;
         this.touchStickBase?.setPosition(pointer.x, pointer.y).setVisible(true);
         this.touchStickKnob?.setPosition(pointer.x, pointer.y).setVisible(true);
+        this.touchStickHint?.setVisible(false);
       }
     });
 
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
       if (pointer.id !== this.touchMovePointerId) return;
-      const maxDist = 56;
-      const dx = pointer.x - this.touchOriginX;
-      const dy = pointer.y - this.touchOriginY;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 4) {
-        const clamped = Math.min(dist, maxDist);
+      const maxDist = t.stickRadius;
+      let dx = pointer.x - this.touchOriginX;
+      let dy = pointer.y - this.touchOriginY;
+      let dist = Math.hypot(dx, dy);
+      // Stick base follows the thumb when it slides past the rim, so direction changes stay short
+      if (dist > maxDist) {
+        const pull = dist - maxDist;
+        this.touchOriginX += (dx / dist) * pull;
+        this.touchOriginY += (dy / dist) * pull;
+        this.touchStickBase?.setPosition(this.touchOriginX, this.touchOriginY);
+        dx = pointer.x - this.touchOriginX;
+        dy = pointer.y - this.touchOriginY;
+        dist = maxDist;
+      }
+      if (dist > t.deadZonePx) {
         const nx = dx / dist;
         const ny = dy / dist;
-        this.touchVecX = nx * (clamped / maxDist);
-        this.touchVecY = ny * (clamped / maxDist);
-        this.touchStickKnob?.setPosition(
-          this.touchOriginX + nx * clamped,
-          this.touchOriginY + ny * clamped,
+        // Full speed from ~70% travel; small nudges still allow slow precise steps
+        const travel = dist / maxDist;
+        const strength = Phaser.Math.Clamp(
+          (travel - t.deadZoneRatio) / (t.fullSpeedRatio - t.deadZoneRatio),
+          0.25,
+          1,
         );
+        this.touchVecX = nx * strength;
+        this.touchVecY = ny * strength;
+        this.touchStickKnob?.setPosition(this.touchOriginX + dx, this.touchOriginY + dy);
       } else {
         this.touchVecX = 0;
         this.touchVecY = 0;
+        this.touchStickKnob?.setPosition(this.touchOriginX, this.touchOriginY);
       }
     });
 
     const releaseStick = (pointer: Phaser.Input.Pointer) => {
       if (pointer.id !== this.touchMovePointerId) return;
-      this.touchMovePointerId = null;
-      this.touchVecX = 0;
-      this.touchVecY = 0;
-      this.touchStickBase?.setVisible(false);
-      this.touchStickKnob?.setVisible(false);
+      this.releaseTouchStick();
     };
 
     this.input.on(Phaser.Input.Events.POINTER_UP, releaseStick);
     this.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, releaseStick);
+
+    this.createPauseButton();
+    this.setTouchMode(isTouchDevice());
+  }
+
+  /** Switch HUD copy and on-screen controls between keyboard and touch layouts. */
+  private setTouchMode(on: boolean): void {
+    this.touchActive = on;
+    this.touchButtonsContainer?.setVisible(on);
+    this.touchStickHint?.setVisible(on && !this.isFinished && this.elapsedRealSec < TOUCH_UI.hintMaxSec);
+    this.controlsHintText?.setVisible(!on);
+    this.tutorialText?.setText(on ? linesConfig.ui.shoutTutorialTouch : linesConfig.ui.shoutTutorial);
+    if (this.pauseButton) {
+      this.pauseButton.setScale(on ? 1.25 : 1);
+    }
+  }
+
+  private releaseTouchStick(): void {
+    this.touchMovePointerId = null;
+    this.touchVecX = 0;
+    this.touchVecY = 0;
+    this.touchStickBase?.setVisible(false);
+    this.touchStickKnob?.setVisible(false);
+  }
+
+  /** Per-frame touch UI state: shout button dims during cooldown, the stick hint times out. */
+  private updateTouchUi(): void {
+    if (!this.touchActive) return;
+    const ready = this.shoutCooldown <= 0;
+    this.touchShoutBtn?.setAlpha(ready ? 1 : 0.4);
+    this.touchShoutLabel?.setAlpha(ready ? 1 : 0.55);
+    if (this.touchStickHint?.visible && this.elapsedRealSec >= TOUCH_UI.hintMaxSec) {
+      this.touchStickHint.setVisible(false);
+    }
+  }
+
+  private createPauseButton(): void {
+    const x = TOUCH_UI.pauseX;
+    const y = TOUCH_UI.pauseY;
+    const btn = this.add.container(x, y).setScrollFactor(0).setDepth(112);
+    const bg = this.add
+      .rectangle(0, 0, 44, 30, 0x1e293b, 0.92)
+      .setStrokeStyle(1.5, 0x94a3b8)
+      .setInteractive({ useHandCursor: true });
+    const barL = this.add.rectangle(-5, 0, 5, 14, 0xe2e8f0);
+    const barR = this.add.rectangle(5, 0, 5, 14, 0xe2e8f0);
+    btn.add([bg, barL, barR]);
+    bg.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => bg.setFillStyle(0x334155, 0.95));
+    bg.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => bg.setFillStyle(0x1e293b, 0.92));
+    bg.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => this.pauseGame());
+    this.pauseButton = btn;
+  }
+
+  private onGameHidden(): void {
+    this.pauseGame();
+  }
+
+  private pauseGame(): void {
+    if (this.isPaused || this.isFinished || !this.scene.isActive()) return;
+    this.isPaused = true;
+    this.releaseTouchStick();
+    this.touchSprintHeld = false;
+    this.touchSprintPointerId = null;
+    this.touchSprintBtn?.setScale(1);
+    this.input.keyboard?.resetKeys();
+    this.sound.pauseAll();
+    this.showPauseOverlay();
+    this.scene.pause();
+  }
+
+  private resumeGame(): void {
+    if (!this.isPaused) return;
+    this.removePauseOverlay();
+    this.isPaused = false;
+    this.input.keyboard?.resetKeys();
+    this.scene.resume();
+    this.sound.resumeAll();
+  }
+
+  private leavePausedRun(target: 'restart' | 'title'): void {
+    this.removePauseOverlay();
+    this.isPaused = false;
+    this.sound.resumeAll();
+    if (target === 'restart') {
+      this.scene.restart(this.runContext);
+    } else {
+      this.scene.start('TitleScene');
+    }
+  }
+
+  private showPauseOverlay(): void {
+    this.removePauseOverlay();
+    const overlay = document.createElement('div');
+    overlay.id = 'pause-overlay';
+    overlay.style.cssText = [
+      'position:fixed',
+      'inset:0',
+      'z-index:10010',
+      'background:rgba(15,23,42,0.78)',
+      'display:flex',
+      'align-items:center',
+      'justify-content:center',
+      'padding:16px',
+      'font-family:inherit',
+      'touch-action:manipulation',
+    ].join(';');
+
+    const panel = document.createElement('div');
+    panel.style.cssText = [
+      'width:min(86vw,360px)',
+      'background:#1e293b',
+      'border:3px solid #fde047',
+      'border-radius:18px',
+      'padding:18px 20px 20px',
+      'color:#f8fafc',
+      'text-align:center',
+      'box-shadow:0 18px 46px rgba(0,0,0,0.58)',
+      'display:flex',
+      'flex-direction:column',
+      'gap:10px',
+    ].join(';');
+
+    const title = document.createElement('div');
+    title.textContent = '暂停中';
+    title.style.cssText = 'font-size:28px;color:#fde047;';
+    const sub = document.createElement('div');
+    sub.textContent = `${formatGameClock(this.gameSeconds)} · 电鸡也在等红灯`;
+    sub.style.cssText = 'font-size:14px;color:#94a3b8;margin-bottom:4px;';
+    panel.append(title, sub);
+
+    const makeBtn = (label: string, primary: boolean, onClick: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.style.cssText = [
+        'width:100%',
+        'min-height:48px',
+        'border-radius:12px',
+        'font-family:inherit',
+        'font-size:20px',
+        'cursor:pointer',
+        primary
+          ? 'background:#facc15;color:#1e293b;border:3px solid #fef08a'
+          : 'background:#1e293b;color:#e2e8f0;border:2px solid #64748b',
+      ].join(';');
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        onClick();
+      });
+      return b;
+    };
+    panel.append(
+      makeBtn('继续通勤', true, () => this.resumeGame()),
+      makeBtn('重新开始', false, () => this.leavePausedRun('restart')),
+      makeBtn('回到标题', false, () => this.leavePausedRun('title')),
+    );
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+    this.pauseOverlayEl = overlay;
+
+    this.pauseKeyListener = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === 'p' || e.key === 'P' || e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        this.resumeGame();
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault();
+        this.leavePausedRun('restart');
+      }
+    };
+    window.addEventListener('keydown', this.pauseKeyListener);
+  }
+
+  private removePauseOverlay(): void {
+    if (this.pauseKeyListener) {
+      window.removeEventListener('keydown', this.pauseKeyListener);
+      this.pauseKeyListener = undefined;
+    }
+    this.pauseOverlayEl?.remove();
+    this.pauseOverlayEl = undefined;
+    document.getElementById('pause-overlay')?.remove();
   }
 
   public update(_time: number, deltaMs: number): void {
@@ -1272,6 +1543,7 @@ export class GameScene extends Phaser.Scene {
     if (this.shoutCooldown > 0) {
       this.shoutCooldown = Math.max(0, this.shoutCooldown - dtSec);
     }
+    this.updateTouchUi();
 
     // 4. Update player movement, buffs, obstacles, monologues
     this.updatePlayer(dtSec, simDeltaMs);
@@ -1922,6 +2194,7 @@ export class GameScene extends Phaser.Scene {
     }
     onHeartLost?.();
     playSfx(this, 'sfx_hit', { volume: 0.75 });
+    tryVibrate(60);
 
     // Immediately swap to hit expression so the hitstop freeze frame shows impact clearly
     if (this.playerImage && hasTexture(this, tuning.player.hitSprite)) {
