@@ -15,6 +15,34 @@ import { getSignText, linesConfig } from './LineManager';
 import { addText } from './TextStyle';
 import { Rng } from './SeededRandom';
 
+type TransitionPropKey =
+  | 'prop_lamp_post'
+  | 'prop_street_tree'
+  | 'prop_fence'
+  | 'prop_sign_post';
+
+type GroundDecalKind = 'curb_ramp' | 'crosswalk_stripes' | 'manhole';
+
+interface SeamPlan {
+  topProp: TransitionPropKey;
+  bottomProp: TransitionPropKey;
+  groundDecal: GroundDecalKind;
+  signPlacement: 'top' | 'bottom' | 'extra_top';
+  signText: string;
+}
+
+const SEAM_HALF_WIDTH = 80;
+const TOP_HUD_HEIGHT = 84;
+const COMMERCIAL_MECHANICS = new Set<string>(['huaqiangbei', 'lockers', 'stalls', 'market']);
+
+const TRANSITION_PROP_SPECS: Record<TransitionPropKey, { width: number; height: number }> = {
+  // Logical 1x sizes (0.5x of the 2x asset spec in docs/next-version-plan.md)
+  prop_lamp_post: { width: 40, height: 180 },
+  prop_street_tree: { width: 110, height: 150 },
+  prop_fence: { width: 160, height: 80 },
+  prop_sign_post: { width: 100, height: 110 },
+};
+
 export interface SignalLampPair {
   pedLamp: Phaser.GameObjects.Arc;
   vehLamp: Phaser.GameObjects.Arc;
@@ -51,6 +79,7 @@ export class WorldBuilder {
 
   private nextObstacleId = 1;
   private nextPickupId = 1;
+  private readonly seamTextureKeys: string[] = [];
 
   private readonly scene: Phaser.Scene;
   private readonly tuning: TuningConfig;
@@ -153,8 +182,13 @@ export class WorldBuilder {
       } else {
         this.drawSegmentGreybox(seg, worldH);
       }
+    }
 
-      // Always render interactive / structural markers (traffic lights, road signs, segment banners, subway gate)
+    // Smooth crossfades, flat ground decals, non-colliding transition props & road signs at every junction
+    this.buildSegmentSeams(worldH);
+
+    // Always render interactive / structural markers (traffic lights, road signs, subway gate)
+    for (const seg of this.segments) {
       this.drawSegmentLandmarks(seg, worldH);
     }
 
@@ -446,25 +480,432 @@ export class WorldBuilder {
         g.fillRect(this.finishX, y, 14, Math.min(tile, seg.playableBottom - y));
       }
     }
+  }
 
-    // Segment transition marker on road
-    if (seg.id > 1) {
-      g.lineStyle(4, 0xf8fafc, 0.35);
-      g.lineBetween(seg.startX, seg.playableTop, seg.startX, seg.playableBottom);
+  private resolveSeamPlan(curr: SegmentRuntime, next: SegmentRuntime): SeamPlan {
+    const nextLabel = next.shortName || next.name;
+    const aheadText = `前方：${nextLabel}`;
+
+    if (next.mechanicType === 'subway_boss') {
+      return {
+        topProp: 'prop_sign_post',
+        bottomProp: 'prop_street_tree',
+        groundDecal: 'curb_ramp',
+        signPlacement: 'top',
+        signText: '地铁站 →',
+      };
+    }
+
+    if (curr.mechanicType === 'village_alley' && next.mechanicType === 'sidewalk') {
+      return {
+        topProp: 'prop_fence',
+        bottomProp: 'prop_street_tree',
+        groundDecal: 'curb_ramp',
+        signPlacement: 'extra_top',
+        signText: aheadText,
+      };
+    }
+
+    if (curr.mechanicType === 'sidewalk' && next.mechanicType === 'crosswalk') {
+      return {
+        topProp: 'prop_lamp_post',
+        bottomProp: 'prop_sign_post',
+        groundDecal: 'crosswalk_stripes',
+        signPlacement: 'bottom',
+        signText: aheadText,
+      };
+    }
+
+    if (curr.mechanicType === 'crosswalk' && COMMERCIAL_MECHANICS.has(next.mechanicType)) {
+      return {
+        topProp: 'prop_street_tree',
+        bottomProp: 'prop_lamp_post',
+        groundDecal: 'manhole',
+        signPlacement: 'extra_top',
+        signText: aheadText,
+      };
+    }
+
+    return {
+      topProp: 'prop_lamp_post',
+      bottomProp: 'prop_street_tree',
+      groundDecal: 'curb_ramp',
+      signPlacement: 'extra_top',
+      signText: aheadText,
+    };
+  }
+
+  private buildSegmentSeams(worldH: number): void {
+    for (let i = 0; i < this.segments.length - 1; i++) {
+      const curr = this.segments[i];
+      const next = this.segments[i + 1];
+      const boundaryX = curr.endX;
+      const safeTop = Math.min(curr.playableTop, next.playableTop);
+      const safeBottom = Math.max(curr.playableBottom, next.playableBottom);
+      const plan = this.resolveSeamPlan(curr, next);
+
+      // 1. 160px gradient crossfade (±80px around boundary)
+      this.drawSeamBackgroundBlend(curr, next, boundaryX, worldH);
+
+      // 2. Flat ground decal inside walkable zone (zero collision)
+      this.drawSeamGroundDecal(plan.groundDecal, boundaryX, safeTop, safeBottom);
+
+      // 3. Non-walkable transition props (zero collision)
+      const topFootY = Math.max(TOP_HUD_HEIGHT + 40, safeTop - 4);
+      const bottomFootY = worldH - 4;
+      const topBandH = Math.max(64, topFootY - TOP_HUD_HEIGHT);
+      const bottomBandH = Math.max(64, bottomFootY - safeBottom - 2);
+
+      if (plan.signPlacement === 'extra_top') {
+        const topSpec = TRANSITION_PROP_SPECS[plan.topProp];
+        const signSpec = TRANSITION_PROP_SPECS.prop_sign_post;
+        const propOffset = Math.max(58, (topSpec.width + signSpec.width) / 2 * 0.65);
+        this.placeTransitionProp(plan.topProp, boundaryX - propOffset * 0.55, topFootY, topBandH, 'top');
+        this.placeTransitionProp('prop_sign_post', boundaryX + propOffset * 0.72, topFootY, topBandH, 'top', plan.signText);
+      } else {
+        this.placeTransitionProp(
+          plan.topProp,
+          boundaryX,
+          topFootY,
+          topBandH,
+          'top',
+          plan.signPlacement === 'top' ? plan.signText : undefined,
+        );
+      }
+
+      this.placeTransitionProp(
+        plan.bottomProp,
+        boundaryX,
+        bottomFootY,
+        bottomBandH,
+        'bottom',
+        plan.signPlacement === 'bottom' ? plan.signText : undefined,
+      );
     }
   }
 
-  private drawSegmentLandmarks(seg: SegmentRuntime, worldH: number): void {
-    // Ground segment milestone header at start of each segment
-    const headerY =
-      seg.mechanicType === 'subway_boss' ? seg.playableTop - 32 : seg.playableTop + 12;
-    addText(this.scene, seg.startX + 24, headerY, `${seg.name}  ·  ${seg.sceneDesc}`, {
-      fontSize: '14px',
-      color: '#e2e8f0',
-      backgroundColor: '#0f172acc',
-      padding: { x: 8, y: 4 },
-    }).setDepth(19);
+  private renderSegmentStripToCanvas(
+    seg: SegmentRuntime,
+    startOffsetInSeg: number,
+    width: number,
+    height: number,
+  ): HTMLCanvasElement | null {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
 
+    if (hasTexture(this.scene, seg.bgSprite)) {
+      const source = this.scene.textures.get(seg.bgSprite).getSourceImage() as
+        | HTMLImageElement
+        | HTMLCanvasElement
+        | ImageBitmap
+        | null;
+      const texW = source ? (source.width as number) : 0;
+      const texH = source ? (source.height as number) : 0;
+      if (source && texW > 0 && texH > 0) {
+        let u = ((startOffsetInSeg % texW) + texW) % texW;
+        let dx = 0;
+        while (dx < width) {
+          const drawW = Math.min(texW - u, width - dx);
+          ctx.drawImage(source, u, 0, drawW, Math.min(texH, height), dx, 0, drawW, height);
+          dx += drawW;
+          u = 0;
+        }
+        return canvas;
+      }
+    }
+
+    // Greybox fallback strip so missing-texture segments also blend smoothly
+    ctx.fillStyle = seg.sidewalkColor;
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = seg.roadColor;
+    ctx.fillRect(0, seg.playableTop, width, seg.playableBottom - seg.playableTop);
+    ctx.fillStyle = seg.accentColor;
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(0, seg.playableTop - 1, width, 3);
+    ctx.fillRect(0, seg.playableBottom - 2, width, 3);
+    ctx.globalAlpha = 1;
+    return canvas;
+  }
+
+  private drawSeamBackgroundBlend(
+    curr: SegmentRuntime,
+    next: SegmentRuntime,
+    boundaryX: number,
+    worldH: number,
+  ): void {
+    const seamW = SEAM_HALF_WIDTH * 2;
+    const key = `seam_blend_${curr.id}_${next.id}`;
+    if (this.scene.textures.exists(key)) {
+      this.scene.textures.remove(key);
+    }
+
+    const canvasTex = this.scene.textures.createCanvas(key, seamW, worldH);
+    if (!canvasTex) return;
+    this.seamTextureKeys.push(key);
+
+    const ctx = canvasTex.getContext();
+    if (!ctx) return;
+    ctx.clearRect(0, 0, seamW, worldH);
+
+    // Left half [0, SEAM_HALF_WIDTH): overlay `next` fading from 0 -> 0.5 over opaque `curr`
+    const nextStrip = this.renderSegmentStripToCanvas(next, -SEAM_HALF_WIDTH, SEAM_HALF_WIDTH, worldH);
+    if (nextStrip) {
+      const nCtx = nextStrip.getContext('2d');
+      if (nCtx) {
+        const grad = nCtx.createLinearGradient(0, 0, SEAM_HALF_WIDTH, 0);
+        // Smoothstep half-curve: u in [0, 1] maps to t = u * 0.5 eased smoothly at u=0
+        grad.addColorStop(0.0, 'rgba(0,0,0,0)');
+        grad.addColorStop(0.25, 'rgba(0,0,0,0.06)');
+        grad.addColorStop(0.5, 'rgba(0,0,0,0.18)');
+        grad.addColorStop(0.75, 'rgba(0,0,0,0.34)');
+        grad.addColorStop(1.0, 'rgba(0,0,0,0.5)');
+        nCtx.globalCompositeOperation = 'destination-in';
+        nCtx.fillStyle = grad;
+        nCtx.fillRect(0, 0, SEAM_HALF_WIDTH, worldH);
+      }
+      ctx.drawImage(nextStrip, 0, 0);
+    }
+
+    // Right half [SEAM_HALF_WIDTH, seamW): overlay `curr` fading from 0.5 -> 0 over opaque `next`
+    const currStrip = this.renderSegmentStripToCanvas(curr, curr.width, SEAM_HALF_WIDTH, worldH);
+    if (currStrip) {
+      const cCtx = currStrip.getContext('2d');
+      if (cCtx) {
+        const grad = cCtx.createLinearGradient(0, 0, SEAM_HALF_WIDTH, 0);
+        grad.addColorStop(0.0, 'rgba(0,0,0,0.5)');
+        grad.addColorStop(0.25, 'rgba(0,0,0,0.34)');
+        grad.addColorStop(0.5, 'rgba(0,0,0,0.18)');
+        grad.addColorStop(0.75, 'rgba(0,0,0,0.06)');
+        grad.addColorStop(1.0, 'rgba(0,0,0,0)');
+        cCtx.globalCompositeOperation = 'destination-in';
+        cCtx.fillStyle = grad;
+        cCtx.fillRect(0, 0, SEAM_HALF_WIDTH, worldH);
+      }
+      ctx.drawImage(currStrip, SEAM_HALF_WIDTH, 0);
+    }
+
+    canvasTex.refresh();
+    this.scene.add
+      .image(boundaryX - SEAM_HALF_WIDTH, 0, key)
+      .setOrigin(0, 0)
+      .setDepth(0.4);
+  }
+
+  private drawSeamGroundDecal(
+    decal: GroundDecalKind,
+    boundaryX: number,
+    safeTop: number,
+    safeBottom: number,
+  ): void {
+    const g = this.scene.add.graphics().setDepth(0.8);
+    const roadH = Math.max(80, safeBottom - safeTop);
+
+    if (decal === 'curb_ramp') {
+      // Flat sloped concrete curb transition strip (no border line cut, purely horizontal ground bevel)
+      const rampW = 54;
+      const left = boundaryX - rampW / 2;
+      g.fillStyle(0x94a3b8, 0.28);
+      g.fillRect(left, safeTop + 2, rampW, roadH - 4);
+      g.fillStyle(0xe2e8f0, 0.18);
+      g.fillRect(left + 4, safeTop + 2, 10, roadH - 4);
+      g.fillStyle(0x334155, 0.22);
+      g.fillRect(left + rampW - 10, safeTop + 2, 8, roadH - 4);
+      // Subtle tactile ridges along ramp
+      g.lineStyle(2, 0x0f172a, 0.2);
+      for (let y = safeTop + 18; y < safeBottom - 12; y += 26) {
+        g.lineBetween(left + 12, y, left + rampW - 12, y);
+      }
+    } else if (decal === 'crosswalk_stripes') {
+      // Flat zebra bars bridging sidewalk into crosswalk
+      const stripeW = 56;
+      const stripeH = 20;
+      const gap = 38;
+      for (let y = safeTop + 16; y < safeBottom - stripeH - 8; y += gap) {
+        g.fillStyle(0x0f172a, 0.22);
+        g.fillRoundedRect(boundaryX - stripeW / 2 + 2, y + 2, stripeW, stripeH, 3);
+        g.fillStyle(0xf8fafc, 0.68);
+        g.fillRoundedRect(boundaryX - stripeW / 2, y, stripeW, stripeH, 3);
+      }
+    } else if (decal === 'manhole') {
+      // Flat round cast-iron manhole covers placed cleanly on the road surface
+      const ys = [safeTop + roadH * 0.24, safeTop + roadH * 0.54, safeTop + roadH * 0.82];
+      const xOffsets = [-12, 18, -6];
+      ys.forEach((my, idx) => {
+        const mx = boundaryX + xOffsets[idx % xOffsets.length];
+        g.fillStyle(0x334155, 0.72);
+        g.fillEllipse(mx, my, 46, 28);
+        g.lineStyle(2.5, 0x0f172a, 0.72);
+        g.strokeEllipse(mx, my, 46, 28);
+        g.lineStyle(1.5, 0x64748b, 0.65);
+        g.strokeEllipse(mx, my, 32, 18);
+        g.lineBetween(mx - 12, my - 4, mx + 12, my - 4);
+        g.lineBetween(mx - 12, my + 4, mx + 12, my + 4);
+      });
+    }
+  }
+
+  private placeTransitionProp(
+    key: TransitionPropKey,
+    x: number,
+    footY: number,
+    availableHeight: number,
+    side: 'top' | 'bottom',
+    signText?: string,
+  ): void {
+    const spec = TRANSITION_PROP_SPECS[key];
+    // Preserve aspect ratio while keeping props strictly inside non-walkable zones (and below top HUD)
+    const scale = Math.min(1, Math.max(0.45, availableHeight / spec.height));
+    const dispW = Math.round(spec.width * scale);
+    const dispH = Math.round(spec.height * scale);
+
+    // Decorative only: strictly non-colliding, never added to this.obstacles
+    const depth = side === 'top' ? 17 : 38;
+    const container = this.scene.add.container(x, footY).setDepth(depth);
+
+    if (hasTexture(this.scene, key)) {
+      const img = this.scene.add
+        .image(0, 0, key)
+        .setOrigin(0.5, 1)
+        .setDisplaySize(dispW, dispH);
+      container.add(img);
+    } else {
+      this.buildTransitionPropPlaceholder(container, key, dispW, dispH);
+    }
+
+    if (key === 'prop_sign_post' && signText) {
+      const fontSizePx = dispW >= 90 ? 13 : 12;
+      const boardCenterY = -dispH * 0.66;
+      const label = addText(
+        this.scene,
+        0,
+        boardCenterY,
+        signText,
+        {
+          fontSize: `${fontSizePx}px`,
+          color: '#f8fafc',
+          stroke: '#052e16',
+          strokeThickness: 2,
+          align: 'center',
+        },
+        { shadow: false },
+      ).setOrigin(0.5);
+
+      const maxBoardW = dispW - 10;
+      if (label.width > maxBoardW) {
+        const shrink = Math.max(0.76, maxBoardW / label.width);
+        label.setScale(shrink);
+      }
+      container.add(label);
+    }
+  }
+
+  private buildTransitionPropPlaceholder(
+    container: Phaser.GameObjects.Container,
+    key: TransitionPropKey,
+    w: number,
+    h: number,
+  ): void {
+    const g = this.scene.add.graphics();
+    const outline = 0x0f172a;
+
+    if (key === 'prop_lamp_post') {
+      const poleW = Math.max(6, Math.round(w * 0.28));
+      // Base plate
+      g.fillStyle(0x334155, 1);
+      g.fillRoundedRect(-w * 0.36, -10, w * 0.72, 10, 3);
+      g.lineStyle(2, outline, 1);
+      g.strokeRoundedRect(-w * 0.36, -10, w * 0.72, 10, 3);
+      // Pole
+      g.fillStyle(0x475569, 1);
+      g.fillRect(-poleW / 2, -h + 16, poleW, h - 22);
+      g.strokeRect(-poleW / 2, -h + 16, poleW, h - 22);
+      // Lamp head & warm glow
+      g.fillStyle(0x1e293b, 1);
+      g.fillRoundedRect(-w * 0.45, -h, w * 0.9, 18, 6);
+      g.strokeRoundedRect(-w * 0.45, -h, w * 0.9, 18, 6);
+      g.fillStyle(0xfef08a, 0.92);
+      g.fillEllipse(0, -h + 14, w * 0.56, 8);
+    } else if (key === 'prop_street_tree') {
+      // Square concrete tree pit
+      const pitW = w * 0.68;
+      const pitH = Math.max(18, h * 0.2);
+      g.fillStyle(0x94a3b8, 1);
+      g.fillRoundedRect(-pitW / 2, -pitH, pitW, pitH, 4);
+      g.lineStyle(2.5, outline, 1);
+      g.strokeRoundedRect(-pitW / 2, -pitH, pitW, pitH, 4);
+      g.fillStyle(0x78350f, 0.85);
+      g.fillRect(-pitW * 0.36, -pitH + 4, pitW * 0.72, pitH - 8);
+      // Trunk
+      const trunkW = Math.max(12, w * 0.16);
+      g.fillStyle(0x92400e, 1);
+      g.fillRect(-trunkW / 2, -h * 0.56, trunkW, h * 0.5);
+      g.strokeRect(-trunkW / 2, -h * 0.56, trunkW, h * 0.5);
+      // Canopy puffs
+      g.fillStyle(0x22c55e, 1);
+      g.fillCircle(0, -h * 0.66, w * 0.34);
+      g.fillCircle(-w * 0.22, -h * 0.54, w * 0.24);
+      g.fillCircle(w * 0.22, -h * 0.54, w * 0.24);
+      g.lineStyle(3, outline, 1);
+      g.strokeCircle(0, -h * 0.66, w * 0.34);
+      g.strokeCircle(-w * 0.22, -h * 0.54, w * 0.24);
+      g.strokeCircle(w * 0.22, -h * 0.54, w * 0.24);
+      // Inner foliage fill to soften overlapping stroke arcs
+      g.fillStyle(0x4ade80, 0.9);
+      g.fillCircle(-w * 0.06, -h * 0.7, w * 0.24);
+      g.fillStyle(0x22c55e, 1);
+      g.fillCircle(0, -h * 0.56, w * 0.26);
+    } else if (key === 'prop_fence') {
+      // Blue-and-white striped construction fence (no text)
+      const panelH = h * 0.74;
+      const topY = -panelH - 10;
+      // Legs
+      g.fillStyle(0x334155, 1);
+      g.fillRect(-w * 0.42, -14, 12, 14);
+      g.fillRect(w * 0.42 - 12, -14, 12, 14);
+      // Panel base
+      g.fillStyle(0x2563eb, 1);
+      g.fillRoundedRect(-w / 2, topY, w, panelH, 4);
+      // White vertical stripes
+      g.fillStyle(0xf8fafc, 1);
+      const stripeCount = 4;
+      const stripeW = w / (stripeCount * 2);
+      for (let s = 0; s < stripeCount; s++) {
+        g.fillRect(-w / 2 + (s * 2 + 1) * stripeW, topY + 4, stripeW, panelH - 8);
+      }
+      g.lineStyle(3, outline, 1);
+      g.strokeRoundedRect(-w / 2, topY, w, panelH, 4);
+      g.strokeRect(-w * 0.42, -14, 12, 14);
+      g.strokeRect(w * 0.42 - 12, -14, 12, 14);
+    } else if (key === 'prop_sign_post') {
+      const postW = Math.max(8, Math.round(w * 0.1));
+      const boardH = Math.round(h * 0.48);
+      const boardTop = -h * 0.9;
+      // Base
+      g.fillStyle(0x475569, 1);
+      g.fillRoundedRect(-w * 0.22, -8, w * 0.44, 8, 3);
+      g.lineStyle(2, outline, 1);
+      g.strokeRoundedRect(-w * 0.22, -8, w * 0.44, 8, 3);
+      // Vertical post
+      g.fillStyle(0x94a3b8, 1);
+      g.fillRect(-postW / 2, boardTop + boardH - 2, postW, -boardTop - boardH - 2);
+      g.strokeRect(-postW / 2, boardTop + boardH - 2, postW, -boardTop - boardH - 2);
+      // Blank green rectangular signboard
+      g.fillStyle(0x15803d, 1);
+      g.fillRoundedRect(-w / 2, boardTop, w, boardH, 6);
+      g.lineStyle(3, outline, 1);
+      g.strokeRoundedRect(-w / 2, boardTop, w, boardH, 6);
+      g.lineStyle(2, 0xf8fafc, 0.95);
+      g.strokeRoundedRect(-w / 2 + 4, boardTop + 4, w - 8, boardH - 8, 4);
+    }
+
+    container.add(g);
+  }
+
+  private drawSegmentLandmarks(seg: SegmentRuntime, worldH: number): void {
     if (seg.signLocation === 'sign_bike_lane') {
       const signX = seg.startX + 440;
       const signY = seg.playableBottom + 26;
@@ -1396,6 +1837,12 @@ export class WorldBuilder {
   public destroyAll(): void {
     this.constructionOverlay?.destroy();
     this.constructionOverlay = undefined;
+    for (const key of this.seamTextureKeys) {
+      if (this.scene.textures.exists(key)) {
+        this.scene.textures.remove(key);
+      }
+    }
+    this.seamTextureKeys.length = 0;
     for (const obs of this.obstacles) {
       obs.visual.destroy();
     }
