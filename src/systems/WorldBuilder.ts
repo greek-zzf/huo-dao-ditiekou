@@ -12,6 +12,7 @@ import type {
 import { depthFromFootY, hexToNumber } from '../types';
 import { hasTexture, playSfx } from './AssetManager';
 import { getSignText, linesConfig } from './LineManager';
+import { addText } from './TextStyle';
 import { Rng } from './SeededRandom';
 
 export interface SignalLampPair {
@@ -225,14 +226,12 @@ export class WorldBuilder {
           if (seg.bgSprite === 'bg_kjy_1_apartment' && maxW >= 80 && yStart < 200) {
             const aptLabels = ['公寓楼', '快递柜', '充电桩'];
             const lbl = aptLabels[Math.floor(bx / 170) % aptLabels.length];
-            this.scene.add
-              .text(bx + maxW / 2, yStart + height - 22, lbl, {
-                fontSize: '12px',
-                fontStyle: 'bold',
-                color: '#e9d5ff',
-                backgroundColor: '#581c87cc',
-                padding: { x: 6, y: 2 },
-              })
+            addText(this.scene, bx + maxW / 2, yStart + height - 22, lbl, {
+              fontSize: '12px',
+              color: '#e9d5ff',
+              backgroundColor: '#581c87cc',
+              padding: { x: 6, y: 2 },
+            })
               .setOrigin(0.5)
               .setDepth(2);
           }
@@ -245,18 +244,16 @@ export class WorldBuilder {
 
       // Alley corner chevrons
       for (const cx of seg.alleyCornerXs) {
-        this.scene.add
-          .text(cx, seg.playableTop - 16, '▼ 拐角', {
-            fontSize: '12px',
-            color: '#94a3b8',
-          })
+        addText(this.scene, cx, seg.playableTop - 16, '▼ 拐角', {
+          fontSize: '12px',
+          color: '#94a3b8',
+        })
           .setOrigin(0.5)
           .setDepth(2);
-        this.scene.add
-          .text(cx, seg.playableBottom + 16, '▲ 拐角', {
-            fontSize: '12px',
-            color: '#94a3b8',
-          })
+        addText(this.scene, cx, seg.playableBottom + 16, '▲ 拐角', {
+          fontSize: '12px',
+          color: '#94a3b8',
+        })
           .setOrigin(0.5)
           .setDepth(2);
       }
@@ -295,12 +292,10 @@ export class WorldBuilder {
           g.fillRect(sx, 96, 180, seg.playableTop - 104);
           g.lineStyle(2, 0xfbbf24, 0.7);
           g.strokeRect(sx, 96, 180, seg.playableTop - 104);
-          this.scene.add
-            .text(sx + 90, 96 + (seg.playableTop - 104) / 2, stalls[sIdx % stalls.length], {
-              fontSize: '15px',
-              fontStyle: 'bold',
-              color: '#fef3c7',
-            })
+          addText(this.scene, sx + 90, 96 + (seg.playableTop - 104) / 2, stalls[sIdx % stalls.length], {
+            fontSize: '15px',
+            color: '#fef3c7',
+          })
             .setOrigin(0.5)
             .setDepth(2);
           sIdx += 1;
@@ -370,12 +365,10 @@ export class WorldBuilder {
         g.fillRect(bx, 90, 190, seg.playableTop - 98);
         g.lineStyle(2, 0xf59e0b, 0.55);
         g.strokeRect(bx, 90, 190, seg.playableTop - 98);
-        this.scene.add
-          .text(bx + 95, 90 + (seg.playableTop - 98) / 2, boothLabels[idx % boothLabels.length], {
-            fontSize: '14px',
-            fontStyle: 'bold',
-            color: '#fef3c7',
-          })
+        addText(this.scene, bx + 95, 90 + (seg.playableTop - 98) / 2, boothLabels[idx % boothLabels.length], {
+          fontSize: '14px',
+          color: '#fef3c7',
+        })
           .setOrigin(0.5)
           .setDepth(2);
 
@@ -407,12 +400,10 @@ export class WorldBuilder {
         g.lineBetween(bx + 8, 126, bx + 188, 126);
         g.lineBetween(bx + 8, seg.playableTop - 52, bx + 188, seg.playableTop - 52);
 
-        this.scene.add
-          .text(bx + 98, 112, lockerNames[idx % lockerNames.length], {
-            fontSize: '13px',
-            fontStyle: 'bold',
-            color: '#f3e8ff',
-          })
+        addText(this.scene, bx + 98, 112, lockerNames[idx % lockerNames.length], {
+          fontSize: '13px',
+          color: '#f3e8ff',
+        })
           .setOrigin(0.5)
           .setDepth(2);
 
@@ -467,15 +458,12 @@ export class WorldBuilder {
     // Ground segment milestone header at start of each segment
     const headerY =
       seg.mechanicType === 'subway_boss' ? seg.playableTop - 32 : seg.playableTop + 12;
-    this.scene.add
-      .text(seg.startX + 24, headerY, `${seg.name}  ·  ${seg.sceneDesc}`, {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#e2e8f0',
-        backgroundColor: '#0f172acc',
-        padding: { x: 8, y: 4 },
-      })
-      .setDepth(19);
+    addText(this.scene, seg.startX + 24, headerY, `${seg.name}  ·  ${seg.sceneDesc}`, {
+      fontSize: '14px',
+      color: '#e2e8f0',
+      backgroundColor: '#0f172acc',
+      padding: { x: 8, y: 4 },
+    }).setDepth(19);
 
     if (seg.signLocation === 'sign_bike_lane') {
       const signX = seg.startX + 440;
@@ -485,12 +473,10 @@ export class WorldBuilder {
         .rectangle(signX, signY, Math.max(214, signText.length * 16 + 32), 34, 0x1d4ed8, 0.95)
         .setStrokeStyle(2, 0xffffff)
         .setDepth(4);
-      this.scene.add
-        .text(signX, signY, signText, {
-          fontSize: '14px',
-          fontStyle: 'bold',
-          color: '#ffffff',
-        })
+      addText(this.scene, signX, signY, signText, {
+        fontSize: '14px',
+        color: '#ffffff',
+      })
         .setOrigin(0.5)
         .setDepth(5);
     }
@@ -511,43 +497,39 @@ export class WorldBuilder {
         const arrow = lane.direction === 1 ? '▼' : '▲';
         const arrowY =
           lane.direction === 1 ? seg.playableTop - 32 : seg.playableBottom + 32;
-        this.scene.add
-          .text(lane.centerX, arrowY, arrow, {
-            fontSize: '18px',
-            color: '#64748b',
-          })
+        addText(this.scene, lane.centerX, arrowY, arrow, {
+          fontSize: '18px',
+          color: '#64748b',
+        })
           .setOrigin(0.5)
           .setDepth(2);
       }
 
       // Safety island sign from segment override or lines.json
       const signText = getSignText('sign_crosswalk');
-      this.scene.add
-        .text(
-          medianStart + cw.medianWidth / 2,
-          seg.playableTop + 26,
-          seg.crosswalkTitle ?? '深南大道\n安全岛',
-          {
-            fontSize: '18px',
-            fontStyle: 'bold',
-            color: '#facc15',
-            align: 'center',
-            backgroundColor: '#0f172abb',
-            padding: { x: 8, y: 4 },
-          },
-        )
+      addText(
+        this.scene,
+        medianStart + cw.medianWidth / 2,
+        seg.playableTop + 26,
+        seg.crosswalkTitle ?? '深南大道\n安全岛',
+        {
+          fontSize: '18px',
+          color: '#facc15',
+          align: 'center',
+          backgroundColor: '#0f172abb',
+          padding: { x: 8, y: 4 },
+        },
+      )
         .setOrigin(0.5, 0)
         .setDepth(4);
 
-      this.scene.add
-        .text(medianStart + cw.medianWidth / 2, seg.playableBottom - 34, signText, {
-          fontSize: '14px',
-          fontStyle: 'bold',
-          color: '#f8fafc',
-          backgroundColor: '#1e293bcc',
-          padding: { x: 6, y: 4 },
-          align: 'center',
-        })
+      addText(this.scene, medianStart + cw.medianWidth / 2, seg.playableBottom - 34, signText, {
+        fontSize: '14px',
+        color: '#f8fafc',
+        backgroundColor: '#1e293bcc',
+        padding: { x: 6, y: 4 },
+        align: 'center',
+      })
         .setOrigin(0.5, 1)
         .setDepth(4);
 
@@ -587,13 +569,11 @@ export class WorldBuilder {
           g.fillCircle(this.finishX + 26, ty + 8, 4);
         }
 
-        this.scene.add
-          .text(this.finishX + 96, midY, '地铁口\n闸机', {
-            fontSize: '26px',
-            fontStyle: 'bold',
-            color: '#bbf7d0',
-            align: 'center',
-          })
+        addText(this.scene, this.finishX + 96, midY, '地铁口\n闸机', {
+          fontSize: '26px',
+          color: '#bbf7d0',
+          align: 'center',
+        })
           .setOrigin(0.5)
           .setDepth(6);
       }
@@ -609,12 +589,10 @@ export class WorldBuilder {
           .setStrokeStyle(2.5, 0xf8fafc)
           .setOrigin(1, 0.5)
           .setDepth(19);
-        this.scene.add
-          .text(signX - badgeW / 2, signY, badgeText, {
-            fontSize: '15px',
-            fontStyle: 'bold',
-            color: '#ffffff',
-          })
+        addText(this.scene, signX - badgeW / 2, signY, badgeText, {
+          fontSize: '15px',
+          color: '#ffffff',
+        })
           .setOrigin(0.5)
           .setDepth(20);
       }
@@ -626,15 +604,12 @@ export class WorldBuilder {
       const barRect = this.scene.add
         .rectangle(0, 0, 16, gateH, 0xef4444, 0.72)
         .setStrokeStyle(2, 0xfef08a);
-      const statusText = this.scene.add
-        .text(-16, -gateH / 2 + 26, this.bossGateLockedText, {
-          fontSize: '14px',
-          fontStyle: 'bold',
-          color: '#fef08a',
-          backgroundColor: '#7f1d1dee',
-          padding: { x: 8, y: 4 },
-        })
-        .setOrigin(1, 0.5);
+      const statusText = addText(this.scene, -16, -gateH / 2 + 26, this.bossGateLockedText, {
+        fontSize: '14px',
+        color: '#fef08a',
+        backgroundColor: '#7f1d1dee',
+        padding: { x: 8, y: 4 },
+      }).setOrigin(1, 0.5);
       barrier.add([barRect, statusText]);
       this.bossGateBarrier = barrier;
       this.bossGateBarRect = barRect;
@@ -644,13 +619,11 @@ export class WorldBuilder {
 
     // Subtle top/bottom world frame note on Seg 1 start
     if (seg.id === 1) {
-      this.scene.add
-        .text(84, (seg.playableTop + seg.playableBottom) / 2, seg.startLabel ?? '出租屋\n出发', {
-          fontSize: '15px',
-          fontStyle: 'bold',
-          color: '#cbd5e1',
-          align: 'center',
-        })
+      addText(this.scene, 84, (seg.playableTop + seg.playableBottom) / 2, seg.startLabel ?? '出租屋\n出发', {
+        fontSize: '15px',
+        color: '#cbd5e1',
+        align: 'center',
+      })
         .setOrigin(0.5)
         .setDepth(3);
     }
@@ -890,15 +863,18 @@ export class WorldBuilder {
         }
       }
 
-      const tag = this.scene.add
-        .text(0, kind === 'queue' ? spec.height / 2 - 11 : 0, labelOverride ?? spec.label, {
+      const tag = addText(
+        this.scene,
+        0,
+        kind === 'queue' ? spec.height / 2 - 11 : 0,
+        labelOverride ?? spec.label,
+        {
           fontSize: kind === 'shared_bike' || kind === 'parked_ebike' ? '10px' : '11px',
-          fontStyle: 'bold',
           color: '#ffffff',
           stroke: '#0f172a',
           strokeThickness: 3,
-        })
-        .setOrigin(0.5);
+        },
+      ).setOrigin(0.5);
       container.add(tag);
     }
 
@@ -981,15 +957,12 @@ export class WorldBuilder {
         8,
         hexToNumber(spec.accentColor),
       );
-      const tag = this.scene.add
-        .text(0, 0, spec.label, {
-          fontSize: '11px',
-          fontStyle: 'bold',
-          color: '#ffffff',
-          stroke: '#0f172a',
-          strokeThickness: 3,
-        })
-        .setOrigin(0.5);
+      const tag = addText(this.scene, 0, 0, spec.label, {
+        fontSize: '11px',
+        color: '#ffffff',
+        stroke: '#0f172a',
+        strokeThickness: 3,
+      }).setOrigin(0.5);
       container.add([body, strap, tag]);
     }
 
@@ -1234,13 +1207,17 @@ export class WorldBuilder {
       const badge = this.scene.add
         .circle(0, 0, spec.size / 2, hexToNumber(spec.color))
         .setStrokeStyle(2, 0x0f172a);
-      const label = this.scene.add
-        .text(0, 0, spec.name, {
+      const label = addText(
+        this.scene,
+        0,
+        0,
+        spec.name,
+        {
           fontSize: '11px',
-          fontStyle: 'bold',
           color: '#0f172a',
-        })
-        .setOrigin(0.5);
+        },
+        { outline: false, shadow: false },
+      ).setOrigin(0.5);
       container.add([badge, label]);
     }
 

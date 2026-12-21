@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { hasTexture, playSfx } from '../../AssetManager';
+import { addText } from '../../TextStyle';
 import type { BubbleAvoidRect } from '../../LineManager';
 import {
   checkSafeZonePlayerDistance,
@@ -227,14 +228,12 @@ export class DropMove implements BossMoveInstance {
     this.graphics = ctx.scene.add.graphics().setDepth(84);
 
     for (const t of this.targets) {
-      const txt = ctx.scene.add
-        .text(t.x, t.y - 2, '落货!', {
-          fontSize: '12px',
-          fontStyle: 'bold',
-          color: '#fef08a',
-          stroke: '#7f1d1d',
-          strokeThickness: 3,
-        })
+      const txt = addText(ctx.scene, t.x, t.y - 2, '落货!', {
+        fontSize: '12px',
+        color: '#fef08a',
+        stroke: '#7f1d1d',
+        strokeThickness: 3,
+      })
         .setOrigin(0.5)
         .setDepth(85);
       this.labelTexts.push(txt);

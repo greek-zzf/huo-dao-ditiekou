@@ -20,6 +20,7 @@ import {
   unlockAudioOnGesture,
 } from '../systems/AssetManager';
 import { setWeChatBannerVisible } from '../systems/ChallengeManager';
+import { addText } from '../systems/TextStyle';
 import {
   createRunContext,
   createTodayDailyContext,
@@ -68,6 +69,8 @@ export class GameScene extends Phaser.Scene {
 
   // Player visuals & state
   private playerContainer!: Phaser.GameObjects.Container;
+  private playerShadow!: Phaser.GameObjects.Ellipse;
+  private playerVisualRoot!: Phaser.GameObjects.Container;
   private playerRect?: Phaser.GameObjects.Rectangle;
   private playerVisor?: Phaser.GameObjects.Rectangle;
   private playerImage?: Phaser.GameObjects.Image;
@@ -75,6 +78,12 @@ export class GameScene extends Phaser.Scene {
   private playerBubble?: Phaser.GameObjects.Container;
   private playerBubbleTimer = 0;
   private playerMonologueTimer = 0;
+  private playerWalkPhase = 0;
+  private playerIdleSec = 0;
+  private playerDustTimer = 0;
+  private playerShoutPopTimer = 0;
+  private playerHitSpinTimer = 0;
+  private isPlayerSprinting = false;
 
   private playerX = 0;
   private playerY = 0;
@@ -112,11 +121,30 @@ export class GameScene extends Phaser.Scene {
 
   // Score & clock
   private nearMissCount = 0;
+  private nearMissComboCount = 0;
+  private nearMissComboTimer = 0;
   private score = 0;
   private elapsedRealSec = 0;
   private gameSeconds = 0;
   private endGameSeconds = 0;
   private isFinished = false;
+  private pendingFailTimer = 0;
+  private clockLastPulseSec = -1;
+  private clockPulseTween?: Phaser.Tweens.Tween;
+
+  // Game feel / juice state
+  private reducedMotion = false;
+  private reducedMotionQuery?: MediaQueryList;
+  private reducedMotionListener?: (e: MediaQueryListEvent) => void;
+  private hitstopTimer = 0;
+  private pendingHitFx = false;
+  private slowMoTimer = 0;
+  private slowMoCooldownTimer = 0;
+  private hitFlashGraphics!: Phaser.GameObjects.Graphics;
+  private hitFlashTimer = 0;
+  private sprintSpeedLinesGraphics!: Phaser.GameObjects.Graphics;
+  private sprintLineAlpha = 0;
+  private sprintLineOffset = 0;
 
   // Input
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
@@ -205,6 +233,7 @@ export class GameScene extends Phaser.Scene {
         : null;
     this.runRng = dailySeed ? Rng.fromSeed(dailySeed) : Rng.unseeded();
 
+    this.initReducedMotion();
     this.resetState();
 
     this.world = new WorldBuilder(
@@ -281,7 +310,14 @@ export class GameScene extends Phaser.Scene {
         },
         onMoveDodged: () => {
           this.score += 20;
-          this.spawnFloatingText(this.playerX, this.playerY - 40, '躲过！+20', '#4ade80', '20px');
+          this.spawnFloatingText(
+            this.playerX,
+            this.playerY - 40,
+            '躲过！+20',
+            '#4ade80',
+            '21px',
+            tuning.juice.dodgeFloatDurationSec,
+          );
         },
         onPlayerHitByBoss: (hit) => {
           this.onPlayerHitByBoss(hit);
@@ -304,7 +340,7 @@ export class GameScene extends Phaser.Scene {
           this.bossArenaCameraLock = locked;
         },
         onCameraShake: (durationMs, intensity) => {
-          this.cameras.main.shake(durationMs, intensity);
+          this.shakeCamera(durationMs, intensity);
         },
       },
     );
@@ -312,6 +348,7 @@ export class GameScene extends Phaser.Scene {
 
     this.createPlayer();
     this.createHud();
+    this.createJuiceOverlays();
     this.setupCamera();
     this.setupInput();
     this.setupTouchControls();
@@ -323,6 +360,10 @@ export class GameScene extends Phaser.Scene {
     this.enterSegment(startSeg);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.resetTimeScale();
+      this.cleanupReducedMotion();
+      this.clockPulseTween?.stop();
+      this.clockPulseTween = undefined;
       this.playerBubble?.destroy();
       this.playerBubble = undefined;
       this.bossDirector.destroy();
@@ -332,11 +373,103 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  private initReducedMotion(): void {
+    this.cleanupReducedMotion();
+    if (typeof window === 'undefined' || !window.matchMedia) {
+      this.reducedMotion = false;
+      return;
+    }
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.reducedMotionQuery = mq;
+    this.reducedMotion = mq.matches;
+    const listener = (e: MediaQueryListEvent) => {
+      this.reducedMotion = e.matches;
+      if (this.reducedMotion) {
+        this.slowMoTimer = 0;
+        this.hitFlashTimer = 0;
+        this.hitFlashGraphics?.setAlpha(0);
+        this.resetTimeScale();
+      }
+    };
+    this.reducedMotionListener = listener;
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', listener);
+    }
+  }
+
+  private cleanupReducedMotion(): void {
+    if (this.reducedMotionQuery && this.reducedMotionListener) {
+      if (typeof this.reducedMotionQuery.removeEventListener === 'function') {
+        this.reducedMotionQuery.removeEventListener('change', this.reducedMotionListener);
+      }
+    }
+    this.reducedMotionQuery = undefined;
+    this.reducedMotionListener = undefined;
+  }
+
+  private resetTimeScale(): void {
+    this.time.timeScale = 1;
+    this.tweens.timeScale = 1;
+  }
+
+  private shakeCamera(durationMs: number, intensity: number): void {
+    if (this.reducedMotion) return;
+    this.cameras.main.shake(durationMs, intensity);
+  }
+
+  private createJuiceOverlays(): void {
+    const { width, height } = this.scale;
+
+    // Pre-drawn edge red flash vignette (reused on hit, zero per-frame redraw)
+    this.hitFlashGraphics = this.add
+      .graphics()
+      .setScrollFactor(0)
+      .setDepth(99)
+      .setAlpha(0);
+    const layers: Array<[number, number]> = [
+      [34, 0.36],
+      [20, 0.34],
+      [10, 0.32],
+    ];
+    for (const [thickness, alpha] of layers) {
+      this.hitFlashGraphics.fillStyle(0xef4444, alpha);
+      this.hitFlashGraphics.fillRect(0, 0, width, thickness);
+      this.hitFlashGraphics.fillRect(0, height - thickness, width, thickness);
+      this.hitFlashGraphics.fillRect(0, 0, thickness, height);
+      this.hitFlashGraphics.fillRect(width - thickness, 0, thickness, height);
+    }
+
+    // Screen-edge speed lines shown while sprinting
+    this.sprintSpeedLinesGraphics = this.add
+      .graphics()
+      .setScrollFactor(0)
+      .setDepth(92)
+      .setAlpha(0);
+  }
+
   private resetState(): void {
     this.isFinished = false;
+    this.pendingFailTimer = 0;
+    this.resetTimeScale();
+    this.hitstopTimer = 0;
+    this.pendingHitFx = false;
+    this.slowMoTimer = 0;
+    this.slowMoCooldownTimer = 0;
+    this.hitFlashTimer = 0;
+    this.sprintLineAlpha = 0;
+    this.sprintLineOffset = 0;
+    this.clockLastPulseSec = -1;
+    this.clockPulseTween = undefined;
+
     this.playerX = tuning.player.startX;
     this.playerY = tuning.player.startY;
     this.playerFacingRight = true;
+    this.playerWalkPhase = 0;
+    this.playerIdleSec = 0;
+    this.playerDustTimer = 0;
+    this.playerShoutPopTimer = 0;
+    this.playerHitSpinTimer = 0;
+    this.isPlayerSprinting = false;
     this.stamina = tuning.player.staminaMax;
     this.sprintExhausted = false;
     this.recoverDelayTimer = 0;
@@ -369,6 +502,8 @@ export class GameScene extends Phaser.Scene {
     this.shoutCooldown = 0;
     this.shoutCount = 0;
     this.nearMissCount = 0;
+    this.nearMissComboCount = 0;
+    this.nearMissComboTimer = 0;
     this.score = 0;
     this.elapsedRealSec = 0;
 
@@ -392,34 +527,41 @@ export class GameScene extends Phaser.Scene {
       .container(this.playerX, this.playerY)
       .setDepth(depthFromFootY(this.playerY + p.height / 2));
 
+    // Grounded elliptical shadow stays flat & centered at physics position (never spins or bobs)
+    this.playerShadow = this.add.ellipse(
+      0,
+      p.height / 2 - 4,
+      Math.round(p.width * 0.78),
+      14,
+      0x0f172a,
+      tuning.juice.shadowAlpha,
+    );
+
+    // Separate visual root receives all bob / sway / lean / breathe / shout / hit-spin transforms
+    this.playerVisualRoot = this.add.container(0, 0);
+    this.playerContainer.add([this.playerShadow, this.playerVisualRoot]);
+
     if (hasTexture(this, p.sprite)) {
       this.playerImage = this.add
         .image(0, 0, p.sprite)
         .setDisplaySize(p.width, p.height);
-      this.playerContainer.add(this.playerImage);
+      this.playerVisualRoot.add(this.playerImage);
     } else {
       this.playerRect = this.add
         .rectangle(0, 0, p.width, p.height, hexToNumber(p.color))
         .setStrokeStyle(2, 0x0f172a);
       this.playerVisor = this.add.rectangle(p.width / 2 - 5, 0, 6, 18, 0x0f172a);
-      this.playerContainer.add([this.playerRect, this.playerVisor]);
+      this.playerVisualRoot.add([this.playerRect, this.playerVisor]);
     }
 
     // Helmet overlay (only used in greybox mode when player_helmet sprite is unavailable;
     // when the full-character player_helmet texture exists, updatePlayer swaps texture cleanly).
-    if (!this.playerImage && !hasTexture(this, p.helmetSprite)) {
+    if (!hasTexture(this, p.helmetSprite)) {
       const cap = this.add
         .arc(0, -p.height / 2 + 2, p.width * 0.45, 180, 360, false, hexToNumber(p.helmetColor))
         .setStrokeStyle(2, 0x052e16)
         .setVisible(false);
-      this.playerContainer.add(cap);
-      this.playerHelmetVisual = cap;
-    } else if (!hasTexture(this, p.helmetSprite)) {
-      const cap = this.add
-        .arc(0, -p.height / 2 + 2, p.width * 0.45, 180, 360, false, hexToNumber(p.helmetColor))
-        .setStrokeStyle(2, 0x052e16)
-        .setVisible(false);
-      this.playerContainer.add(cap);
+      this.playerVisualRoot.add(cap);
       this.playerHelmetVisual = cap;
     }
   }
@@ -435,22 +577,26 @@ export class GameScene extends Phaser.Scene {
       .setDepth(hudDepth);
 
     // Left: Hearts + Helmet badge + Stamina + Shout cooldown
-    this.heartsText = this.add
-      .text(20, 10, '', {
-        fontSize: '24px',
-        color: '#f87171',
-      })
+    this.heartsText = addText(this, 20, 10, '', {
+      fontSize: '24px',
+      color: '#f87171',
+    })
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
 
-    this.helmetHudTag = this.add
-      .text(124, 15, '头盔护盾', {
+    this.helmetHudTag = addText(
+      this,
+      124,
+      15,
+      '头盔护盾',
+      {
         fontSize: '12px',
-        fontStyle: 'bold',
         color: '#052e16',
         backgroundColor: '#4ade80',
         padding: { x: 6, y: 2 },
-      })
+      },
+      { outline: false, shadow: false },
+    )
       .setScrollFactor(0)
       .setDepth(hudDepth + 1)
       .setVisible(false);
@@ -462,25 +608,22 @@ export class GameScene extends Phaser.Scene {
         : this.runContext.isChallenge
           ? `⚔ ${this.runContext.date} · ${this.route.name}`
           : `${this.runContext.date} · ${this.route.name}`;
-    this.add
-      .text(216, 15, routeHudLabel, {
-        fontSize: '12px',
-        fontStyle: 'bold',
-        color:
-          this.runContext.mode === 'archive'
-            ? '#fdba74'
-            : this.runContext.isChallenge
-              ? '#fde047'
-              : '#93c5fd',
-        backgroundColor: '#1e293bcc',
-        padding: { x: 6, y: 2 },
-      })
+    addText(this, 216, 15, routeHudLabel, {
+      fontSize: '12px',
+      color:
+        this.runContext.mode === 'archive'
+          ? '#fdba74'
+          : this.runContext.isChallenge
+            ? '#fde047'
+            : '#93c5fd',
+      backgroundColor: '#1e293bcc',
+      padding: { x: 6, y: 2 },
+    })
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
 
     // Stamina bar
-    this.staminaLabel = this.add
-      .text(20, 46, '体力', { fontSize: '13px', color: '#94a3b8' })
+    this.staminaLabel = addText(this, 20, 46, '体力', { fontSize: '13px', color: '#94a3b8' })
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
     this.add
@@ -495,8 +638,7 @@ export class GameScene extends Phaser.Scene {
       .setDepth(hudDepth + 2);
 
     // Shout cooldown bar
-    this.shoutText = this.add
-      .text(216, 46, '喊话: 就绪', { fontSize: '13px', color: '#fde047' })
+    this.shoutText = addText(this, 216, 46, '喊话: 就绪', { fontSize: '13px', color: '#fde047' })
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
     this.add
@@ -514,12 +656,10 @@ export class GameScene extends Phaser.Scene {
     const initClockText = formatGameClock(
       getRouteClockBounds(this.route, tuning.clock).startSec,
     );
-    this.clockText = this.add
-      .text(width / 2 - 122, 9, initClockText, {
-        fontSize: '30px',
-        fontStyle: 'bold',
-        color: '#f8fafc',
-      })
+    this.clockText = addText(this, width / 2 - 122, 9, initClockText, {
+      fontSize: '32px',
+      color: '#f8fafc',
+    })
       .setOrigin(0.5, 0)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
@@ -529,12 +669,10 @@ export class GameScene extends Phaser.Scene {
       .setStrokeStyle(1.5, 0x64748b)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
-    this.contextBadgeText = this.add
-      .text(width / 2 + 88, 27, '1 城中村', {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      })
+    this.contextBadgeText = addText(this, width / 2 + 88, 27, '1 城中村', {
+      fontSize: '14px',
+      color: '#ffffff',
+    })
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(hudDepth + 2);
@@ -575,13 +713,11 @@ export class GameScene extends Phaser.Scene {
       .circle(barX, barY, 6, 0x38bdf8)
       .setScrollFactor(0)
       .setDepth(hudDepth + 3);
-    const progressStartLabel = this.add
-      .text(barX - 8, barY, '起', { fontSize: '12px', color: '#94a3b8' })
+    const progressStartLabel = addText(this, barX - 8, barY, '起', { fontSize: '12px', color: '#94a3b8' })
       .setOrigin(1, 0.5)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
-    const progressEndLabel = this.add
-      .text(barX + barW + 8, barY, '地铁口', { fontSize: '12px', color: '#86efac' })
+    const progressEndLabel = addText(this, barX + barW + 8, barY, '地铁口', { fontSize: '12px', color: '#86efac' })
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
@@ -605,26 +741,20 @@ export class GameScene extends Phaser.Scene {
       .setDepth(hudDepth + 2)
       .setVisible(false);
 
-    this.bossHudNameText = this.add
-      .text(-122, 60, this.route.boss.name, {
-        fontSize: '17px',
-        fontStyle: 'bold',
-        color: '#fde047',
-      })
-      .setOrigin(0.5);
+    this.bossHudNameText = addText(this, -122, 60, this.route.boss.name, {
+      fontSize: '18px',
+      color: '#fde047',
+    }).setOrigin(0.5);
 
     const bossPanelCenterX = 86;
     const totalPhaseBarW = 224;
     this.bossHudPhaseBadgeBg = this.add
       .rectangle(bossPanelCenterX, 22, totalPhaseBarW, 26, 0x7f1d1d)
       .setStrokeStyle(1.5, 0xfde047);
-    this.bossHudPhaseBadgeText = this.add
-      .text(bossPanelCenterX, 22, '', {
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      })
-      .setOrigin(0.5);
+    this.bossHudPhaseBadgeText = addText(this, bossPanelCenterX, 22, '', {
+      fontSize: '13px',
+      color: '#ffffff',
+    }).setOrigin(0.5);
 
     this.bossHudContainer.add([
       this.bossHudNameText,
@@ -645,33 +775,27 @@ export class GameScene extends Phaser.Scene {
       this.bossHudContainer.add(cell);
     }
 
-    this.bossHudSubText = this.add
-      .text(bossPanelCenterX, 68, '', {
-        fontSize: '12px',
-        fontStyle: 'bold',
-        color: '#e2e8f0',
-      })
-      .setOrigin(0.5);
+    this.bossHudSubText = addText(this, bossPanelCenterX, 68, '', {
+      fontSize: '12px',
+      color: '#e2e8f0',
+    }).setOrigin(0.5);
     this.bossHudContainer.add(this.bossHudSubText);
 
     // Right: Score + Near miss + Key hints + Mute toggle
     attachMuteToggleUI(this, 926, 27, hudDepth + 2);
 
-    this.scoreText = this.add
-      .text(width - 20, 14, '擦肩: 0   分数: 0', {
-        fontSize: '20px',
-        fontStyle: 'bold',
-        color: '#fde047',
-      })
+    this.scoreText = addText(this, width - 20, 14, '擦肩: 0   分数: 0', {
+      fontSize: '20px',
+      color: '#fde047',
+    })
       .setOrigin(1, 0)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
 
-    this.add
-      .text(width - 20, 50, 'WASD 移动 · Shift 冲刺 · 空格 喊话 · R 重开 · H 框 · M 静音', {
-        fontSize: '12px',
-        color: '#94a3b8',
-      })
+    addText(this, width - 20, 50, 'WASD 移动 · Shift 冲刺 · 空格 喊话 · R 重开 · H 框 · M 静音', {
+      fontSize: '12px',
+      color: '#94a3b8',
+    })
       .setOrigin(1, 0)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
@@ -679,12 +803,16 @@ export class GameScene extends Phaser.Scene {
     if (import.meta.env.DEV) {
       const devOverride = getDevDateOverride();
       const devDateSuffix = devOverride ? ` · 模拟日期 ${devOverride}` : '';
-      this.add
-        .text(width - 20, 68, `[DEV] 1-5 路段 · B Boss · 6/7/8 阶段 · E 事件${devDateSuffix}`, {
+      addText(
+        this,
+        width - 20,
+        68,
+        `[DEV] 1-5 路段 · B Boss · 6/7/8 阶段 · E 事件${devDateSuffix}`,
+        {
           fontSize: '11px',
-          fontStyle: 'bold',
           color: '#38bdf8',
-        })
+        },
+      )
         .setOrigin(1, 0)
         .setScrollFactor(0)
         .setDepth(hudDepth + 1);
@@ -699,13 +827,10 @@ export class GameScene extends Phaser.Scene {
     const evBg = this.add
       .rectangle(0, 0, 620, 32, 0x7c2d12, 0.92)
       .setStrokeStyle(1.5, 0xfbbf24);
-    this.eventBannerText = this.add
-      .text(0, 0, '', {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#fef08a',
-      })
-      .setOrigin(0.5);
+    this.eventBannerText = addText(this, 0, 0, '', {
+      fontSize: '14px',
+      color: '#fef08a',
+    }).setOrigin(0.5);
     this.eventBannerContainer.add([evBg, this.eventBannerText]);
 
     // Bike debut / Boss notice toast
@@ -717,13 +842,10 @@ export class GameScene extends Phaser.Scene {
     const toastBg = this.add
       .rectangle(0, 0, 440, 32, 0x1e293b, 0.96)
       .setStrokeStyle(2, 0x38bdf8);
-    this.debutToastText = this.add
-      .text(0, 0, '', {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#e0f2fe',
-      })
-      .setOrigin(0.5);
+    this.debutToastText = addText(this, 0, 0, '', {
+      fontSize: '14px',
+      color: '#e0f2fe',
+    }).setOrigin(0.5);
     this.debutToastContainer.add([toastBg, this.debutToastText]);
 
     // Segment 1 shout tutorial strip at bottom
@@ -735,13 +857,10 @@ export class GameScene extends Phaser.Scene {
     const tutBg = this.add
       .rectangle(0, 0, 680, 34, 0x1e293b, 0.94)
       .setStrokeStyle(1.5, 0xfde047);
-    const tutText = this.add
-      .text(0, 0, linesConfig.ui.shoutTutorial, {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#fef08a',
-      })
-      .setOrigin(0.5);
+    const tutText = addText(this, 0, 0, linesConfig.ui.shoutTutorial, {
+      fontSize: '14px',
+      color: '#fef08a',
+    }).setOrigin(0.5);
     this.tutorialBanner.add([tutBg, tutText]);
   }
 
@@ -971,25 +1090,26 @@ export class GameScene extends Phaser.Scene {
       .circle(width - 216, height - 98, 54, 0x0ea5e9, 0.72)
       .setStrokeStyle(3, 0xbae6fd)
       .setInteractive();
-    const sprintLabel = this.add
-      .text(width - 216, height - 98, '冲刺', {
-        fontSize: '20px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      })
-      .setOrigin(0.5);
+    const sprintLabel = addText(this, width - 216, height - 98, '冲刺', {
+      fontSize: '21px',
+      color: '#ffffff',
+    }).setOrigin(0.5);
 
     const shoutBtn = this.add
       .circle(width - 86, height - 126, 54, 0xeab308, 0.80)
       .setStrokeStyle(3, 0xfef08a)
       .setInteractive();
-    const shoutLabel = this.add
-      .text(width - 86, height - 126, '喊话', {
-        fontSize: '20px',
-        fontStyle: 'bold',
+    const shoutLabel = addText(
+      this,
+      width - 86,
+      height - 126,
+      '喊话',
+      {
+        fontSize: '21px',
         color: '#1e293b',
-      })
-      .setOrigin(0.5);
+      },
+      { outline: false, shadow: false },
+    ).setOrigin(0.5);
 
     container.add([sprintBtn, sprintLabel, shoutBtn, shoutLabel]);
     container.setVisible(isTouch);
@@ -1069,10 +1189,75 @@ export class GameScene extends Phaser.Scene {
   public update(_time: number, deltaMs: number): void {
     if (this.isFinished) return;
 
-    const dtSec = Math.min(deltaMs, 50) / 1000;
+    const clampedDeltaMs = Math.min(deltaMs, 50);
+    const rawDtSec = clampedDeltaMs / 1000;
+    const j = tuning.juice;
+
+    // Real-time cooldown for slow-motion & edge flash decay
+    if (this.slowMoCooldownTimer > 0) {
+      this.slowMoCooldownTimer = Math.max(0, this.slowMoCooldownTimer - rawDtSec);
+    }
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - rawDtSec);
+      const flashAlpha =
+        !this.reducedMotion && j.hitFlashDurationSec > 0
+          ? (this.hitFlashTimer / j.hitFlashDurationSec) * 0.85
+          : 0;
+      this.hitFlashGraphics.setAlpha(flashAlpha);
+    }
+
+    // 0. Hitstop impact freeze (0.08s) before shake / spin / stars / red flash burst
+    if (this.hitstopTimer > 0) {
+      this.time.timeScale = 0;
+      this.tweens.timeScale = 0;
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDtSec);
+      if (this.hitstopTimer <= 0) {
+        this.resetTimeScale();
+        if (this.pendingHitFx) {
+          this.pendingHitFx = false;
+          this.triggerHitImpactFx();
+        }
+      }
+      return;
+    }
+
+    // Pending fatal transition lets the 3rd-hit spin / flash / heart-break play briefly
+    if (this.pendingFailTimer > 0) {
+      this.resetTimeScale();
+      this.pendingFailTimer = Math.max(0, this.pendingFailTimer - rawDtSec);
+      this.updatePlayerHitSpin(rawDtSec);
+      if (this.pendingFailTimer <= 0) {
+        playSfx(this, 'sfx_fail', { volume: 0.7 });
+        this.finishRun('sick_leave');
+      }
+      return;
+    }
+
+    // Global slow-motion time scale (slows gameplay, tweens, timers, and game clock together)
+    let timeScale = 1;
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDtSec);
+      if (!this.reducedMotion && this.slowMoTimer > 0) {
+        timeScale = j.nearMissSlowScale;
+      }
+    }
+    if (this.time.timeScale !== timeScale) {
+      this.time.timeScale = timeScale;
+      this.tweens.timeScale = timeScale;
+    }
+
+    const dtSec = rawDtSec * timeScale;
+    const simDeltaMs = clampedDeltaMs * timeScale;
     this.elapsedRealSec += dtSec;
 
-    // 1. Update game clock (8:40 -> 9:00)
+    if (this.nearMissComboTimer > 0) {
+      this.nearMissComboTimer = Math.max(0, this.nearMissComboTimer - dtSec);
+      if (this.nearMissComboTimer <= 0) {
+        this.nearMissComboCount = 0;
+      }
+    }
+
+    // 1. Update game clock (8:40 -> 9:00; slows down during slow-mo)
     this.gameSeconds += dtSec * tuning.clock.gameSecondsPerRealSecond;
     if (this.gameSeconds >= this.endGameSeconds) {
       this.gameSeconds = this.endGameSeconds;
@@ -1090,7 +1275,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     // 4. Update player movement, buffs, obstacles, monologues
-    this.updatePlayer(dtSec, deltaMs);
+    this.updatePlayer(dtSec, simDeltaMs);
 
     // Detect segment transitions
     const currentSeg = this.world.getSegmentAtX(this.playerX);
@@ -1184,7 +1369,8 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    // 10. Update HUD, signals, banners & optional debug hitboxes
+    // 10. Update sprint screen-edge speed lines, HUD, signals, banners & optional debug hitboxes
+    this.updateSprintSpeedLines(dtSec);
     this.updateSignals(currentSeg);
     this.updateHud(dtSec, currentSeg);
     if (this.showDebugHitbox) {
@@ -1246,6 +1432,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     const speed = isSprinting ? p.sprintSpeed : p.walkSpeed;
+    this.isPlayerSprinting = isSprinting && this.knockbackTimer <= 0;
 
     if (this.knockbackTimer > 0) {
       this.knockbackTimer = Math.max(0, this.knockbackTimer - dtSec);
@@ -1298,7 +1485,8 @@ export class GameScene extends Phaser.Scene {
 
     if (this.playerImage) {
       const targetTex =
-        this.knockbackTimer > 0 && hasTexture(this, p.hitSprite)
+        (this.knockbackTimer > 0 || this.playerHitSpinTimer > 0 || this.pendingFailTimer > 0) &&
+        hasTexture(this, p.hitSprite)
           ? p.hitSprite
           : this.hasHelmet && hasTexture(this, p.helmetSprite)
             ? p.helmetSprite
@@ -1346,16 +1534,71 @@ export class GameScene extends Phaser.Scene {
       this.playerHelmetVisual.setVisible(this.hasHelmet);
     }
 
-    // Invincibility blinking
+    // Visual-only animation on playerVisualRoot (never modifies playerContainer or hitbox!)
+    const j = tuning.juice;
+    let visualBobY = 0;
+    let visualAngle = 0;
+    let visualScale = 1;
+
+    if (this.playerHitSpinTimer > 0) {
+      this.updatePlayerHitSpin(dtSec);
+    } else {
+      if (isMoving && this.knockbackTimer <= 0) {
+        this.playerIdleSec = 0;
+        const stepSec = isSprinting ? j.playerSprintStepSec : j.playerWalkStepSec;
+        this.playerWalkPhase += (dtSec / Math.max(0.05, stepSec)) * Math.PI;
+        visualBobY = -Math.abs(Math.sin(this.playerWalkPhase)) * j.playerWalkBobPx;
+        if (isSprinting) {
+          const facingSign = this.playerFacingRight ? 1 : -1;
+          visualAngle =
+            facingSign * j.playerSprintLeanDeg + Math.sin(this.playerWalkPhase) * 1.5;
+          this.playerDustTimer -= dtSec;
+          if (this.playerDustTimer <= 0) {
+            this.playerDustTimer = j.playerDustIntervalSec;
+            this.spawnSprintDustPuff();
+          }
+        } else {
+          visualAngle = Math.sin(this.playerWalkPhase) * j.playerWalkSwayDeg;
+          this.playerDustTimer = 0;
+        }
+      } else {
+        this.playerWalkPhase = 0;
+        this.playerDustTimer = 0;
+        this.playerIdleSec += dtSec;
+        if (this.playerIdleSec > j.playerIdleDelaySec) {
+          const breathT =
+            (this.playerIdleSec - j.playerIdleDelaySec) /
+            Math.max(0.1, j.playerIdleCycleSec);
+          visualScale =
+            1 +
+            (j.playerIdleScale - 1) * (0.5 - 0.5 * Math.cos(breathT * Phaser.Math.TAU));
+        }
+      }
+
+      if (this.playerShoutPopTimer > 0) {
+        this.playerShoutPopTimer = Math.max(0, this.playerShoutPopTimer - dtSec);
+        const norm = 1 - this.playerShoutPopTimer / Math.max(0.05, j.playerShoutPopDurationSec);
+        const popCurve = Math.sin(norm * Math.PI);
+        visualScale *= 1 + (j.playerShoutPopScale - 1) * popCurve;
+      }
+
+      this.playerVisualRoot
+        .setPosition(0, visualBobY)
+        .setAngle(visualAngle)
+        .setScale(visualScale);
+    }
+
+    // Invincibility blinking (visualRoot only so ground shadow stays stable)
     if (this.invincibleTimer > 0) {
       this.invincibleTimer = Math.max(0, this.invincibleTimer - dtSec);
       this.blinkAccumulatorMs += deltaMs;
       if (this.blinkAccumulatorMs >= p.blinkIntervalMs) {
         this.blinkAccumulatorMs = 0;
-        this.playerContainer.setAlpha(this.playerContainer.alpha < 0.5 ? 1 : 0.25);
+        const nextAlpha = this.playerVisualRoot.alpha < 0.5 ? 1 : 0.28;
+        this.playerVisualRoot.setAlpha(nextAlpha);
       }
       if (this.invincibleTimer <= 0) {
-        this.playerContainer.setAlpha(1);
+        this.playerVisualRoot.setAlpha(1);
       }
     }
 
@@ -1419,6 +1662,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     playSfx(this, 'sfx_shout', { volume: 0.7 });
+    this.playerShoutPopTimer = tuning.juice.playerShoutPopDurationSec;
 
     const inBossFight = this.bossDirector.isFightActive();
     let msg: string;
@@ -1477,13 +1721,17 @@ export class GameScene extends Phaser.Scene {
     const pBox = this.getPlayerHitbox();
     const pRadius = Math.max(pBox.width, pBox.height) * 0.5;
     const pad = tuning.items.pickupRadiusPadding;
+    const cam = this.cameras.main;
 
     for (const item of this.world.pickups) {
       if (item.collected) continue;
       const dist = Math.hypot(pBox.centerX - item.x, pBox.centerY - item.y);
       if (dist <= pRadius + item.size * 0.5 + pad) {
         item.collected = true;
+        const screenX = item.x - cam.scrollX;
+        const screenY = item.y - cam.scrollY;
         item.visual.destroy();
+        this.spawnPickupFlyToHud(item.kind, screenX, screenY);
         this.applyPickup(item.kind);
       }
     }
@@ -1492,7 +1740,6 @@ export class GameScene extends Phaser.Scene {
   private applyPickup(kind: ItemKind): void {
     this.itemsCollected[kind] += 1;
     playSfx(this, 'sfx_pickup', { volume: 0.7 });
-    const spec = tuning.items.specs[kind];
 
     if (kind === 'changfen') {
       if (this.hearts < tuning.player.maxHearts) {
@@ -1500,26 +1747,34 @@ export class GameScene extends Phaser.Scene {
           tuning.player.maxHearts,
           this.hearts + tuning.items.changfenHeal,
         );
-        this.spawnFloatingText(this.playerX, this.playerY - 34, spec.pickupText, '#4ade80', '19px');
+        this.spawnFloatingText(this.playerX, this.playerY - 34, '回 1 颗心', '#4ade80', '20px', 0.65);
       } else {
         this.score += tuning.items.changfenOverflowScore;
         this.spawnFloatingText(
           this.playerX,
           this.playerY - 34,
-          `肠粉！满血 +${tuning.items.changfenOverflowScore}分`,
+          `满血 +${tuning.items.changfenOverflowScore}分`,
           '#fde047',
-          '18px',
+          '19px',
+          0.65,
         );
       }
     } else if (kind === 'milktea') {
       this.stamina = tuning.player.staminaMax;
       this.sprintExhausted = false;
       this.freeSprintTimer = tuning.items.milkteaFreeSprintSec;
-      this.spawnFloatingText(this.playerX, this.playerY - 34, spec.pickupText, '#fbbf24', '19px');
+      this.spawnFloatingText(
+        this.playerX,
+        this.playerY - 34,
+        `无限冲刺 ${tuning.items.milkteaFreeSprintSec}秒`,
+        '#fbbf24',
+        '20px',
+        0.65,
+      );
     } else if (kind === 'helmet') {
       if (!this.hasHelmet) {
         this.hasHelmet = true;
-        this.spawnFloatingText(this.playerX, this.playerY - 34, spec.pickupText, '#4ade80', '19px');
+        this.spawnFloatingText(this.playerX, this.playerY - 34, '挡住 1 次撞击', '#4ade80', '20px', 0.65);
       } else {
         this.score += tuning.items.helmetOverflowScore;
         this.spawnFloatingText(
@@ -1527,7 +1782,8 @@ export class GameScene extends Phaser.Scene {
           this.playerY - 34,
           `已有头盔 +${tuning.items.helmetOverflowScore}分`,
           '#86efac',
-          '18px',
+          '19px',
+          0.65,
         );
       }
     }
@@ -1615,7 +1871,12 @@ export class GameScene extends Phaser.Scene {
     sourceY: number,
     onHeartLost?: () => void,
   ): void {
-    if (this.isFinished || this.invincibleTimer > 0 || this.bossDirector.isTransitionInvulnerable()) {
+    if (
+      this.isFinished ||
+      this.pendingFailTimer > 0 ||
+      this.invincibleTimer > 0 ||
+      this.bossDirector.isTransitionInvulnerable()
+    ) {
       return;
     }
 
@@ -1642,7 +1903,8 @@ export class GameScene extends Phaser.Scene {
       this.hasHelmet = false;
       this.helmetBlocks += 1;
       playSfx(this, 'sfx_helmet_block', { volume: 0.75 });
-      this.cameras.main.shake(90, 0.005);
+      this.shakeCamera(90, 0.005);
+      this.playerShoutPopTimer = tuning.juice.playerShoutPopDurationSec;
       this.spawnFloatingText(
         this.playerX,
         this.playerY - 36,
@@ -1654,6 +1916,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.hearts -= 1;
+    const lostHeartIndex = Math.max(0, this.hearts);
     this.hitsTaken += 1;
     if (this.firstHitSegment === null) {
       this.firstHitSegment = this.currentSegmentId;
@@ -1661,62 +1924,293 @@ export class GameScene extends Phaser.Scene {
     onHeartLost?.();
     playSfx(this, 'sfx_hit', { volume: 0.75 });
 
-    this.cameras.main.shake(120, 0.007);
-    this.spawnFloatingText(this.playerX, this.playerY - 34, '-1 ♥', '#f87171', '22px');
-    this.tweens.add({
-      targets: this.playerContainer,
-      angle: 360,
-      duration: 280,
-      ease: 'Cubic.Out',
-      onComplete: () => {
-        this.playerContainer.setAngle(0);
-      },
-    });
+    // Immediately swap to hit expression so the hitstop freeze frame shows impact clearly
+    if (this.playerImage && hasTexture(this, tuning.player.hitSprite)) {
+      const p = tuning.player;
+      const frame = this.textures.getFrame(p.hitSprite);
+      const targetW =
+        frame && frame.height > 0
+          ? Math.round((p.height * frame.width) / frame.height)
+          : p.width;
+      this.playerImage
+        .setTexture(p.hitSprite)
+        .setDisplaySize(targetW, p.height)
+        .setY(0);
+    }
+
+    this.spawnFloatingText(this.playerX, this.playerY - 34, '-1 ♥', '#f87171', '22px', 0.65);
+    this.spawnHeartBreak(lostHeartIndex);
+
+    // Hitstop -> then shake, red edge flash, spin + star burst
+    if (tuning.juice.hitstopSec > 0) {
+      this.hitstopTimer = tuning.juice.hitstopSec;
+      this.pendingHitFx = true;
+    } else {
+      this.triggerHitImpactFx();
+    }
+
+    if (this.hearts <= 0) {
+      this.pendingFailTimer = 0.42;
+    }
+  }
+
+  private triggerHitImpactFx(): void {
+    const j = tuning.juice;
+    this.shakeCamera(j.hitShakeDurationSec * 1000, j.hitShakeIntensity);
+    if (!this.reducedMotion && j.hitFlashDurationSec > 0) {
+      this.hitFlashTimer = j.hitFlashDurationSec;
+      this.hitFlashGraphics.setAlpha(0.85);
+    }
+    this.playerHitSpinTimer = j.hitSpinDurationSec;
 
     const useStarImg = hasTexture(this, 'fx_star');
-    for (let i = 0; i < 4; i++) {
-      const angle = (Phaser.Math.TAU / 4) * i + 0.4;
+    const starCount = Math.max(3, j.hitStarCount);
+    const headY = this.playerY - tuning.player.height * 0.25;
+    for (let i = 0; i < starCount; i++) {
+      const angle = (Phaser.Math.TAU / starCount) * i - Math.PI / 2;
       const star = useStarImg
         ? this.add
-            .image(this.playerX, this.playerY, 'fx_star')
+            .image(this.playerX, headY, 'fx_star')
             .setDisplaySize(22, 22)
-            .setDepth(50)
-        : this.add
-            .text(this.playerX, this.playerY, '★', {
-              fontSize: '18px',
-              color: '#fde047',
-            })
+            .setDepth(52)
+        : addText(this, this.playerX, headY, '★', {
+            fontSize: '19px',
+            color: '#fde047',
+          })
             .setOrigin(0.5)
-            .setDepth(50);
+            .setDepth(52);
 
       this.tweens.add({
         targets: star,
-        x: this.playerX + Math.cos(angle) * 44,
-        y: this.playerY + Math.sin(angle) * 44,
+        x: this.playerX + Math.cos(angle) * 48,
+        y: headY + Math.sin(angle) * 40 - 10,
+        angle: (i % 2 === 0 ? 1 : -1) * 140,
         alpha: 0,
-        duration: 420,
+        duration: 440,
         ease: 'Quad.Out',
         onComplete: () => star.destroy(),
       });
     }
+  }
 
-    if (this.hearts <= 0) {
-      playSfx(this, 'sfx_fail', { volume: 0.7 });
-      this.finishRun('sick_leave');
+  private updatePlayerHitSpin(dtSec: number): void {
+    if (this.playerHitSpinTimer <= 0) return;
+    const total = Math.max(0.05, tuning.juice.hitSpinDurationSec);
+    this.playerHitSpinTimer = Math.max(0, this.playerHitSpinTimer - dtSec);
+    const progress = 1 - this.playerHitSpinTimer / total;
+    const eased = 1 - Math.pow(1 - progress, 3);
+    this.playerVisualRoot
+      .setPosition(0, 0)
+      .setScale(1)
+      .setAngle(this.playerHitSpinTimer <= 0 ? 0 : eased * 360);
+  }
+
+  private spawnHeartBreak(heartIndex: number): void {
+    const startX = this.heartsText.x + heartIndex * 28 + 12;
+    const startY = this.heartsText.y + 15;
+    const durationMs = tuning.juice.heartBreakDurationSec * 1000;
+
+    // Two crisp vector half-hearts expanding, splitting apart, and fading out
+    const makeHalf = (side: -1 | 1) => {
+      const g = this.add.graphics().setPosition(startX, startY).setScrollFactor(0).setDepth(108);
+      g.fillStyle(0xf87171, 1);
+      g.lineStyle(2, 0x0f172a, 1);
+      g.beginPath();
+      if (side === -1) {
+        g.moveTo(0, 10);
+        g.lineTo(-10, -1);
+        g.arc(-5, -4, 5.5, Math.PI, 0, false);
+        g.lineTo(0, -1);
+        g.lineTo(-2, 4);
+        g.closePath();
+      } else {
+        g.moveTo(0, 10);
+        g.lineTo(-2, 4);
+        g.lineTo(0, -1);
+        g.arc(5, -4, 5.5, Math.PI, 0, false);
+        g.lineTo(10, -1);
+        g.closePath();
+      }
+      g.fillPath();
+      g.strokePath();
+      return g;
+    };
+
+    const leftHalf = makeHalf(-1);
+    const rightHalf = makeHalf(1);
+
+    this.tweens.add({
+      targets: leftHalf,
+      x: startX - 20,
+      y: startY + 26,
+      scaleX: 1.55,
+      scaleY: 1.55,
+      angle: -38,
+      alpha: 0,
+      duration: durationMs,
+      ease: 'Cubic.Out',
+      onComplete: () => leftHalf.destroy(),
+    });
+    this.tweens.add({
+      targets: rightHalf,
+      x: startX + 20,
+      y: startY + 28,
+      scaleX: 1.55,
+      scaleY: 1.55,
+      angle: 42,
+      alpha: 0,
+      duration: durationMs,
+      ease: 'Cubic.Out',
+      onComplete: () => rightHalf.destroy(),
+    });
+  }
+
+  private spawnPickupFlyToHud(kind: ItemKind, startScreenX: number, startScreenY: number): void {
+    const spec = tuning.items.specs[kind];
+    const targetX = kind === 'changfen' ? 62 : kind === 'milktea' ? 128 : 158;
+    const targetY = kind === 'milktea' ? 53 : 24;
+    const totalMs = tuning.juice.pickupFlyDurationSec * 1000;
+
+    let icon: Phaser.GameObjects.Image | Phaser.GameObjects.Arc;
+    if (hasTexture(this, spec.sprite)) {
+      icon = this.add
+        .image(startScreenX, startScreenY, spec.sprite)
+        .setDisplaySize(spec.size, spec.size)
+        .setScrollFactor(0)
+        .setDepth(108);
+    } else {
+      icon = this.add
+        .circle(startScreenX, startScreenY, spec.size * 0.45, hexToNumber(spec.color))
+        .setStrokeStyle(2, 0x0f172a)
+        .setScrollFactor(0)
+        .setDepth(108);
+    }
+
+    const baseScaleX = icon.scaleX;
+    const baseScaleY = icon.scaleY;
+
+    // Step 1: pop bigger, Step 2: fly into matching HUD widget
+    this.tweens.add({
+      targets: icon,
+      scaleX: baseScaleX * 1.48,
+      scaleY: baseScaleY * 1.48,
+      duration: totalMs * 0.25,
+      ease: 'Back.Out',
+      onComplete: () => {
+        this.tweens.add({
+          targets: icon,
+          x: targetX,
+          y: targetY,
+          scaleX: baseScaleX * 0.65,
+          scaleY: baseScaleY * 0.65,
+          alpha: 0.25,
+          duration: totalMs * 0.75,
+          ease: 'Cubic.In',
+          onComplete: () => icon.destroy(),
+        });
+      },
+    });
+  }
+
+  private spawnSprintDustPuff(): void {
+    const facingSign = this.playerFacingRight ? 1 : -1;
+    const footX = this.playerX - facingSign * 10 + Phaser.Math.Between(-4, 4);
+    const footY = this.playerY + tuning.player.height / 2 - 4 + Phaser.Math.Between(-2, 2);
+    const puff = this.add
+      .circle(footX, footY, Phaser.Math.Between(5, 8), 0xe2e8f0, 0.65)
+      .setDepth(19);
+
+    this.tweens.add({
+      targets: puff,
+      x: footX - facingSign * Phaser.Math.Between(14, 24),
+      y: footY - Phaser.Math.Between(8, 16),
+      scaleX: 1.6,
+      scaleY: 1.6,
+      alpha: 0,
+      duration: 320,
+      ease: 'Quad.Out',
+      onComplete: () => puff.destroy(),
+    });
+  }
+
+  private updateSprintSpeedLines(dtSec: number): void {
+    const targetAlpha = this.isPlayerSprinting ? 0.62 : 0;
+    this.sprintLineAlpha = Phaser.Math.Linear(
+      this.sprintLineAlpha,
+      targetAlpha,
+      Math.min(1, dtSec * 12),
+    );
+    const g = this.sprintSpeedLinesGraphics;
+    if (this.sprintLineAlpha <= 0.02) {
+      if (g.alpha !== 0) g.setAlpha(0);
+      return;
+    }
+
+    const { width, height } = this.scale;
+    this.sprintLineOffset = (this.sprintLineOffset + dtSec * 920) % 160;
+    g.clear();
+    g.setAlpha(this.sprintLineAlpha);
+    g.lineStyle(2.5, 0xf8fafc, 0.65);
+
+    const rowCount = 8;
+    const topPad = 104;
+    const usableH = height - topPad - 24;
+    for (let i = 0; i < rowCount; i++) {
+      const y = topPad + (usableH / (rowCount - 1)) * i;
+      const shift = ((this.sprintLineOffset + i * 53) % 140) - 40;
+      const len = 46 + (i % 3) * 20;
+      // Left edge streak
+      g.lineBetween(Math.max(0, 14 + shift * 0.35), y, Math.min(140, 14 + shift * 0.35 + len), y);
+      // Right edge streak
+      g.lineBetween(
+        Math.min(width, width - 14 - shift * 0.35),
+        y + 12,
+        Math.max(width - 140, width - 14 - shift * 0.35 - len),
+        y + 12,
+      );
     }
   }
 
   private onNearMiss(): void {
+    const j = tuning.juice;
     this.nearMissCount += 1;
-    this.score += tuning.hitbox.nearMissScore;
+    if (this.nearMissComboTimer > 0) {
+      this.nearMissComboCount += 1;
+    } else {
+      this.nearMissComboCount = 1;
+    }
+    this.nearMissComboTimer = j.nearMissComboWindowSec;
+
+    const bonus = (this.nearMissComboCount - 1) * j.nearMissComboBonusScore;
+    const gain = tuning.hitbox.nearMissScore + bonus;
+    this.score += gain;
     playSfx(this, 'sfx_near_miss', { volume: 0.45 });
+
     this.spawnFloatingText(
       this.playerX,
       this.playerY - 32,
-      `好险！+${tuning.hitbox.nearMissScore}`,
+      `擦肩 +${gain}`,
       '#fde047',
       '20px',
+      j.nearMissFloatDurationSec,
     );
+    if (this.nearMissComboCount >= 2) {
+      this.spawnFloatingText(
+        this.playerX,
+        this.playerY - 60,
+        `连击 ×${this.nearMissComboCount}`,
+        '#fb923c',
+        '23px',
+        j.nearMissFloatDurationSec + 0.1,
+      );
+    }
+
+    if (!this.reducedMotion && this.slowMoCooldownTimer <= 0) {
+      this.slowMoTimer = j.nearMissSlowDurationSec;
+      this.slowMoCooldownTimer = j.nearMissSlowCooldownSec;
+      this.time.timeScale = j.nearMissSlowScale;
+      this.tweens.timeScale = j.nearMissSlowScale;
+    }
   }
 
   private spawnFloatingText(
@@ -1725,15 +2219,14 @@ export class GameScene extends Phaser.Scene {
     content: string,
     color: string,
     fontSize: string,
+    durationSec = 0.72,
   ): void {
-    const text = this.add
-      .text(x, y, content, {
-        fontSize,
-        fontStyle: 'bold',
-        color,
-        stroke: '#0f172a',
-        strokeThickness: 4,
-      })
+    const text = addText(this, x, y, content, {
+      fontSize,
+      color,
+      stroke: '#0f172a',
+      strokeThickness: 4,
+    })
       .setOrigin(0.5)
       .setDepth(60);
 
@@ -1741,7 +2234,7 @@ export class GameScene extends Phaser.Scene {
       targets: text,
       y: y - 48,
       alpha: 0,
-      duration: 750,
+      duration: durationSec * 1000,
       ease: 'Cubic.Out',
       onComplete: () => text.destroy(),
     });
@@ -1827,14 +2320,31 @@ export class GameScene extends Phaser.Scene {
     );
     this.shoutText.setColor(shoutReady ? '#fde047' : '#94a3b8');
 
-    // Game clock
+    // Game clock (red + pulse every second when < 1 minute left)
     this.clockText.setText(formatGameClock(this.gameSeconds));
     const leftGameSec = this.endGameSeconds - this.gameSeconds;
-    if (leftGameSec < 60) {
+    if (leftGameSec < tuning.juice.clockUrgentThresholdSec) {
       this.clockText.setColor('#f87171');
+      const pulseKey = Math.floor(this.elapsedRealSec);
+      if (pulseKey !== this.clockLastPulseSec) {
+        this.clockLastPulseSec = pulseKey;
+        this.clockPulseTween?.stop();
+        this.clockText.setScale(tuning.juice.clockPulseScale);
+        this.clockPulseTween = this.tweens.add({
+          targets: this.clockText,
+          scaleX: 1,
+          scaleY: 1,
+          duration: 240,
+          ease: 'Quad.Out',
+        });
+      }
     } else if (leftGameSec <= 300) {
+      this.clockLastPulseSec = -1;
+      if (this.clockText.scaleX !== 1) this.clockText.setScale(1);
       this.clockText.setColor('#facc15');
     } else {
+      this.clockLastPulseSec = -1;
+      if (this.clockText.scaleX !== 1) this.clockText.setScale(1);
       this.clockText.setColor('#f8fafc');
     }
 
@@ -1964,6 +2474,7 @@ export class GameScene extends Phaser.Scene {
   private finishRun(ending: EndingType): void {
     if (this.isFinished) return;
     this.isFinished = true;
+    this.resetTimeScale();
     this.bossDirector.reportDevMetricsIfNeeded();
     const bossStats = this.bossDirector.getStats();
 

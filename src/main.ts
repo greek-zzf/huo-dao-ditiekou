@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import '@fontsource/zcool-kuaile';
 import rawTuning from './config/tuning.json';
 import type { TuningConfig } from './types';
 import { BootScene } from './scenes/BootScene';

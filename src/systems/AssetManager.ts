@@ -3,6 +3,7 @@ import rawTuning from '../config/tuning.json';
 import rawBikes from '../config/bikes.json';
 import rawRoutes from '../config/routes.json';
 import type { BikeConfig, RouteConfig, TuningConfig } from '../types';
+import { addText } from './TextStyle';
 
 const tuning = rawTuning as TuningConfig;
 const bikes = rawBikes as BikeConfig[];
@@ -24,6 +25,7 @@ export const COMMON_IMAGE_KEYS: string[] = Array.from(
     'prop_subway_gate',
     'prop_traffic_light',
     'prop_checkpoint',
+    'title_keyart',
     'fx_star',
     'fx_rain',
     'fx_shout_ring',
@@ -222,13 +224,10 @@ export function attachMuteToggleUI(
     .setStrokeStyle(1.5, 0x64748b)
     .setInteractive({ useHandCursor: true });
 
-  const label = scene.add
-    .text(0, 0, '', {
-      fontSize: '12px',
-      fontStyle: 'bold',
-      color: '#e2e8f0',
-    })
-    .setOrigin(0.5);
+  const label = addText(scene, 0, 0, '', {
+    fontSize: '13px',
+    color: '#e2e8f0',
+  }).setOrigin(0.5);
 
   container.add([bg, label]);
 

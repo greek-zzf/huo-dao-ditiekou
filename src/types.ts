@@ -252,6 +252,40 @@ export interface TuningConfig {
     playerMonologueIntervalSec: number;
     bootMinShowMs: number;
   };
+  juice: {
+    hitstopSec: number;
+    hitShakeDurationSec: number;
+    hitShakeIntensity: number;
+    hitFlashDurationSec: number;
+    hitSpinDurationSec: number;
+    hitStarCount: number;
+    heartBreakDurationSec: number;
+    nearMissFloatDurationSec: number;
+    nearMissSlowDurationSec: number;
+    nearMissSlowScale: number;
+    nearMissSlowCooldownSec: number;
+    nearMissComboWindowSec: number;
+    nearMissComboBonusScore: number;
+    dodgeFloatDurationSec: number;
+    pickupFlyDurationSec: number;
+    clockUrgentThresholdSec: number;
+    clockPulseScale: number;
+    playerWalkBobPx: number;
+    playerWalkStepSec: number;
+    playerWalkSwayDeg: number;
+    playerSprintLeanDeg: number;
+    playerSprintStepSec: number;
+    playerDustIntervalSec: number;
+    playerIdleDelaySec: number;
+    playerIdleScale: number;
+    playerIdleCycleSec: number;
+    playerShoutPopScale: number;
+    playerShoutPopDurationSec: number;
+    bikeBobPx: number;
+    bossBobPx: number;
+    bikeBobFreqHz: number;
+    shadowAlpha: number;
+  };
 }
 
 export interface NormalBikeBehavior {

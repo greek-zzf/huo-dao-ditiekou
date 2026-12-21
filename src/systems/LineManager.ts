@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import rawLines from '../config/lines.json';
 import type { BikeId, LineEntry, LineLocation, LinesConfig } from '../types';
+import { addText } from './TextStyle';
 
 export const linesConfig = rawLines as LinesConfig;
 
@@ -231,15 +232,23 @@ export function buildSpeechBubble(
     .container(options.x, options.y)
     .setDepth(options.depth ?? 70);
 
-  const label = scene.add
-    .text(0, 0, formatted, {
+  const isLightText =
+    textColor.toLowerCase() === '#ffffff' ||
+    textColor.toLowerCase() === '#f8fafc' ||
+    textColor.toLowerCase() === '#fef08a';
+  const label = addText(
+    scene,
+    0,
+    0,
+    formatted,
+    {
       fontSize,
-      fontStyle: 'bold',
       color: textColor,
       align: 'center',
       lineSpacing: 3,
-    })
-    .setOrigin(0.5);
+    },
+    { outline: isLightText, shadow: isLightText },
+  ).setOrigin(0.5);
 
   const padX = 10;
   const padY = 6;

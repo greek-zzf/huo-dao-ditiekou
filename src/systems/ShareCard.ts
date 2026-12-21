@@ -13,13 +13,12 @@ import {
   shareConfig,
 } from './ChallengeManager';
 import { formatClockHHMM, getMinutesEarly, getSegmentShortName } from './TitleManager';
+import { canvasFont, waitForGameFont } from './TextStyle';
 
 const tuning = rawTuning as TuningConfig;
 
 const CARD_W = 1080;
 const CARD_H = 1440;
-const FONT_FAMILY =
-  '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif';
 
 function drawRoundRect(
   ctx: CanvasRenderingContext2D,
@@ -169,10 +168,10 @@ function drawEndingPose(
   ctx.stroke();
   ctx.fillStyle = stampColor;
   let stampFontSize = 34;
-  ctx.font = `900 ${stampFontSize}px ${FONT_FAMILY}`;
+  ctx.font = canvasFont(stampFontSize);
   while (ctx.measureText(stampText).width > 192 && stampFontSize > 20) {
     stampFontSize -= 2;
-    ctx.font = `900 ${stampFontSize}px ${FONT_FAMILY}`;
+    ctx.font = canvasFont(stampFontSize);
   }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -197,6 +196,25 @@ export async function generateShareCardDataUrl(
   if (!ctx) {
     throw new Error('Canvas 2D context unavailable');
   }
+
+  const route = getRouteById(result.routeId);
+  const endMeta = getRouteEndingMeta(route, result.ending, linesConfig.endings);
+  const commuteStreak = result.commuteStreak ?? getCommuteStreak();
+  const sampleText = [
+    linesConfig.ui.gameTitle,
+    title.title,
+    title.subtitle,
+    roast,
+    endMeta.title,
+    result.routeName,
+    result.date,
+    getSegmentShortName(result.reachedSegment, result.routeId),
+    shareConfig.authorName,
+    shareConfig.cardFooterTip,
+    getSafetyFooter(),
+    '通勤报告打卡时间倒下时间往期连续天本局获得称号准时提前分钟压哨第段被撞次数擦肩而过次扫码来挑战看你能活到第几段作者0123456789:-/·',
+  ].join('');
+  await waitForGameFont(sampleText, 2500);
 
   // 1. Cream paper background matching game art style (docs/design.md)
   ctx.fillStyle = '#faf4e6';
@@ -229,14 +247,11 @@ export async function generateShareCardDataUrl(
   ctx.stroke();
 
   // 2. Header strip + Clock pill (HH:MM with 打卡时间 / 倒下时间)
-  const route = getRouteById(result.routeId);
-  const endMeta = getRouteEndingMeta(route, result.ending, linesConfig.endings);
-  const commuteStreak = result.commuteStreak ?? getCommuteStreak();
   ctx.fillStyle = '#111827';
   drawRoundRect(ctx, 84, 78, 430, 56, 14);
   ctx.fill();
   ctx.fillStyle = '#fde047';
-  ctx.font = `900 30px ${FONT_FAMILY}`;
+  ctx.font = canvasFont(30);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`《${linesConfig.ui.gameTitle}》通勤报告`, 299, 107);
@@ -250,7 +265,7 @@ export async function generateShareCardDataUrl(
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = accent;
-  ctx.font = `800 28px ${FONT_FAMILY}`;
+  ctx.font = canvasFont(28);
   ctx.textAlign = 'center';
   ctx.fillText(clockLabel, CARD_W - 220, 107);
 
@@ -266,13 +281,13 @@ export async function generateShareCardDataUrl(
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#0f172a';
-  ctx.font = `800 25px ${FONT_FAMILY}`;
+  ctx.font = canvasFont(25);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText(routePillText, 112, 169);
 
   const streakText = `🔥 连续通勤 ${commuteStreak} 天`;
-  ctx.font = `800 24px ${FONT_FAMILY}`;
+  ctx.font = canvasFont(24);
   const streakW = Math.max(230, ctx.measureText(streakText).width + 32);
   const streakX = CARD_W - 84 - streakW - 10;
   ctx.fillStyle = commuteStreak > 0 ? '#f97316' : '#64748b';
@@ -284,15 +299,15 @@ export async function generateShareCardDataUrl(
 
   // 3. Big Title (称号)
   ctx.fillStyle = '#6b7280';
-  ctx.font = `700 26px ${FONT_FAMILY}`;
+  ctx.font = canvasFont(26);
   ctx.textAlign = 'center';
   ctx.fillText(`— ${endMeta.title} · 本局获得称号 —`, CARD_W / 2, 222);
 
   let titleFontSize = 84;
-  ctx.font = `900 ${titleFontSize}px ${FONT_FAMILY}`;
+  ctx.font = canvasFont(titleFontSize);
   while (ctx.measureText(title.title).width > CARD_W - 168 && titleFontSize > 44) {
     titleFontSize -= 4;
-    ctx.font = `900 ${titleFontSize}px ${FONT_FAMILY}`;
+    ctx.font = canvasFont(titleFontSize);
   }
   const tw = Math.min(CARD_W - 160, ctx.measureText(title.title).width + 44);
   ctx.fillStyle = '#fde047';
@@ -305,7 +320,7 @@ export async function generateShareCardDataUrl(
   ctx.fillText(title.title, CARD_W / 2, 278);
 
   ctx.fillStyle = '#475569';
-  ctx.font = `600 25px ${FONT_FAMILY}`;
+  ctx.font = canvasFont(25);
   const subLines = wrapTextLines(ctx, title.subtitle, CARD_W - 180, 2);
   subLines.forEach((line, i) => {
     ctx.fillText(line, CARD_W / 2, 344 + i * 32);
@@ -393,17 +408,17 @@ export async function generateShareCardDataUrl(
     ctx.stroke();
 
     ctx.fillStyle = '#475569';
-    ctx.font = `700 26px ${FONT_FAMILY}`;
+    ctx.font = canvasFont(26);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(st.label, st.x + st.w / 2, statY + 46);
 
     let fz = st.fontSize;
-    ctx.font = `900 ${fz}px ${FONT_FAMILY}`;
+    ctx.font = canvasFont(fz);
     const maxLineW = st.w - 32;
     while (st.lines.some((l) => ctx.measureText(l).width > maxLineW) && fz > 28) {
       fz -= 2;
-      ctx.font = `900 ${fz}px ${FONT_FAMILY}`;
+      ctx.font = canvasFont(fz);
     }
     ctx.fillStyle = st.color;
     st.lines.forEach((line, i) => {
@@ -423,7 +438,7 @@ export async function generateShareCardDataUrl(
   ctx.stroke();
 
   ctx.fillStyle = '#111827';
-  ctx.font = `800 30px ${FONT_FAMILY}`;
+  ctx.font = canvasFont(30);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const qLines = wrapTextLines(ctx, `“${roast}”`, CARD_W - 220, 2);
@@ -457,36 +472,36 @@ export async function generateShareCardDataUrl(
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#111827';
-    ctx.font = `900 30px ${FONT_FAMILY}`;
+    ctx.font = canvasFont(30);
     ctx.fillText(shareConfig.cardFooterTip || '扫码来挑战 · 看你能活到第几段', 88, footY + 6);
 
     ctx.fillStyle = '#334155';
-    ctx.font = `700 24px ${FONT_FAMILY}`;
+    ctx.font = canvasFont(24);
     const displayUrl = getDisplayShareUrl();
     const shortUrl = displayUrl.length > 38 ? `${displayUrl.slice(0, 38)}…` : displayUrl;
     ctx.fillText(`🔗 ${shortUrl}`, 88, footY + 56);
 
     ctx.fillStyle = '#0f172a';
-    ctx.font = `800 26px ${FONT_FAMILY}`;
+    ctx.font = canvasFont(26);
     ctx.fillText(`作者：${shareConfig.authorName}`, 88, footY + 98);
 
     ctx.fillStyle = '#64748b';
-    ctx.font = `600 20px ${FONT_FAMILY}`;
+    ctx.font = canvasFont(20);
     ctx.fillText(getSafetyFooter(), 88, footY + 138);
   } else {
     // Xiaohongshu clean edition: no QR code, no URL
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#111827';
-    ctx.font = `900 42px ${FONT_FAMILY}`;
+    ctx.font = canvasFont(42);
     ctx.fillText(`《${linesConfig.ui.gameTitle}》`, CARD_W / 2, footY + 46);
 
     ctx.fillStyle = '#334155';
-    ctx.font = `800 30px ${FONT_FAMILY}`;
+    ctx.font = canvasFont(30);
     ctx.fillText(`作者：${shareConfig.authorName}`, CARD_W / 2, footY + 102);
 
     ctx.fillStyle = '#64748b';
-    ctx.font = `600 22px ${FONT_FAMILY}`;
+    ctx.font = canvasFont(22);
     ctx.fillText(getSafetyFooter(), CARD_W / 2, footY + 148);
   }
 
@@ -530,7 +545,7 @@ export function showShareCardOverlay(
   tip.style.cssText = [
     'color:#fde047',
     'font-size:15px',
-    'font-weight:700',
+    'font-weight:400',
     'text-align:center',
     'padding:6px 14px',
     'background:rgba(30,41,59,0.9)',
@@ -569,7 +584,7 @@ export function showShareCardOverlay(
       'background:#22c55e',
       'color:#052e16',
       'font-size:15px',
-      'font-weight:700',
+      'font-weight:400',
       'cursor:pointer',
     ].join(';');
     dlBtn.addEventListener('click', () => triggerPngDownload(dataUrl, downloadFilename));
@@ -585,7 +600,7 @@ export function showShareCardOverlay(
     'background:#713f12',
     'color:#fef08a',
     'font-size:15px',
-    'font-weight:700',
+    'font-weight:400',
     'cursor:pointer',
   ].join(';');
   switchBtn.addEventListener('click', () => onSwitchVariant(nextVariant));
@@ -600,7 +615,7 @@ export function showShareCardOverlay(
     'background:#334155',
     'color:#f8fafc',
     'font-size:15px',
-    'font-weight:700',
+    'font-weight:400',
     'cursor:pointer',
   ].join(';');
   closeBtn.addEventListener('click', () => overlay.remove());
@@ -680,7 +695,7 @@ export function openShareVariantPicker(
 
   const heading = document.createElement('h3');
   heading.textContent = '选择要保存的分享卡版本';
-  heading.style.cssText = 'font-size:18px;font-weight:800;color:#fde047;margin:0 0 14px 0;';
+  heading.style.cssText = 'font-size:18px;font-weight:400;color:#fde047;margin:0 0 14px 0;';
 
   const makeChoice = (
     titleText: string,
@@ -703,7 +718,7 @@ export function openShareVariantPicker(
     ].join(';');
     const t = document.createElement('div');
     t.textContent = titleText;
-    t.style.cssText = 'font-size:16px;font-weight:800;margin-bottom:2px;';
+    t.style.cssText = 'font-size:16px;font-weight:400;margin-bottom:2px;';
     const d = document.createElement('div');
     d.textContent = descText;
     d.style.cssText = 'font-size:12px;opacity:0.88;';
@@ -740,7 +755,7 @@ export function openShareVariantPicker(
     'background:#334155',
     'color:#e2e8f0',
     'font-size:14px',
-    'font-weight:600',
+    'font-weight:400',
     'cursor:pointer',
   ].join(';');
   cancelBtn.addEventListener('click', () => overlay.remove());

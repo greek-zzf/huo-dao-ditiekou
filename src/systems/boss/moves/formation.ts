@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { BikeConfig, FormationPattern } from '../../../types';
 import { depthFromFootY, hexToNumber } from '../../../types';
 import { hasTexture, playSfx } from '../../AssetManager';
+import { addText } from '../../TextStyle';
 import type { BubbleAvoidRect } from '../../LineManager';
 import {
   checkSafeZonePlayerDistance,
@@ -58,6 +59,19 @@ export function createKnightVisual(
   const width = cfg.width;
   const height = cfg.height;
   const container = scene.add.container(x, y).setDepth(depth);
+  const shadow = scene.add.ellipse(
+    0,
+    height / 2 - 4,
+    Math.max(36, Math.round(width * 0.72)),
+    Math.max(12, Math.round(height * 0.16)),
+    0x0f172a,
+    0.28,
+  );
+  const visualRoot = scene.add.container(0, 0);
+  container.add([shadow, visualRoot]);
+  let bobPhase = Math.random() * Math.PI * 2;
+  let lastPx = x;
+  let lastPy = y;
 
   let bodyImage: Phaser.GameObjects.Image | undefined;
   let bodyRect: Phaser.GameObjects.Rectangle | undefined;
@@ -65,39 +79,33 @@ export function createKnightVisual(
   if (hasTexture(scene, cfg.sprite)) {
     bodyImage = scene.add.image(0, 0, cfg.sprite).setDisplaySize(width, height);
     if (direction === 1) bodyImage.setFlipX(true);
-    container.add(bodyImage);
+    visualRoot.add(bodyImage);
   } else if (cfg.fallbackSprite && hasTexture(scene, cfg.fallbackSprite)) {
     bodyImage = scene.add.image(0, 0, cfg.fallbackSprite).setDisplaySize(width, height);
     const tintNum = cfg.fallbackTint ? hexToNumber(cfg.fallbackTint) : 0xb066ff;
     bodyImage.setTint(tintNum);
     if (direction === 1) bodyImage.setFlipX(true);
-    container.add(bodyImage);
+    visualRoot.add(bodyImage);
   } else {
     bodyRect = scene.add
       .rectangle(0, 0, width, height, hexToNumber(cfg.color))
       .setStrokeStyle(2, 0xf3e8ff);
     const box = scene.add.rectangle(direction === -1 ? width / 2 - 11 : -width / 2 + 11, 0, 16, height - 10, 0x581c87);
-    const lbl = scene.add
-      .text(0, 0, '急急送', {
-        fontSize: '10px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      })
-      .setOrigin(0.5);
-    container.add([bodyRect, box, lbl]);
+    const lbl = addText(scene, 0, 0, '急急送', {
+      fontSize: '10px',
+      color: '#ffffff',
+    }).setOrigin(0.5);
+    visualRoot.add([bodyRect, box, lbl]);
   }
 
   const badgeY = -height / 2 - 10;
   const countdownBg = scene.add
     .rectangle(0, badgeY, 46, 15, urgent ? 0xdc2626 : 0x581c87, 0.96)
     .setStrokeStyle(1.2, urgent ? 0xfef08a : 0xe9d5ff);
-  const countdownText = scene.add
-    .text(0, badgeY, formatCountdownMMSS(initialCountdownSec), {
-      fontSize: '10px',
-      fontStyle: 'bold',
-      color: urgent ? '#fef08a' : '#f3e8ff',
-    })
-    .setOrigin(0.5);
+  const countdownText = addText(scene, 0, badgeY, formatCountdownMMSS(initialCountdownSec), {
+    fontSize: '10px',
+    color: urgent ? '#fef08a' : '#f3e8ff',
+  }).setOrigin(0.5);
   container.add([countdownBg, countdownText]);
 
   const setCountdown = (sec: number, isUrgent: boolean) => {
@@ -123,6 +131,15 @@ export function createKnightVisual(
     },
     setCountdown,
     setPosition: (px: number, py: number) => {
+      const moved = Math.hypot(px - lastPx, py - lastPy);
+      lastPx = px;
+      lastPy = py;
+      if (moved > 0.5) {
+        bobPhase += moved * 0.035;
+        visualRoot.setY(-Math.abs(Math.sin(bobPhase)) * 2.5);
+      } else {
+        visualRoot.setY(0);
+      }
       container.setPosition(px, py).setDepth(depthFromFootY(py + height / 2));
     },
     destroy: () => container.destroy(),
@@ -312,14 +329,12 @@ export class FormationMove implements BossMoveInstance {
 
     this.graphics = ctx.scene.add.graphics().setDepth(15);
     for (let c = 0; c < this.columns.length; c++) {
-      const txt = ctx.scene.add
-        .text(0, 0, '', {
-          fontSize: '15px',
-          fontStyle: 'bold',
-          color: '#ecfdf5',
-          backgroundColor: '#14532dee',
-          padding: { x: 8, y: 3 },
-        })
+      const txt = addText(ctx.scene, 0, 0, '', {
+        fontSize: '15px',
+        color: '#ecfdf5',
+        backgroundColor: '#14532dee',
+        padding: { x: 8, y: 3 },
+      })
         .setOrigin(0.5)
         .setDepth(87);
       this.labels.push(txt);

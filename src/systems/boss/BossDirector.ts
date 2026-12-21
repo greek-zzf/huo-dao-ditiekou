@@ -10,6 +10,7 @@ import type {
   SegmentRuntime,
 } from '../../types';
 import { playSfx } from '../AssetManager';
+import { addText } from '../TextStyle';
 import type { BikeEntity, BikeSpawner } from '../BikeSpawner';
 import type { BubbleAvoidRect } from '../LineManager';
 import type { WorldBuilder } from '../WorldBuilder';
@@ -1025,19 +1026,18 @@ export class BossDirector {
 
       const dist = distancePointToRect(playerX, playerY, m.safeZone);
       const distSuffix = m.phaseIndex >= 1 ? ` ${Math.round(dist)}px` : '';
-      const txt = this.scene.add
-        .text(
-          m.safeZone.x + m.safeZone.width / 2,
-          m.safeZone.y + m.safeZone.height / 2,
-          `安全区${Math.round(m.safeZone.width)}px${distSuffix}`,
-          {
-            fontSize: '12px',
-            fontStyle: 'bold',
-            color: '#ecfeff',
-            backgroundColor: '#0e7490cc',
-            padding: { x: 4, y: 2 },
-          },
-        )
+      const txt = addText(
+        this.scene,
+        m.safeZone.x + m.safeZone.width / 2,
+        m.safeZone.y + m.safeZone.height / 2,
+        `安全区${Math.round(m.safeZone.width)}px${distSuffix}`,
+        {
+          fontSize: '12px',
+          color: '#ecfeff',
+          backgroundColor: '#0e7490cc',
+          padding: { x: 4, y: 2 },
+        },
+      )
         .setOrigin(0.5)
         .setDepth(96);
       this.debugLabels.push(txt);

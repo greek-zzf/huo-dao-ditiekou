@@ -17,6 +17,7 @@ import {
   recordDailyCommuteComplete,
 } from '../systems/DailyRouteManager';
 import { getSafetyFooter, linesConfig } from '../systems/LineManager';
+import { addText } from '../systems/TextStyle';
 import { formatResultRoast, getTotalItemsCollected, resolveTitleForRun } from '../systems/TitleManager';
 import { generateShareCardDataUrl, openShareVariantPicker } from '../systems/ShareCard';
 
@@ -67,13 +68,10 @@ export class ResultScene extends Phaser.Scene {
     const { best, isNewBest } = saveBestIfImprovedFor(this.result, this.earnedTitle.title);
 
     // 1. Ending Header + Route/Date Tag
-    this.add
-      .text(width / 2, 44, meta.title, {
-        fontSize: '42px',
-        fontStyle: 'bold',
-        color: meta.color,
-      })
-      .setOrigin(0.5);
+    addText(this, width / 2, 44, meta.title, {
+      fontSize: '42px',
+      color: meta.color,
+    }).setOrigin(0.5);
 
     const streakTag = ` · 🔥 连续通勤 ${commuteStreak} 天`;
     const routeTagText = isArchive
@@ -81,34 +79,33 @@ export class ResultScene extends Phaser.Scene {
       : this.result.isChallenge
         ? `⚔ 朋友挑战 · ${this.result.date} · ${this.result.routeName}${streakTag}`
         : `${this.result.date} · ${this.result.routeName}${streakTag}`;
-    this.add
-      .text(width / 2, 82, routeTagText, {
-        fontSize: '15px',
-        fontStyle: 'bold',
-        color: isArchive ? '#fdba74' : '#93c5fd',
-      })
-      .setOrigin(0.5);
+    addText(this, width / 2, 82, routeTagText, {
+      fontSize: '15px',
+      color: isArchive ? '#fdba74' : '#93c5fd',
+    }).setOrigin(0.5);
 
     // Earned title badge (称号)
     const titleStr = `称号：${this.earnedTitle.title}`;
     const titlePill = this.add
       .rectangle(width / 2, 120, Math.max(320, titleStr.length * 26 + 56), 40, 0xfde047)
       .setStrokeStyle(3, 0x0f172a);
-    this.add
-      .text(width / 2, 120, titleStr, {
-        fontSize: '22px',
-        fontStyle: 'bold',
+    addText(
+      this,
+      width / 2,
+      120,
+      titleStr,
+      {
+        fontSize: '23px',
         color: '#0f172a',
-      })
-      .setOrigin(0.5);
+      },
+      { outline: false, shadow: false },
+    ).setOrigin(0.5);
     void titlePill;
 
-    this.add
-      .text(width / 2, 155, this.earnedTitle.subtitle, {
-        fontSize: '14px',
-        color: '#cbd5e1',
-      })
-      .setOrigin(0.5);
+    addText(this, width / 2, 155, this.earnedTitle.subtitle, {
+      fontSize: '15px',
+      color: '#cbd5e1',
+    }).setOrigin(0.5);
 
     // 2. Main Stats Card (left) + Live Share Card Thumbnail (right)
     const cardW = 860;
@@ -157,17 +154,14 @@ export class ResultScene extends Phaser.Scene {
 
     rows.forEach(([label, value], idx) => {
       const y = cardY - cardH / 2 + 18 + idx * 35;
-      this.add.text(statsLeft, y, label, {
-        fontSize: '15px',
+      addText(this, statsLeft, y, label, {
+        fontSize: '16px',
         color: '#94a3b8',
       });
-      this.add
-        .text(statsRight, y, value, {
-          fontSize: '16px',
-          fontStyle: 'bold',
-          color: '#f8fafc',
-        })
-        .setOrigin(1, 0);
+      addText(this, statsRight, y, value, {
+        fontSize: '17px',
+        color: '#f8fafc',
+      }).setOrigin(1, 0);
     });
 
     // Divider above local best row
@@ -191,18 +185,14 @@ export class ResultScene extends Phaser.Scene {
       : best
         ? formatBestSummary(best)
         : '—';
-    this.add.text(statsLeft, cardY + cardH / 2 - 44, bestLabel, {
-      fontSize: '14px',
-      fontStyle: 'bold',
+    addText(this, statsLeft, cardY + cardH / 2 - 44, bestLabel, {
+      fontSize: '15px',
       color: isArchive ? '#fdba74' : isNewBest ? '#4ade80' : '#facc15',
     });
-    this.add
-      .text(statsRight, cardY + cardH / 2 - 44, bestValueText, {
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: isArchive ? '#cbd5e1' : isNewBest ? '#bbf7d0' : '#fde047',
-      })
-      .setOrigin(1, 0);
+    addText(this, statsRight, cardY + cardH / 2 - 44, bestValueText, {
+      fontSize: '14px',
+      color: isArchive ? '#cbd5e1' : isNewBest ? '#bbf7d0' : '#fde047',
+    }).setOrigin(1, 0);
 
     // Divider between stats and share card preview
     const previewCenterX = cardLeft + cardW - 124;
@@ -212,18 +202,21 @@ export class ResultScene extends Phaser.Scene {
       .rectangle(previewCenterX, cardY - 6, 174, 232, 0xfaf4e6, 1)
       .setStrokeStyle(2, 0xfde047)
       .setInteractive({ useHandCursor: true });
-    this.add
-      .text(previewCenterX, cardY + 125, '点击放大/保存分享卡', {
-        fontSize: '12px',
-        color: '#94a3b8',
-      })
-      .setOrigin(0.5);
-    const previewLoading = this.add
-      .text(previewCenterX, cardY - 6, '生成分享卡中...', {
-        fontSize: '12px',
+    addText(this, previewCenterX, cardY + 125, '点击放大/保存分享卡', {
+      fontSize: '13px',
+      color: '#94a3b8',
+    }).setOrigin(0.5);
+    const previewLoading = addText(
+      this,
+      previewCenterX,
+      cardY - 6,
+      '生成分享卡中...',
+      {
+        fontSize: '13px',
         color: '#475569',
-      })
-      .setOrigin(0.5);
+      },
+      { outline: false, shadow: false },
+    ).setOrigin(0.5);
 
     const handleSaveCard = () => {
       openShareVariantPicker(this, this.result, this.earnedTitle, this.roastText);
@@ -265,24 +258,18 @@ export class ResultScene extends Phaser.Scene {
       });
 
     // 3. Satire roast quote
-    this.add
-      .text(width / 2, 504, `“${this.roastText}”`, {
-        fontSize: '18px',
-        fontStyle: 'bold',
-        color: '#fde047',
-        align: 'center',
-        wordWrap: { width: 920 },
-      })
-      .setOrigin(0.5);
+    addText(this, width / 2, 504, `“${this.roastText}”`, {
+      fontSize: '19px',
+      color: '#fde047',
+      align: 'center',
+      wordWrap: { width: 920 },
+    }).setOrigin(0.5);
 
     // Feedback toast (copy success / error)
-    this.toastText = this.add
-      .text(width / 2, 540, '', {
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#4ade80',
-      })
-      .setOrigin(0.5);
+    this.toastText = addText(this, width / 2, 540, '', {
+      fontSize: '15px',
+      color: '#4ade80',
+    }).setOrigin(0.5);
 
     // 4. Action Buttons Row
     const btnY = 594;
@@ -300,13 +287,18 @@ export class ResultScene extends Phaser.Scene {
         .rectangle(x, btnY, w, 50, fill)
         .setStrokeStyle(2, stroke)
         .setInteractive({ useHandCursor: true });
-      this.add
-        .text(x, btnY, label, {
-          fontSize: '17px',
-          fontStyle: 'bold',
+      const lightText = textColor === '#ffffff' || textColor === '#f8fafc';
+      addText(
+        this,
+        x,
+        btnY,
+        label,
+        {
+          fontSize: '18px',
           color: textColor,
-        })
-        .setOrigin(0.5);
+        },
+        { outline: lightText, shadow: lightText },
+      ).setOrigin(0.5);
       rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => rect.setFillStyle(hoverFill));
       rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => rect.setFillStyle(fill));
       rect.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onClick);
@@ -370,12 +362,10 @@ export class ResultScene extends Phaser.Scene {
     });
 
     // 5. Safety footer
-    this.add
-      .text(width / 2, height - 30, getSafetyFooter(), {
-        fontSize: '14px',
-        color: '#64748b',
-      })
-      .setOrigin(0.5);
+    addText(this, width / 2, height - 30, getSafetyFooter(), {
+      fontSize: '14px',
+      color: '#94a3b8',
+    }).setOrigin(0.5);
 
     // Reference cachedCardDataUrl cleanly so no unused property lint
     void this.cachedCardDataUrl;
