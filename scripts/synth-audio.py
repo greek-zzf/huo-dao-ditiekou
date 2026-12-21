@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Synthesize 11 original cartoon-style SFX into audio-raw/ as 44.1kHz mono 16-bit WAV.
+Synthesize original cartoon-style SFX into audio-raw/ as 44.1kHz mono 16-bit WAV.
 No external samples or recordings are used; everything is procedurally generated.
 """
 
@@ -783,6 +783,41 @@ def synth_rain_loop() -> np.ndarray:
     return soft_clip(rain * 1.15, drive=1.15)
 
 
+# 21. sfx_stamp: rubber stamp slammed onto paper on a wooden desk — muffled "pum!" thud, ~0.38s
+#     Most energy sits at 200-1000 Hz so it still reads on phone speakers, which drop the deep thump.
+def synth_stamp() -> np.ndarray:
+    buf = np.zeros(int(0.38 * SR), dtype=np.float64)
+    rng = np.random.default_rng(2112)
+    # Desk body: fast pitch drop gives the weight of the slam
+    n_th = int(0.30 * SR)
+    t_th = np.linspace(0.0, 0.30, n_th, endpoint=False)
+    thump = np.sin(phase_from_freq(np.geomspace(230.0, 70.0, n_th))) * np.exp(-20.0 * t_th)
+    # Wooden desk/handle resonance: a few short inharmonic modes for a hollow "pum"
+    n_wd = int(0.22 * SR)
+    t_wd = np.linspace(0.0, 0.22, n_wd, endpoint=False)
+    wood = np.zeros(n_wd, dtype=np.float64)
+    for freq, amp, dec in [(315.0, 1.0, 26.0), (585.0, 0.55, 38.0), (955.0, 0.22, 55.0)]:
+        wood += amp * np.sin(2.0 * np.pi * freq * t_wd) * np.exp(-dec * t_wd)
+    # Handle knock: short band-limited noise around 460 Hz
+    n_kn = int(0.07 * SR)
+    t_kn = np.linspace(0.0, 0.07, n_kn, endpoint=False)
+    knock = svf_bandpass(rng.normal(0.0, 1.0, n_kn), 460.0, q=1.6) * np.exp(-50.0 * t_kn)
+    # Rubber-on-paper slap: very short, darkened noise burst so it stays muffled
+    n_sl = int(0.022 * SR)
+    slap = svf_lowpass(rng.normal(0.0, 1.0, n_sl), 3000.0, q=0.8) * np.linspace(1.0, 0.0, n_sl) ** 1.5
+    # Tiny second contact as the stamp rocks and settles
+    n_st = int(0.06 * SR)
+    t_st = np.linspace(0.0, 0.06, n_st, endpoint=False)
+    settle = svf_bandpass(rng.normal(0.0, 1.0, n_st), 560.0, q=1.8) * np.exp(-70.0 * t_st)
+
+    place(buf, thump * smooth_env(n_th, 0.0015, 0.05), 0.000, 0.75)
+    place(buf, wood * smooth_env(n_wd, 0.001, 0.04), 0.000, 0.60)
+    place(buf, knock, 0.000, 1.10)
+    place(buf, slap, 0.000, 0.45)
+    place(buf, settle, 0.048, 0.30)
+    out = svf_lowpass(buf, 4000.0, q=0.75)
+    return light_reverb(soft_clip(out * 1.2, drive=1.5), mix=0.12)
+
 SYNTHS = {
     "sfx_horn_normal": synth_horn_normal,
     "sfx_horn_sidewalk": synth_horn_sidewalk,
@@ -804,6 +839,7 @@ SYNTHS = {
     "sfx_cargo_drop": synth_cargo_drop,
     "sfx_bike_dj": synth_bike_dj,
     "sfx_rain_loop": synth_rain_loop,
+    "sfx_stamp": synth_stamp,
 }
 
 
