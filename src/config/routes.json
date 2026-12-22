@@ -1453,5 +1453,405 @@
         }
       }
     ]
+  },
+  {
+    "id": "dongmen",
+    "name": "东门老街线",
+    "subtitle": "10:00 出门，10:20 前到老街站，和朋友碰头",
+    "clock": {
+      "start": "10:00",
+      "end": "10:20"
+    },
+    "goalText": "和朋友约了 10:20，老街站口碰头",
+    "endpointName": "老街站口",
+    "endings": {
+      "on_time": {
+        "title": "准时碰头",
+        "subtitle": "朋友也刚到，两个人都说没等多久。",
+        "color": "#4ade80"
+      },
+      "sick_leave": {
+        "title": "今天不逛了",
+        "subtitle": "被电鸡撞了 3 次，街还在，腿不在了。",
+        "color": "#f87171"
+      },
+      "late": {
+        "title": "朋友先进去了",
+        "subtitle": "10:20 没见到你，奶茶他先喝了。",
+        "color": "#facc15"
+      }
+    },
+    "assets": {
+      "images": [
+        "bg_dm_1_entrance",
+        "bg_dm_2_oldstreet",
+        "bg_dm_3_stalls",
+        "bg_seg3_crosswalk",
+        "bg_seg5_subway",
+        "npc_walker_a",
+        "npc_walker_b",
+        "npc_walker_c",
+        "bike_weaver",
+        "bike_boss_horn",
+        "bike_normal",
+        "bike_normal_down",
+        "bike_normal_up",
+        "bike_delivery",
+        "bike_cargo",
+        "bike_red_light_down",
+        "bike_red_light_up",
+        "bike_passenger",
+        "bike_passenger_down",
+        "bike_passenger_up",
+        "bike_raincoat",
+        "bike_raincoat_down",
+        "bike_raincoat_up"
+      ],
+      "audio": [
+        "sfx_horn_normal",
+        "sfx_horn_sidewalk",
+        "sfx_horn_delivery",
+        "sfx_horn_red_light",
+        "sfx_horn_passenger",
+        "sfx_horn_cargo",
+        "sfx_horn_raincoat",
+        "sfx_horn_boss",
+        "sfx_cargo_drop",
+        "sfx_horn_wave"
+      ]
+    },
+    "boss": {
+      "id": "horn_boss",
+      "name": "清仓喇叭王",
+      "introSec": 1.2,
+      "transitionSec": 0.8,
+      "shoutReaction": {
+        "type": "cancel_wave",
+        "fallbackExtraSec": 0.4
+      },
+      "shoutLine": "喂喂？谁比我还大声？",
+      "phases": [
+        {
+          "name": "横扫",
+          "line": "全场十元，走过路过不要错过！",
+          "moves": [
+            {
+              "type": "sweep",
+              "count": 2,
+              "telegraphSec": 1.2,
+              "speed": 650,
+              "nextTelegraphAt": "midline"
+            }
+          ]
+        },
+        {
+          "name": "喇叭声波",
+          "line": "最后三天！清仓大甩卖！",
+          "moves": [
+            {
+              "type": "sound_wave",
+              "count": 4,
+              "telegraphSec": 1.0,
+              "intervalSec": 1.4,
+                "expandSpeed": 420,
+              "pushPx": 120,
+              "gapPx": 130
+            }
+          ]
+        },
+        {
+          "name": "声波加横扫",
+          "line": "老板跑路了！全场五元！",
+          "moves": [
+            {
+              "type": "sweep",
+              "count": 3,
+              "telegraphSec": 0.8,
+              "speed": 750,
+              "nextTelegraphAt": "midline",
+              "wave": {
+                "expandSpeed": 560,
+                "pushPx": 120,
+                "gapPx": 130
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "possibleEvents": [
+      "rainstorm",
+      "rush_green"
+    ],
+    "segments": [
+      {
+        "id": 1,
+        "name": "1 步行街口",
+        "shortName": "步行街口",
+        "sceneDesc": "过了牌坊人就开始变多，朋友在另一头等你",
+        "targetDurationSec": 15,
+        "width": 2100,
+        "playableTop": 270,
+        "playableBottom": 612,
+        "bgSprite": "bg_dm_1_entrance",
+        "bgFallbackSprite": "bg_seg5_subway",
+        "roadColor": "#3f4654",
+        "sidewalkColor": "#64748b",
+        "accentColor": "#f97316",
+        "mechanicType": "plaza",
+        "startLabel": "公交站\n下车",
+        "newBikes": [
+          "normal"
+        ],
+        "bikePool": [
+          {
+            "id": "normal",
+            "weight": 10
+          }
+        ],
+        "spawnIntervalMs": 1500,
+        "spawnIntervalJitter": 0.3,
+        "maxLocalBikes": 6,
+        "obstacles": [
+          {
+            "kind": "shared_bike",
+            "count": 2
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 1,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [],
+        "crowd": {
+          "onScreen": 8,
+          "speedMin": 40,
+          "speedMax": 90
+        }
+      },
+      {
+        "id": 2,
+        "name": "2 人挤人的老街",
+        "shortName": "老街",
+        "sceneDesc": "整条街都是人，电鸡在人缝里钻",
+        "targetDurationSec": 20,
+        "width": 2500,
+        "playableTop": 270,
+        "playableBottom": 612,
+        "bgSprite": "bg_dm_2_oldstreet",
+        "bgFallbackSprite": "bg_seg5_subway",
+        "roadColor": "#3f4654",
+        "sidewalkColor": "#64748b",
+        "accentColor": "#f97316",
+        "mechanicType": "plaza",
+        "newBikes": [
+          "weaver"
+        ],
+        "bikePool": [
+          {
+            "id": "weaver",
+            "weight": 7
+          },
+          {
+            "id": "normal",
+            "weight": 3
+          }
+        ],
+        "spawnIntervalMs": 1500,
+        "spawnIntervalJitter": 0.3,
+        "maxLocalBikes": 7,
+        "obstacles": [],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [
+          "rainstorm"
+        ],
+        "signLocation": "sign_bike_lane",
+        "signText": "步行街（电鸡也在步行）",
+        "crowd": {
+          "onScreen": 20,
+          "speedMin": 40,
+          "speedMax": 90
+        }
+      },
+      {
+        "id": 3,
+        "name": "3 档口门前",
+        "shortName": "档口门前",
+        "sceneDesc": "档口推车和拉货电鸡进进出出",
+        "targetDurationSec": 25,
+        "width": 3000,
+        "playableTop": 268,
+        "playableBottom": 604,
+        "bgSprite": "bg_dm_3_stalls",
+        "roadColor": "#313641",
+        "sidewalkColor": "#52525b",
+        "accentColor": "#f59e0b",
+        "mechanicType": "huaqiangbei",
+        "newBikes": [
+          "cargo",
+          "delivery"
+        ],
+        "bikePool": [
+          {
+            "id": "cargo",
+            "weight": 5
+          },
+          {
+            "id": "delivery",
+            "weight": 3
+          },
+          {
+            "id": "weaver",
+            "weight": 3
+          },
+          {
+            "id": "normal",
+            "weight": 2
+          }
+        ],
+        "spawnIntervalMs": 1300,
+        "spawnIntervalJitter": 0.3,
+        "maxLocalBikes": 11,
+        "obstacles": [
+          {
+            "kind": "courier_trike",
+            "count": 5
+          },
+          {
+            "kind": "shared_bike",
+            "count": 3
+          }
+        ],
+        "items": {
+          "countMin": 2,
+          "countMax": 2,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [
+          "rainstorm"
+        ],
+        "bgFallbackSprite": "bg_seg4_huaqiangbei"
+      },
+      {
+        "id": 4,
+        "name": "4 老街路口",
+        "shortName": "老街路口",
+        "sceneDesc": "过了这个路口就是老街站，绿灯也不安全",
+        "targetDurationSec": 20,
+        "width": 2600,
+        "playableTop": 172,
+        "playableBottom": 626,
+        "bgSprite": "bg_seg3_crosswalk",
+        "roadColor": "#2b303a",
+        "sidewalkColor": "#475569",
+        "accentColor": "#facc15",
+        "mechanicType": "crosswalk",
+        "newBikes": [
+          "passenger",
+          "red_light"
+        ],
+        "bikePool": [
+          {
+            "id": "normal",
+            "weight": 6
+          },
+          {
+            "id": "passenger",
+            "weight": 3
+          },
+          {
+            "id": "delivery",
+            "weight": 3
+          }
+        ],
+        "spawnIntervalMs": 700,
+        "spawnIntervalJitter": 0.25,
+        "maxLocalBikes": 18,
+        "obstacles": [
+          {
+            "kind": "shared_bike",
+            "count": 2
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [
+          "rush_green"
+        ],
+        "signLocation": "sign_crosswalk",
+        "crosswalk": {
+          "leftCurbWidth": 180,
+          "medianWidth": 220,
+          "rightCurbWidth": 180,
+          "lanesPerSide": 6
+        },
+        "crosswalkTitle": "老街路口\n安全岛"
+      },
+      {
+        "id": 5,
+        "name": "5 老街站口",
+        "shortName": "老街站口",
+        "sceneDesc": "清仓喇叭王堵在站口，从早喊到晚",
+        "targetDurationSec": 20,
+        "width": 2000,
+        "playableTop": 274,
+        "playableBottom": 608,
+        "bgSprite": "bg_seg5_subway",
+        "roadColor": "#27303f",
+        "sidewalkColor": "#334155",
+        "accentColor": "#4ade80",
+        "mechanicType": "subway_boss",
+        "newBikes": [
+          "horn_boss"
+        ],
+        "bikePool": [],
+        "spawnIntervalMs": 99999,
+        "spawnIntervalJitter": 0,
+        "maxLocalBikes": 2,
+        "obstacles": [],
+        "items": {
+          "countMin": 1,
+          "countMax": 1,
+          "pool": [
+            "changfen",
+            "helmet",
+            "milktea"
+          ]
+        },
+        "allowedEvents": [],
+        "bossArena": {
+          "bottleneckWidth": 420,
+          "triggerOffsetX": 460,
+          "gateOffsetFromRight": 240,
+          "finishOffsetFromRight": 180
+        },
+        "stationLabel": "老街",
+        "bossGateLockedText": "熬过清仓喇叭王 3 个阶段就能进站"
+      }
+    ]
   }
 ]

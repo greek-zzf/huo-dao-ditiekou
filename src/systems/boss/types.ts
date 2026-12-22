@@ -25,9 +25,11 @@ export interface BossHitResult {
   hitY: number;
   moveId: number;
   phaseIndex: number;
-  source: 'sweep' | 'drop' | 'formation' | 'aimed_dash' | 'domino' | 'close_in' | 'encircle';
+  source: 'sweep' | 'drop' | 'formation' | 'aimed_dash' | 'domino' | 'close_in' | 'encircle' | 'sound_wave';
   /** Set when the move only holds the player up for a while instead of costing a heart. */
   blockSec?: number;
+  /** Set when the move only shoves the player sideways instead of costing a heart. */
+  pushX?: number;
 }
 
 export interface BossMoveContext {
@@ -62,7 +64,7 @@ export interface BossMoveContext {
 
 export interface BossMoveInstance {
   readonly id: number;
-  readonly type: 'sweep' | 'drop' | 'formation' | 'aimed_dash' | 'domino' | 'close_in' | 'encircle';
+  readonly type: 'sweep' | 'drop' | 'formation' | 'aimed_dash' | 'domino' | 'close_in' | 'encircle' | 'sound_wave';
   readonly phaseIndex: number;
   readonly state: BossMoveState;
   readonly safeZone: BossSafeZone;
@@ -74,6 +76,9 @@ export interface BossMoveInstance {
   hasStartedActive(): boolean;
   hasCrossedMidline(): boolean;
   hasSecondColumnStarted?(): boolean;
+  /** Sound waves only: shouted down by the player. */
+  cancelWave?(): boolean;
+  distanceToFront?(px: number, py: number): number;
   widenGap?(widenedGapPx: number): boolean;
   /** Pushes nearby riders back; returns how many. */
   repel?(px: number, py: number, radius: number, sec: number): number;
@@ -140,4 +145,5 @@ export interface BossShoutReactionOutcome {
   affectedCount: number;
   /** Riders pushed back by the shout. */
   repelled?: number;
+  wavesCancelled?: number;
 }

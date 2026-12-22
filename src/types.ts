@@ -14,7 +14,9 @@ export type BikeId =
   | 'seat_finder'
   | 'seat_boss'
   | 'tout'
-  | 'tout_boss';
+  | 'tout_boss'
+  | 'weaver'
+  | 'horn_boss';
 
 export type ObstacleKind =
   | 'shared_bike'
@@ -423,7 +425,15 @@ export interface ToutBikeBehavior {
   tagText: string;
 }
 
-export type BossShoutReactionType = 'extend_telegraph' | 'widen_gap' | 'hold_gap' | 'repel';
+/** 钻缝电鸡: rides an S-shaped line through the crowd, drawn on the ground beforehand. */
+export interface WeaverBikeBehavior {
+  preWarnSec: number;
+  warnLabel: string;
+  amplitudePx: number;
+  wavelengthPx: number;
+}
+
+export type BossShoutReactionType = 'extend_telegraph' | 'widen_gap' | 'hold_gap' | 'repel' | 'cancel_wave';
 
 export interface BossExtendTelegraphReaction {
   type: 'extend_telegraph';
@@ -450,7 +460,13 @@ export interface BossRepelReaction {
   fallbackExtraSec: number;
 }
 
+export interface BossCancelWaveReaction {
+  type: 'cancel_wave';
+  fallbackExtraSec: number;
+}
+
 export type BossShoutReactionConfig =
+  | BossCancelWaveReaction
   | BossExtendTelegraphReaction
   | BossWidenGapReaction
   | BossHoldGapReaction
@@ -474,6 +490,8 @@ export interface BossSweepMoveConfig {
   dropBehind?: BossDropBehindConfig;
   /** Parked-bike arena only: which lanes the sweep may use. */
   lanes?: 'outer' | 'any';
+  /** Also sends a sound wave from the side the Boss starts on. */
+  wave?: BossWaveShape;
 }
 
 export interface BossDropMoveConfig {
@@ -543,7 +561,22 @@ export interface BossEncircleMoveConfig {
   blockSec: number;
 }
 
+export interface BossWaveShape {
+  expandSpeed: number;
+  pushPx: number;
+  gapPx: number;
+}
+
+/** 喇叭声波: rings with one gap that shove the player back. */
+export interface BossSoundWaveMoveConfig extends BossWaveShape {
+  type: 'sound_wave';
+  count: number;
+  telegraphSec: number;
+  intervalSec: number;
+}
+
 export type BossMoveConfig =
+  | BossSoundWaveMoveConfig
   | BossSweepMoveConfig
   | BossDropMoveConfig
   | BossFormationMoveConfig
@@ -568,6 +601,7 @@ export interface BossPhaseConfig {
 }
 
 export type BikeBehavior =
+  | WeaverBikeBehavior
   | NormalBikeBehavior
   | SidewalkBikeBehavior
   | WrongWayBikeBehavior
@@ -684,7 +718,15 @@ export interface SegmentConfig {
   crosswalk?: SegmentCrosswalkConfig;
   alley?: SegmentAlleyConfig;
   bossArena?: SegmentBossConfig;
+  crowd?: SegmentCrowdConfig;
   parking?: SegmentParkingConfig;
+}
+
+export interface SegmentCrowdConfig {
+  /** People visible at once on a 1280 px wide screen. */
+  onScreen: number;
+  speedMin: number;
+  speedMax: number;
 }
 
 export interface RouteBossConfig {
@@ -861,6 +903,8 @@ export interface RunResult {
   bossLastGapEscape: boolean;
   toutsRepelled: number;
   timesBlocked: number;
+  crowdBumps: number;
+  wavesCancelled: number;
   deliveryHitsTaken: number;
   date: string;
   startedDate?: string;
@@ -882,6 +926,8 @@ export type TitleCondition =
   | 'boss_last_gap'
   | 'touts_repelled_3'
   | 'never_blocked'
+  | 'crowd_bumps_10'
+  | 'waves_cancelled_2'
   | 'no_delivery_hit'
   | 'route_on_time'
   | 'boss_ko'

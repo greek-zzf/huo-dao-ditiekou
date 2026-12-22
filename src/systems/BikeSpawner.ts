@@ -13,6 +13,7 @@ import type {
   RedLightBikeBehavior,
   SeatFinderBikeBehavior,
   ToutBikeBehavior,
+  WeaverBikeBehavior,
   SegmentRuntime,
   SidewalkBikeBehavior,
   TuningConfig,
@@ -75,6 +76,11 @@ export interface BikeEntity {
   warnTag?: Phaser.GameObjects.Text;
   countdownTag?: Phaser.GameObjects.Text;
   edgeWarnContainer?: Phaser.GameObjects.Container;
+  /** Dashed line on the ground showing where a 钻缝电鸡 will ride. */
+  pathLine?: Phaser.GameObjects.Graphics;
+  pathOriginX?: number;
+  /** Upright characters on the 清仓 banner (the sprite itself gets mirrored). */
+  bannerText?: Phaser.GameObjects.Text;
   cargoVisual?: Phaser.GameObjects.Container;
   capeVisual?: Phaser.GameObjects.Rectangle;
   brakeLightVisual?: Phaser.GameObjects.Arc;
@@ -111,6 +117,7 @@ export interface BikeEntity {
   warnOffsetY: number;
   // Red light
   baseX: number;
+  baseY?: number;
   stopY: number;
   surgeCountdown: number;
   wobblePhase: number;
@@ -624,6 +631,40 @@ export class BikeSpawner {
     playSfx(this.scene, 'sfx_kickstand');
   }
 
+  private weaverY(bike: BikeEntity, x: number): number {
+    const beh = bike.config.behavior as WeaverBikeBehavior;
+    const phase = ((x - (bike.pathOriginX ?? x)) / beh.wavelengthPx) * Math.PI * 2;
+    return (bike.baseY ?? bike.y) + Math.sin(phase) * beh.amplitudePx;
+  }
+
+  private updateWeaver(bike: BikeEntity, dtSec: number, speedMul: number): void {
+    const prevY = bike.y;
+    bike.vx = bike.direction * bike.config.speed * speedMul;
+    bike.x += bike.vx * dtSec;
+    bike.y = this.weaverY(bike, bike.x);
+    bike.vy = dtSec > 0 ? (bike.y - prevY) / dtSec : 0;
+  }
+
+  /** Dashes along the ground from the bike to the far side of the screen. */
+  private drawWeaverPath(bike: BikeEntity, camLeft: number, camRight: number): void {
+    const g = bike.pathLine;
+    if (!g) return;
+    g.clear();
+    const foot = bike.visualHeight / 2 - 4;
+    const end = bike.direction === -1 ? camLeft : camRight;
+    const reach = Math.min(780, (end - bike.x) * bike.direction);
+    const point = (d: number) => {
+      const x = bike.x + d * bike.direction;
+      return { x, y: this.weaverY(bike, x) + foot };
+    };
+    for (let d = 26; d < reach; d += 30) {
+      const a = point(d);
+      const b = point(d + 17);
+      g.lineStyle(6, 0xf97316, 0.85 * (1 - (d / 780) * 0.55));
+      g.lineBetween(a.x, a.y, b.x, b.y);
+    }
+  }
+
   private setupSeatFinder(bike: BikeEntity, label: string, headlight: boolean): void {
     bike.warnOffsetY = -bike.visualHeight / 2 - 16;
     bike.warnTag = addText(this.scene, bike.x, bike.y + bike.warnOffsetY, label, {
@@ -1078,6 +1119,12 @@ export class BikeSpawner {
       preWarnSec = beh.preWarnSec;
       initialState = 'pre_warn';
       spawnX = dir === -1 ? camRight + cfg.width / 2 + 24 : camLeft - cfg.width / 2 - 24;
+    } else if (cfg.id === 'weaver') {
+      const beh = cfg.behavior as WeaverBikeBehavior;
+      preWarnSec = beh.preWarnSec;
+      initialState = 'pre_warn';
+      spawnX = dir === -1 ? camRight + cfg.width / 2 + 24 : camLeft - cfg.width / 2 - 24;
+      spawnY = Phaser.Math.Clamp(spawnY, minY + beh.amplitudePx, maxY - beh.amplitudePx);
     } else if (cfg.id === 'dj') {
       const beh = cfg.behavior as DjBikeBehavior;
       // Spawns far offscreen; music getting closer is its ONLY warning (no arrow!)
@@ -1118,7 +1165,9 @@ export class BikeSpawner {
           ? (cfg.behavior as SidewalkBikeBehavior).warnLabel
           : cfg.id === 'wrong_way'
             ? (cfg.behavior as WrongWayBikeBehavior).warnLabel
-            : '后方来车!';
+            : cfg.id === 'weaver'
+              ? (cfg.behavior as WeaverBikeBehavior).warnLabel
+              : '后方来车!';
       entity.edgeWarnContainer = this.createEdgeWarningBadge(
         dir,
         spawnY,
@@ -1206,6 +1255,12 @@ export class BikeSpawner {
         .ellipse(0, cfg.height / 2 - 4, 92, 36, 0xfacc15, 0.25)
         .setStrokeStyle(3, 0xfacc15, 0.9);
       entity.container.addAt(ring, 0);
+    }
+
+    if (cfg.id === 'weaver') {
+      entity.baseY = spawnY;
+      entity.pathOriginX = spawnX;
+      entity.pathLine = this.scene.add.graphics().setDepth(14);
     }
 
     // Seat-finder setup (找车位电鸡)
@@ -1636,6 +1691,15 @@ export class BikeSpawner {
   private syncBikeOverlays(bike: BikeEntity): void {
     const topY = bike.y - (bike.visualHeight * bike.dynamicScaleY) / 2;
     bike.slowTag.setPosition(bike.x, topY - 14);
+    if (bike.config.id === 'horn_boss' && bike.bodyImage) {
+      if (!bike.bannerText) {
+        bike.bannerText = addText(this.scene, 0, 0, '清\n仓', { fontSize: '19px', color: '#fef08a', align: 'center' });
+        bike.bannerText.setOrigin(0.5).setLineSpacing(-4);
+        bike.visualRoot.add(bike.bannerText);
+      }
+      const side = bike.orientation === 'left' ? 1 : -1;
+      bike.bannerText.setPosition(side * bike.visualWidth * 0.387, -bike.visualHeight * 0.312);
+    }
     if (bike.warnTag) {
       const wy = Math.max(96, bike.y + bike.warnOffsetY);
       bike.warnTag.setPosition(bike.x, wy);
@@ -1807,6 +1871,8 @@ export class BikeSpawner {
       return;
     }
 
+    if (bike.pathLine) this.drawWeaverPath(bike, camLeft, camRight);
+
     // 2. Handle pre-warning edge phase
     if (bike.state === 'pre_warn') {
       bike.preWarnTimer -= dtSec;
@@ -1844,6 +1910,11 @@ export class BikeSpawner {
 
     if (id === 'raincoat') {
       this.updateRaincoatCape(bike, dtSec);
+    }
+
+    if (id === 'weaver') {
+      this.updateWeaver(bike, dtSec, speedMul);
+      return;
     }
 
     if (id === 'tout') {
@@ -2461,6 +2532,7 @@ export class BikeSpawner {
     bike.countdownTag?.destroy();
     bike.speechBubble?.destroy();
     bike.edgeWarnContainer?.destroy();
+    bike.pathLine?.destroy();
     bike.container.destroy();
   }
 

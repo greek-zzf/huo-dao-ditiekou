@@ -85,6 +85,26 @@ const SHOUT_REACTION_HANDLERS: Record<BossShoutReactionType, ShoutReactionHandle
       affectedCount: extended,
     };
   },
+  cancel_wave: ({ moves, reaction, playerX, playerY }) => {
+    if (reaction.type !== 'cancel_wave') return { triggered: false, label: '', affectedCount: 0 };
+    const waves = moves
+      .filter((m) => m.distanceToFront && (m.isTelegraphing() || m.isActive()))
+      .sort((a, b) => a.distanceToFront!(playerX, playerY) - b.distanceToFront!(playerX, playerY));
+    for (const wave of waves) {
+      if (wave.cancelWave?.()) {
+        return { triggered: true, label: '盖过喇叭！声波没了', affectedCount: 1, wavesCancelled: 1 };
+      }
+    }
+    let extended = 0;
+    for (const move of moves) {
+      if (move.extendTelegraph(reaction.fallbackExtraSec)) extended += 1;
+    }
+    return {
+      triggered: extended > 0,
+      label: extended > 0 ? `预警 +${reaction.fallbackExtraSec.toFixed(1)}s` : '',
+      affectedCount: extended,
+    };
+  },
   hold_gap: ({ moves, reaction, arena }) => {
     if (reaction.type !== 'hold_gap') {
       return { triggered: false, label: '', affectedCount: 0 };

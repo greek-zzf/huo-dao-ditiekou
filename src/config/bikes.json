@@ -5,7 +5,10 @@
     "speed": 220,
     "width": 60,
     "height": 86,
-    "hitboxScale": [0.95, 0.52],
+    "hitboxScale": [
+      0.95,
+      0.52
+    ],
     "hitboxBottomAligned": true,
     "color": "#f97316",
     "accentColor": "#ffedd5",
@@ -30,7 +33,10 @@
     "speed": 275,
     "width": 70,
     "height": 86,
-    "hitboxScale": [0.88, 0.52],
+    "hitboxScale": [
+      0.88,
+      0.52
+    ],
     "hitboxBottomAligned": true,
     "color": "#fb923c",
     "accentColor": "#fef08a",
@@ -50,7 +56,10 @@
     "speed": 295,
     "width": 71,
     "height": 86,
-    "hitboxScale": [0.88, 0.52],
+    "hitboxScale": [
+      0.88,
+      0.52
+    ],
     "hitboxBottomAligned": true,
     "color": "#dc2626",
     "accentColor": "#fecaca",
@@ -71,7 +80,10 @@
     "speed": 340,
     "width": 74,
     "height": 86,
-    "hitboxScale": [0.82, 0.52],
+    "hitboxScale": [
+      0.82,
+      0.52
+    ],
     "hitboxBottomAligned": true,
     "hitboxOffsetX": -5,
     "color": "#a855f7",
@@ -97,7 +109,10 @@
     "speed": 300,
     "width": 74,
     "height": 86,
-    "hitboxScale": [0.82, 0.52],
+    "hitboxScale": [
+      0.82,
+      0.52
+    ],
     "hitboxBottomAligned": true,
     "hitboxOffsetX": -5,
     "color": "#9333ea",
@@ -121,7 +136,10 @@
     "speed": 265,
     "width": 47,
     "height": 86,
-    "hitboxScale": [0.90, 0.52],
+    "hitboxScale": [
+      0.9,
+      0.52
+    ],
     "hitboxBottomAligned": true,
     "color": "#ef4444",
     "accentColor": "#fee2e2",
@@ -149,7 +167,10 @@
     "speed": 150,
     "width": 77,
     "height": 86,
-    "hitboxScale": [0.88, 0.52],
+    "hitboxScale": [
+      0.88,
+      0.52
+    ],
     "hitboxBottomAligned": true,
     "color": "#ec4899",
     "accentColor": "#fce7f3",
@@ -174,7 +195,10 @@
     "speed": 120,
     "width": 156,
     "height": 222,
-    "hitboxScale": [0.80, 0.36],
+    "hitboxScale": [
+      0.8,
+      0.36
+    ],
     "hitboxBottomAligned": true,
     "hitboxOffsetX": -14,
     "color": "#d97706",
@@ -191,7 +215,11 @@
       "dropDelayMaxSec": 3.0,
       "dropSafeDistanceFromPlayer": 115,
       "maxDropsPerBike": 1,
-      "cargoTypes": ["冰箱", "20桶水", "卷床垫"]
+      "cargoTypes": [
+        "冰箱",
+        "20桶水",
+        "卷床垫"
+      ]
     }
   },
   {
@@ -200,7 +228,10 @@
     "speed": 315,
     "width": 73,
     "height": 86,
-    "hitboxScale": [0.88, 0.52],
+    "hitboxScale": [
+      0.88,
+      0.52
+    ],
     "hitboxBottomAligned": true,
     "color": "#06b6d4",
     "accentColor": "#cffafe",
@@ -213,7 +244,11 @@
       "spawnOffscreenPx": 340,
       "maxAudioRangePx": 850,
       "waveIntervalSec": 0.26,
-      "musicSymbols": ["♪", "♫", "♬"]
+      "musicSymbols": [
+        "♪",
+        "♫",
+        "♬"
+      ]
     }
   },
   {
@@ -222,7 +257,10 @@
     "speed": 240,
     "width": 72,
     "height": 86,
-    "hitboxScale": [0.88, 0.52],
+    "hitboxScale": [
+      0.88,
+      0.52
+    ],
     "hitboxBottomAligned": true,
     "color": "#14b8a6",
     "accentColor": "#ccfbf1",
@@ -250,7 +288,10 @@
     "speed": 460,
     "width": 122,
     "height": 164,
-    "hitboxScale": [0.88, 0.44],
+    "hitboxScale": [
+      0.88,
+      0.44
+    ],
     "hitboxBottomAligned": true,
     "color": "#b91c1c",
     "accentColor": "#fde047",
@@ -267,7 +308,10 @@
     "speed": 600,
     "width": 74,
     "height": 86,
-    "hitboxScale": [0.82, 0.52],
+    "hitboxScale": [
+      0.82,
+      0.52
+    ],
     "hitboxBottomAligned": true,
     "hitboxOffsetX": -5,
     "color": "#7e22ce",
@@ -286,7 +330,10 @@
     "speed": 180,
     "width": 70,
     "height": 86,
-    "hitboxScale": [0.84, 0.52],
+    "hitboxScale": [
+      0.84,
+      0.52
+    ],
     "hitboxBottomAligned": true,
     "color": "#0f766e",
     "accentColor": "#ccfbf1",
@@ -313,7 +360,10 @@
     "speed": 650,
     "width": 104,
     "height": 164,
-    "hitboxScale": [1.0, 0.44],
+    "hitboxScale": [
+      1.0,
+      0.44
+    ],
     "hitboxBottomAligned": true,
     "color": "#0f766e",
     "accentColor": "#fde047",
@@ -371,6 +421,53 @@
     "warning": "dash_line",
     "sprite": "bike_tout",
     "fallbackSprite": "bike_normal",
+    "sfx": "sfx_horn_boss",
+    "firstSegment": 5,
+    "spawnIntervalMs": 0
+  },
+  {
+    "id": "weaver",
+    "name": "钻缝电鸡",
+    "speed": 260,
+    "width": 78,
+    "height": 92,
+    "hitboxScale": [
+      0.8,
+      0.42
+    ],
+    "hitboxBottomAligned": true,
+    "color": "#eab308",
+    "accentColor": "#ccfbf1",
+    "warning": "dash_line",
+    "sprite": "bike_weaver",
+    "fallbackSprite": "bike_normal",
+    "sfx": "sfx_horn_sidewalk",
+    "firstSegment": 2,
+    "spawnIntervalMs": 1500,
+    "behavior": {
+      "preWarnSec": 0.6,
+      "warnLabel": "借过!",
+      "amplitudePx": 58,
+      "wavelengthPx": 430
+    }
+  },
+  {
+    "id": "horn_boss",
+    "name": "Boss：清仓喇叭王",
+    "isBoss": true,
+    "speed": 650,
+    "width": 150,
+    "height": 164,
+    "hitboxScale": [
+      0.7,
+      0.4
+    ],
+    "hitboxBottomAligned": true,
+    "color": "#ca8a04",
+    "accentColor": "#fef08a",
+    "warning": "dash_line",
+    "sprite": "bike_boss_horn",
+    "fallbackSprite": "bike_boss",
     "sfx": "sfx_horn_boss",
     "firstSegment": 5,
     "spawnIntervalMs": 0

@@ -39,7 +39,10 @@
       "trigger": "hit_or_pass",
       "tone": "荒诞夸张",
       "text": "让一让！冰箱要过！",
-      "bikeIds": ["cargo", "boss"]
+      "bikeIds": [
+        "cargo",
+        "boss"
+      ]
     },
     {
       "id": "rider_excuse_me",
@@ -48,7 +51,15 @@
       "trigger": "hit_or_pass",
       "tone": "荒诞夸张",
       "text": "靓仔借过！",
-      "bikeIds": ["normal", "sidewalk", "wrong_way", "red_light", "passenger", "dj", "raincoat"]
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "wrong_way",
+        "red_light",
+        "passenger",
+        "dj",
+        "raincoat"
+      ]
     },
     {
       "id": "boss_rush",
@@ -57,8 +68,12 @@
       "trigger": "boss_sweep",
       "tone": "荒诞夸张",
       "text": "老婆孩子狗都在车上，你说我急不急！",
-      "bikeIds": ["boss"],
-      "routeIds": ["huaqiangbei"]
+      "bikeIds": [
+        "boss"
+      ],
+      "routeIds": [
+        "huaqiangbei"
+      ]
     },
     {
       "id": "kjy_boss_p1",
@@ -67,8 +82,12 @@
       "trigger": "boss_phase_1",
       "tone": "荒诞夸张",
       "text": "早餐要凉了，让一让！",
-      "bikeIds": ["knight_boss"],
-      "routeIds": ["kejiyuan"]
+      "bikeIds": [
+        "knight_boss"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_boss_p2",
@@ -77,8 +96,12 @@
       "trigger": "boss_phase_2",
       "tone": "辛辣讽刺",
       "text": "超时要扣钱的！",
-      "bikeIds": ["knight_boss"],
-      "routeIds": ["kejiyuan"]
+      "bikeIds": [
+        "knight_boss"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_boss_p3",
@@ -87,8 +110,12 @@
       "trigger": "boss_phase_3",
       "tone": "荒诞夸张",
       "text": "还剩 30 秒！冲！",
-      "bikeIds": ["knight_boss"],
-      "routeIds": ["kejiyuan"]
+      "bikeIds": [
+        "knight_boss"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_player_1",
@@ -97,7 +124,9 @@
       "trigger": "periodic",
       "tone": "本地梗自嘲",
       "text": "我的工位在等我，我的电鸡也在等我。",
-      "routeIds": ["kejiyuan"]
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_player_2",
@@ -106,7 +135,9 @@
       "trigger": "periodic",
       "tone": "本地梗自嘲",
       "text": "排队买个肠粉，前面已经排到下个路口了。",
-      "routeIds": ["kejiyuan"]
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_player_3",
@@ -115,7 +146,9 @@
       "trigger": "periodic",
       "tone": "本地梗自嘲",
       "text": "这外卖柜怎么比早高峰地铁还挤。",
-      "routeIds": ["kejiyuan"]
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_player_4",
@@ -124,7 +157,9 @@
       "trigger": "periodic",
       "tone": "本地梗自嘲",
       "text": "早知道昨晚把电脑放工位，少背两斤。",
-      "routeIds": ["kejiyuan"]
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_player_5",
@@ -133,7 +168,9 @@
       "trigger": "periodic",
       "tone": "本地梗自嘲",
       "text": "每天八点五十，科苑大道都在演极限逃生。",
-      "routeIds": ["kejiyuan"]
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_rider_1",
@@ -142,8 +179,12 @@
       "trigger": "hit_or_brake",
       "tone": "荒诞夸张",
       "text": "到了到了，哎不对，是下一栋！",
-      "bikeIds": ["brake_stop"],
-      "routeIds": ["kejiyuan"]
+      "bikeIds": [
+        "brake_stop"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_rider_2",
@@ -152,8 +193,12 @@
       "trigger": "hit_or_brake",
       "tone": "辛辣讽刺",
       "text": "系统又改地址了，先刹一脚！",
-      "bikeIds": ["brake_stop"],
-      "routeIds": ["kejiyuan"]
+      "bikeIds": [
+        "brake_stop"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_rider_3",
@@ -162,8 +207,13 @@
       "trigger": "hit_or_pass",
       "tone": "荒诞夸张",
       "text": "扫个码开柜子，一秒就好！",
-      "bikeIds": ["brake_stop", "delivery"],
-      "routeIds": ["kejiyuan"]
+      "bikeIds": [
+        "brake_stop",
+        "delivery"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_rider_4",
@@ -172,8 +222,18 @@
       "trigger": "hit_or_pass",
       "tone": "本地梗自嘲",
       "text": "这栋楼电梯又要排十分钟！",
-      "bikeIds": ["normal", "sidewalk", "wrong_way", "brake_stop", "delivery", "passenger", "raincoat"],
-      "routeIds": ["kejiyuan"]
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "wrong_way",
+        "brake_stop",
+        "delivery",
+        "passenger",
+        "raincoat"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_rider_5",
@@ -182,8 +242,13 @@
       "trigger": "hit_or_pass",
       "tone": "荒诞夸张",
       "text": "B 座还是 C 座？地图又飘了！",
-      "bikeIds": ["brake_stop", "delivery"],
-      "routeIds": ["kejiyuan"]
+      "bikeIds": [
+        "brake_stop",
+        "delivery"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_rider_6",
@@ -192,8 +257,14 @@
       "trigger": "hit_or_pass",
       "tone": "本地梗自嘲",
       "text": "早上的单全是冰美式和包子！",
-      "bikeIds": ["brake_stop", "delivery", "sidewalk"],
-      "routeIds": ["kejiyuan"]
+      "bikeIds": [
+        "brake_stop",
+        "delivery",
+        "sidewalk"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_rider_7",
@@ -202,8 +273,18 @@
       "trigger": "hit_or_pass",
       "tone": "荒诞夸张",
       "text": "让一下，早餐趁热才不糊！",
-      "bikeIds": ["normal", "sidewalk", "wrong_way", "brake_stop", "delivery", "passenger", "raincoat"],
-      "routeIds": ["kejiyuan"]
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "wrong_way",
+        "brake_stop",
+        "delivery",
+        "passenger",
+        "raincoat"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_rider_8",
@@ -212,8 +293,18 @@
       "trigger": "hit_or_pass",
       "tone": "辛辣讽刺",
       "text": "倒计时又响了，全城都在冲刺！",
-      "bikeIds": ["normal", "sidewalk", "wrong_way", "brake_stop", "delivery", "red_light", "raincoat"],
-      "routeIds": ["kejiyuan"]
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "wrong_way",
+        "brake_stop",
+        "delivery",
+        "red_light",
+        "raincoat"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "lz_boss_p1",
@@ -686,13 +777,225 @@
       ]
     },
     {
+      "id": "dm_boss_1",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "全场十元，走过路过不要错过！",
+      "bikeIds": [
+        "horn_boss"
+      ],
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_boss_2",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "最后三天！清仓大甩卖！",
+      "bikeIds": [
+        "horn_boss"
+      ],
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_boss_3",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "老板跑路了！全场五元！",
+      "bikeIds": [
+        "horn_boss"
+      ],
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_p1",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "我只是来逛街的，怎么变成了闯关。",
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_p2",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "朋友说到了，我猜他也还在路上。",
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_p3",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "“最后三天”喊了三年了吧。",
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_p4",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "前面的朋友，走两步停一步是什么步法？",
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_p5",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "说好只逛不买，先活着逛到再说。",
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_r1",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "借过借过，烫到你不负责啊！",
+      "bikeIds": [
+        "weaver"
+      ],
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_r2",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "汤洒了算你的！",
+      "bikeIds": [
+        "weaver"
+      ],
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_r3",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "这条缝我看了很久了！",
+      "bikeIds": [
+        "weaver"
+      ],
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_r4",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "步行街我也是步行，只是快一点！",
+      "bikeIds": [
+        "weaver"
+      ],
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_r5",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "靓仔看路，别看衣服！",
+      "bikeIds": [
+        "normal",
+        "delivery",
+        "passenger",
+        "red_light",
+        "cargo",
+        "raincoat"
+      ],
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_r6",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "档口等着补货，让让！",
+      "bikeIds": [
+        "normal",
+        "delivery",
+        "passenger",
+        "red_light",
+        "cargo",
+        "raincoat"
+      ],
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
+      "id": "dm_r7",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "逛街就逛街，别逛我车头！",
+      "bikeIds": [
+        "normal",
+        "delivery",
+        "passenger",
+        "red_light",
+        "cargo",
+        "raincoat"
+      ],
+      "routeIds": [
+        "dongmen"
+      ]
+    },
+    {
       "id": "delivery_system_90s",
       "location": "delivery_rider_line",
       "segment": "all",
       "trigger": "hit_or_swerve",
       "tone": "辛辣讽刺",
       "text": "系统说还剩 90 秒，撞了算我的还是算它的？",
-      "bikeIds": ["delivery"]
+      "bikeIds": [
+        "delivery"
+      ]
     },
     {
       "id": "delivery_timeout",
@@ -701,7 +1004,9 @@
       "trigger": "hit_or_swerve",
       "tone": "辛辣讽刺",
       "text": "超时一单，今天白跑。",
-      "bikeIds": ["delivery"]
+      "bikeIds": [
+        "delivery"
+      ]
     },
     {
       "id": "sign_crosswalk_1",
