@@ -664,12 +664,9 @@
       "images": [
         "bg_seg1_village",
         "bg_lz_2_breakfast",
-        "bg_kjy_2_breakfast",
         "bg_seg3_crosswalk",
         "bg_lz_4_parking",
-        "bg_seg2_sidewalk",
         "bg_lz_5_station",
-        "bg_seg5_subway",
         "obstacle_queue",
         "obstacle_ebike_fallen",
         "bike_normal",
@@ -687,8 +684,7 @@
         "bike_raincoat_down",
         "bike_raincoat_up",
         "bike_parker",
-        "bike_boss_seat_king",
-        "bike_boss"
+        "bike_boss_seat_king"
       ],
       "audio": [
         "sfx_horn_normal",

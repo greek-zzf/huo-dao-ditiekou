@@ -11,6 +11,18 @@
     "w": 1280,
     "h": 720
   },
+  "bg_lz_2_breakfast": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_lz_4_parking": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_lz_5_station": {
+    "w": 1280,
+    "h": 720
+  },
   "bg_seg1_village": {
     "w": 1280,
     "h": 720
@@ -33,6 +45,10 @@
   },
   "bike_boss": {
     "w": 122,
+    "h": 164
+  },
+  "bike_boss_seat_king": {
+    "w": 104,
     "h": 164
   },
   "bike_cargo": {
@@ -61,6 +77,10 @@
   },
   "bike_normal_up": {
     "w": 43,
+    "h": 86
+  },
+  "bike_parker": {
+    "w": 67,
     "h": 86
   },
   "bike_passenger": {
@@ -138,6 +158,10 @@
   "obstacle_dropped_cargo": {
     "w": 56,
     "h": 46
+  },
+  "obstacle_ebike_fallen": {
+    "w": 76,
+    "h": 56
   },
   "obstacle_parked_ebike": {
     "w": 56,
