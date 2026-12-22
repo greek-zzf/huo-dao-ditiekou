@@ -216,6 +216,9 @@
       "durationSec": 16,
       "brakeStopSpawnMultiplier": 2.0
     },
+    "lamps_out": {
+      "durationSec": 6
+    },
     "puddles": {
       "durationSec": 16,
       "countMin": 3,

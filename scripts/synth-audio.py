@@ -870,6 +870,38 @@ def synth_horn_wave() -> np.ndarray:
     return light_reverb(soft_clip(honk * env * 1.5, drive=2.0), mix=0.2)
 
 
+# 26. sfx_flash: capacitor charging up before the flash, 0.5s
+def synth_flash() -> np.ndarray:
+    n = int(0.52 * SR)
+    t = np.linspace(0.0, 0.52, n, endpoint=False)
+    ph = phase_from_freq(np.geomspace(420.0, 2300.0, n))
+    tone = np.sin(ph) + 0.35 * np.sin(2.0 * ph)
+    env = np.clip(t / 0.4, 0.0, 1.0) ** 1.4 * np.clip((0.52 - t) / 0.04, 0.0, 1.0)
+    return light_reverb(soft_clip(tone * env * 0.6, drive=1.2), mix=0.15)
+
+
+# 27. sfx_bass_boom: the subwoofer on the back seat, ~0.8s
+def synth_bass_boom() -> np.ndarray:
+    n = int(0.8 * SR)
+    t = np.linspace(0.0, 0.8, n, endpoint=False)
+    ph = phase_from_freq(48.0 + 90.0 * np.exp(-18.0 * t))
+    boom = (np.sin(ph) + 0.4 * np.sin(2.0 * ph) + 0.18 * np.sin(3.0 * ph)) * np.exp(-5.0 * t)
+    rng = np.random.default_rng(2727)
+    click = svf_bandpass(rng.normal(0.0, 1.0, n), 1500.0, q=1.2) * np.exp(-70.0 * t)
+    return light_reverb(soft_clip(boom * 1.4 + click * 0.4, drive=2.2), mix=0.12)
+
+
+# 28. sfx_tire_hiss: tyres on wet-ish asphalt with no engine, ~0.7s
+def synth_tire_hiss() -> np.ndarray:
+    n = int(0.7 * SR)
+    t = np.linspace(0.0, 0.7, n, endpoint=False)
+    rng = np.random.default_rng(2828)
+    noise = rng.normal(0.0, 1.0, n)
+    hiss = svf_bandpass(noise, 2400.0, q=0.8) + 0.5 * svf_bandpass(noise, 850.0, q=1.4)
+    env = np.sin(np.pi * np.clip(t / 0.7, 0.0, 1.0)) ** 1.5 * (0.8 + 0.2 * np.sin(2.0 * np.pi * 17.0 * t))
+    return soft_clip(hiss * env * 0.8, drive=1.2)
+
+
 # 24. sfx_splash: wheels through a puddle, ~0.45s
 def synth_splash() -> np.ndarray:
     n = int(0.48 * SR)
@@ -915,6 +947,9 @@ SYNTHS = {
     "sfx_kickstand": synth_kickstand,
     "sfx_splash": synth_splash,
     "sfx_horn_wave": synth_horn_wave,
+    "sfx_flash": synth_flash,
+    "sfx_bass_boom": synth_bass_boom,
+    "sfx_tire_hiss": synth_tire_hiss,
 }
 
 

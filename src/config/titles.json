@@ -23,7 +23,8 @@
       ],
       "excludeRouteIds": [
         "beizhan",
-        "dongmen"
+        "dongmen",
+        "yelu"
       ]
     },
     {
@@ -37,7 +38,8 @@
       ],
       "excludeRouteIds": [
         "beizhan",
-        "dongmen"
+        "dongmen",
+        "yelu"
       ]
     },
     {
@@ -51,7 +53,8 @@
       ],
       "excludeRouteIds": [
         "beizhan",
-        "dongmen"
+        "dongmen",
+        "yelu"
       ]
     },
     {
@@ -179,7 +182,8 @@
       ],
       "excludeRouteIds": [
         "beizhan",
-        "dongmen"
+        "dongmen",
+        "yelu"
       ]
     },
     {
@@ -234,7 +238,8 @@
       ],
       "excludeRouteIds": [
         "beizhan",
-        "dongmen"
+        "dongmen",
+        "yelu"
       ]
     },
     {
@@ -248,7 +253,8 @@
       ],
       "excludeRouteIds": [
         "beizhan",
-        "dongmen"
+        "dongmen",
+        "yelu"
       ]
     },
     {
@@ -262,7 +268,8 @@
       ],
       "excludeRouteIds": [
         "beizhan",
-        "dongmen"
+        "dongmen",
+        "yelu"
       ]
     },
     {
@@ -394,6 +401,71 @@
       "routeIds": [
         "dongmen"
       ]
+    },
+    {
+      "id": "yl_nodisco",
+      "title": "拒绝蹦迪",
+      "subtitle": "霓虹改装王闪了一场，你一下没挨",
+      "priority": 84,
+      "condition": "boss_zero_hit",
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_nightvision",
+      "title": "夜视仪",
+      "subtitle": "不开灯的电鸡，一辆都没撞到你",
+      "priority": 83,
+      "condition": "no_unlit_hit",
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_ontime",
+      "title": "末班车幸存者",
+      "subtitle": "车门在你身后关上，差一秒就是打车钱",
+      "priority": 40,
+      "condition": "route_on_time",
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_sick",
+      "title": "明天请假",
+      "subtitle": "加班没有加倍，撞车加了三次",
+      "priority": 32,
+      "condition": "ending_sick_leave",
+      "allowedEndings": [
+        "sick_leave"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_late",
+      "title": "打车也是一种选择",
+      "subtitle": "末班车开走了，车费比加班费贵",
+      "priority": 32,
+      "condition": "ending_late",
+      "allowedEndings": [
+        "late"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
     }
   ],
   "roasts": [
@@ -407,7 +479,8 @@
         "minNearMiss": 10,
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -421,7 +494,8 @@
         "minMinutesEarly": 1,
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -445,7 +519,8 @@
         "minHits": 1,
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -459,7 +534,8 @@
         "maxMinutesEarly": 1,
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -473,7 +549,8 @@
         "minChangfen": 1,
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -497,7 +574,8 @@
         "maxItems": 0,
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -510,7 +588,8 @@
         ],
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -524,7 +603,8 @@
         "minHits": 3,
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -605,7 +685,8 @@
         ],
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -618,7 +699,8 @@
         ],
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -631,7 +713,8 @@
         ],
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -645,7 +728,8 @@
         "minHits": 1,
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -659,7 +743,8 @@
         "minNearMiss": 10,
         "excludeRouteIds": [
           "beizhan",
-          "dongmen"
+          "dongmen",
+          "yelu"
         ]
       }
     },
@@ -780,6 +865,66 @@
         ],
         "routeIds": [
           "dongmen"
+        ]
+      }
+    },
+    {
+      "id": "roast_yl_1",
+      "text": "用了 {用时} 秒赶上末班车，比今天开过的任何一个会都高效。",
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "routeIds": [
+          "yelu"
+        ]
+      }
+    },
+    {
+      "id": "roast_yl_2",
+      "text": "你和 {擦肩次数} 辆电鸡擦肩而过，有几辆你根本没看见。",
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "routeIds": [
+          "yelu"
+        ]
+      }
+    },
+    {
+      "id": "roast_yl_3",
+      "text": "倒在{到达路段}，月亮不睡你先睡。",
+      "when": {
+        "endings": [
+          "sick_leave"
+        ],
+        "routeIds": [
+          "yelu"
+        ]
+      }
+    },
+    {
+      "id": "roast_yl_4",
+      "text": "被撞 {被撞次数} 次，明天的早会终于有理由不去了。",
+      "when": {
+        "endings": [
+          "sick_leave"
+        ],
+        "routeIds": [
+          "yelu"
+        ]
+      }
+    },
+    {
+      "id": "roast_yl_5",
+      "text": "23:20 了，你还在{到达路段}。打车软件显示：前方排队 86 人。",
+      "when": {
+        "endings": [
+          "late"
+        ],
+        "routeIds": [
+          "yelu"
         ]
       }
     }

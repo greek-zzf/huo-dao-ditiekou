@@ -16,7 +16,9 @@ export type BikeId =
   | 'tout'
   | 'tout_boss'
   | 'weaver'
-  | 'horn_boss';
+  | 'horn_boss'
+  | 'unlit'
+  | 'neon_boss';
 
 export type ObstacleKind =
   | 'shared_bike'
@@ -37,7 +39,8 @@ export type RandomEventId =
   | 'typhoon'
   | 'rush_green'
   | 'locker_full'
-  | 'puddles';
+  | 'puddles'
+  | 'lamps_out';
 
 export type SegmentMechanicType =
   | 'village_alley'
@@ -268,6 +271,9 @@ export interface TuningConfig {
       brakeStopSpawnMultiplier: number;
     };
     puddles: PuddlesEventConfig;
+    lamps_out: {
+      durationSec: number;
+    };
   };
   dialogue: {
     bubbleDurationSec: number;
@@ -433,7 +439,14 @@ export interface WeaverBikeBehavior {
   wavelengthPx: number;
 }
 
-export type BossShoutReactionType = 'extend_telegraph' | 'widen_gap' | 'hold_gap' | 'repel' | 'cancel_wave';
+/** 不开灯电鸡: no lights at all; only ripples on the ground give it away. */
+export interface UnlitBikeBehavior {
+  preWarnSec: number;
+  warnLabel: string;
+  visibleDistPx: number;
+}
+
+export type BossShoutReactionType = 'extend_telegraph' | 'widen_gap' | 'hold_gap' | 'repel' | 'cancel_wave' | 'cancel_flash';
 
 export interface BossExtendTelegraphReaction {
   type: 'extend_telegraph';
@@ -465,7 +478,13 @@ export interface BossCancelWaveReaction {
   fallbackExtraSec: number;
 }
 
+export interface BossCancelFlashReaction {
+  type: 'cancel_flash';
+  fallbackExtraSec: number;
+}
+
 export type BossShoutReactionConfig =
+  | BossCancelFlashReaction
   | BossCancelWaveReaction
   | BossExtendTelegraphReaction
   | BossWidenGapReaction
@@ -528,6 +547,8 @@ export interface BossAimedDashMoveConfig {
   count: number;
   telegraphSec: number;
   launchIntervalSec: number;
+  /** Always start from the side farther from the player (night route: no point-blank launches). */
+  fromFarSide?: boolean;
   speed: number;
   warnLineWidth?: number;
 }
@@ -575,7 +596,15 @@ export interface BossSoundWaveMoveConfig extends BossWaveShape {
   intervalSec: number;
 }
 
+/** 闪光: the screen flashes once, then only lights and warnings stay visible for a moment. Harmless. */
+export interface BossFlashMoveConfig {
+  type: 'flash';
+  warnSec: number;
+  blindSec: number;
+}
+
 export type BossMoveConfig =
+  | BossFlashMoveConfig
   | BossSoundWaveMoveConfig
   | BossSweepMoveConfig
   | BossDropMoveConfig
@@ -601,6 +630,7 @@ export interface BossPhaseConfig {
 }
 
 export type BikeBehavior =
+  | UnlitBikeBehavior
   | WeaverBikeBehavior
   | NormalBikeBehavior
   | SidewalkBikeBehavior
@@ -719,7 +749,19 @@ export interface SegmentConfig {
   alley?: SegmentAlleyConfig;
   bossArena?: SegmentBossConfig;
   crowd?: SegmentCrowdConfig;
+  night?: SegmentNightConfig;
   parking?: SegmentParkingConfig;
+}
+
+export interface SegmentNightConfig {
+  /** 0 = daylight, 1 = pitch black outside the lights. */
+  dark: number;
+  /** How much the buildings above the road light themselves up, 0..1. */
+  topLight: number;
+  /** Street lamps every so many px, every second one broken. */
+  lampSpacing?: number;
+  /** Barbecue smoke gusts. */
+  smokeEverySec?: number;
 }
 
 export interface SegmentCrowdConfig {
@@ -905,6 +947,7 @@ export interface RunResult {
   timesBlocked: number;
   crowdBumps: number;
   wavesCancelled: number;
+  unlitHitsTaken: number;
   deliveryHitsTaken: number;
   date: string;
   startedDate?: string;
@@ -928,6 +971,8 @@ export type TitleCondition =
   | 'never_blocked'
   | 'crowd_bumps_10'
   | 'waves_cancelled_2'
+  | 'no_unlit_hit'
+  | 'boss_zero_hit'
   | 'no_delivery_hit'
   | 'route_on_time'
   | 'boss_ko'

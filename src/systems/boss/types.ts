@@ -76,6 +76,8 @@ export interface BossMoveInstance {
   hasStartedActive(): boolean;
   hasCrossedMidline(): boolean;
   hasSecondColumnStarted?(): boolean;
+  /** Riders that are not the Boss himself light the road ahead too. */
+  getHeadlight?(): { x: number; y: number; dir: 1 | -1 } | null;
   /** Sound waves only: shouted down by the player. */
   cancelWave?(): boolean;
   distanceToFront?(px: number, py: number): number;
@@ -119,6 +121,9 @@ export interface BossRunStats {
 }
 
 export interface BossDirectorCallbacks {
+  onFlashWarn?: (warnSec: number) => void;
+  onFlash?: (blindSec: number) => void;
+  onFlashCancel?: () => void;
   onFightStart: (bossName: string, phaseCount: number) => void;
   onPhaseTransition: (phaseIndex: number, phaseName: string, line: string) => void;
   onMoveDodged: (moveId: number, dodged: number, total: number) => void;

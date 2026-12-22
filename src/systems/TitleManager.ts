@@ -122,6 +122,10 @@ function matchesTitleCondition(condition: TitleCondition, result: RunResult): bo
       return result.ending === 'on_time' && (result.crowdBumps ?? 0) >= 10;
     case 'waves_cancelled_2':
       return result.ending === 'on_time' && (result.wavesCancelled ?? 0) >= 2;
+    case 'no_unlit_hit':
+      return result.ending === 'on_time' && (result.unlitHitsTaken ?? 0) === 0;
+    case 'boss_zero_hit':
+      return result.ending === 'on_time' && result.bossDefeated && result.bossHitsTaken === 0;
     case 'never_blocked':
       return result.ending === 'on_time' && (result.timesBlocked ?? 0) === 0;
     case 'boss_last_gap':

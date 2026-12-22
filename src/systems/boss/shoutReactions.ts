@@ -105,6 +105,19 @@ const SHOUT_REACTION_HANDLERS: Record<BossShoutReactionType, ShoutReactionHandle
       affectedCount: extended,
     };
   },
+  // The flash itself lives in BossDirector, which handles it before asking here
+  cancel_flash: ({ moves, reaction }) => {
+    if (reaction.type !== 'cancel_flash') return { triggered: false, label: '', affectedCount: 0 };
+    let extended = 0;
+    for (const move of moves) {
+      if (move.extendTelegraph(reaction.fallbackExtraSec)) extended += 1;
+    }
+    return {
+      triggered: extended > 0,
+      label: extended > 0 ? `预警 +${reaction.fallbackExtraSec.toFixed(1)}s` : '',
+      affectedCount: extended,
+    };
+  },
   hold_gap: ({ moves, reaction, arena }) => {
     if (reaction.type !== 'hold_gap') {
       return { triggered: false, label: '', affectedCount: 0 };

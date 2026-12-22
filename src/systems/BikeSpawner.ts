@@ -13,6 +13,7 @@ import type {
   RedLightBikeBehavior,
   SeatFinderBikeBehavior,
   ToutBikeBehavior,
+  UnlitBikeBehavior,
   WeaverBikeBehavior,
   SegmentRuntime,
   SidewalkBikeBehavior,
@@ -79,6 +80,9 @@ export interface BikeEntity {
   /** Dashed line on the ground showing where a 钻缝电鸡 will ride. */
   pathLine?: Phaser.GameObjects.Graphics;
   pathOriginX?: number;
+  /** Tyre ripples left by a 不开灯电鸡. */
+  ripples?: Array<{ x: number; y: number; age: number }>;
+  rippleTimer?: number;
   /** Upright characters on the 清仓 banner (the sprite itself gets mirrored). */
   bannerText?: Phaser.GameObjects.Text;
   cargoVisual?: Phaser.GameObjects.Container;
@@ -645,6 +649,42 @@ export class BikeSpawner {
     bike.vy = dtSec > 0 ? (bike.y - prevY) / dtSec : 0;
   }
 
+  private updateRipples(
+    bike: BikeEntity,
+    dtSec: number,
+    camLeft: number,
+    camRight: number,
+    playerX: number,
+    playerY: number,
+  ): void {
+    const g = bike.pathLine;
+    const ripples = bike.ripples;
+    if (!g || !ripples) return;
+    const beh = bike.config.behavior as UnlitBikeBehavior;
+    const dist = Math.hypot(bike.x - playerX, bike.y - playerY);
+    bike.container.setAlpha(Phaser.Math.Clamp((beh.visibleDistPx + 30 - dist) / 50, 0, 1));
+    const footY = bike.y + bike.visualHeight / 2 - 4;
+    bike.rippleTimer = (bike.rippleTimer ?? 0) - dtSec;
+    if (bike.rippleTimer <= 0) {
+      bike.rippleTimer = 0.15;
+      // While it is still off screen the ripples show up at the edge where it will come in
+      const x = bike.state === 'pre_warn' ? Phaser.Math.Clamp(bike.x, camLeft + 34, camRight - 34) : bike.x;
+      ripples.push({ x, y: footY, age: 0 });
+    }
+    g.clear();
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i];
+      r.age += dtSec;
+      if (r.age > 0.6) {
+        ripples.splice(i, 1);
+        continue;
+      }
+      const t = r.age / 0.6;
+      g.lineStyle(3, 0xbfdbfe, 0.85 * (1 - t));
+      g.strokeEllipse(r.x, r.y, 24 + t * 62, 10 + t * 24);
+    }
+  }
+
   /** Dashes along the ground from the bike to the far side of the screen. */
   private drawWeaverPath(bike: BikeEntity, camLeft: number, camRight: number): void {
     const g = bike.pathLine;
@@ -1119,6 +1159,10 @@ export class BikeSpawner {
       preWarnSec = beh.preWarnSec;
       initialState = 'pre_warn';
       spawnX = dir === -1 ? camRight + cfg.width / 2 + 24 : camLeft - cfg.width / 2 - 24;
+    } else if (cfg.id === 'unlit') {
+      preWarnSec = (cfg.behavior as UnlitBikeBehavior).preWarnSec;
+      initialState = 'pre_warn';
+      spawnX = dir === -1 ? camRight + cfg.width / 2 + 24 : camLeft - cfg.width / 2 - 24;
     } else if (cfg.id === 'weaver') {
       const beh = cfg.behavior as WeaverBikeBehavior;
       preWarnSec = beh.preWarnSec;
@@ -1165,6 +1209,8 @@ export class BikeSpawner {
           ? (cfg.behavior as SidewalkBikeBehavior).warnLabel
           : cfg.id === 'wrong_way'
             ? (cfg.behavior as WrongWayBikeBehavior).warnLabel
+            : cfg.id === 'unlit'
+              ? (cfg.behavior as UnlitBikeBehavior).warnLabel
             : cfg.id === 'weaver'
               ? (cfg.behavior as WeaverBikeBehavior).warnLabel
               : '后方来车!';
@@ -1172,7 +1218,7 @@ export class BikeSpawner {
         dir,
         spawnY,
         label,
-        isRed ? 0xdc2626 : 0xf59e0b,
+        isRed ? 0xdc2626 : cfg.id === 'unlit' ? 0x475569 : 0xf59e0b,
       );
       playSfx(this.scene, cfg.sfx);
     } else if (cfg.id === 'dj') {
@@ -1255,6 +1301,13 @@ export class BikeSpawner {
         .ellipse(0, cfg.height / 2 - 4, 92, 36, 0xfacc15, 0.25)
         .setStrokeStyle(3, 0xfacc15, 0.9);
       entity.container.addAt(ring, 0);
+    }
+
+    if (cfg.id === 'unlit') {
+      entity.ripples = [];
+      entity.rippleTimer = 0;
+      // Above the darkness, otherwise there would be no warning at all
+      entity.pathLine = this.scene.add.graphics().setDepth(84);
     }
 
     if (cfg.id === 'weaver') {
@@ -1871,7 +1924,8 @@ export class BikeSpawner {
       return;
     }
 
-    if (bike.pathLine) this.drawWeaverPath(bike, camLeft, camRight);
+    if (bike.config.id === 'unlit') this.updateRipples(bike, dtSec, camLeft, camRight, playerX, playerY);
+    else if (bike.pathLine) this.drawWeaverPath(bike, camLeft, camRight);
 
     // 2. Handle pre-warning edge phase
     if (bike.state === 'pre_warn') {

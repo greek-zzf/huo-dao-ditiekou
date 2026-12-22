@@ -987,6 +987,221 @@
       ]
     },
     {
+      "id": "yl_boss_1",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "灯不够亮，怎么做整条街最靓的仔？",
+      "bikeIds": [
+        "neon_boss"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_boss_2",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "看我的新灯！",
+      "bikeIds": [
+        "neon_boss"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_boss_3",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "低音炮开到最大！",
+      "bikeIds": [
+        "neon_boss"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_p1",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "周报写完了，人还没到家。",
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_p2",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "老板说早点休息，发在 22:58。",
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_p3",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "写字楼的灯比我先下班。",
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_p4",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "末班车等等我，我也等过你。",
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_p5",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "打车能报销，前提是有人批。",
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_r1",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "省电，省电。",
+      "bikeIds": [
+        "unlit"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_r2",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "灯坏了，胆子没坏。",
+      "bikeIds": [
+        "unlit"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_r3",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "你看不见我？我看得见你啊！",
+      "bikeIds": [
+        "unlit"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_r4",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "这么晚还走路啊？",
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "delivery",
+        "passenger",
+        "red_light",
+        "raincoat"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_r5",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "送完这单我也收工！",
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "delivery",
+        "passenger",
+        "red_light",
+        "raincoat"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_r6",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "加班的吧？我也是！",
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "delivery",
+        "passenger",
+        "red_light",
+        "raincoat"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
+      "id": "yl_r7",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "看灯啊兄弟！",
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "delivery",
+        "passenger",
+        "red_light",
+        "raincoat"
+      ],
+      "routeIds": [
+        "yelu"
+      ]
+    },
+    {
       "id": "delivery_system_90s",
       "location": "delivery_rider_line",
       "segment": "all",
@@ -1090,6 +1305,10 @@
     "puddles": {
       "title": "随机事件：路面积水",
       "banner": "昨晚的雨还没退！踩水走不快，电鸡开过还溅你一身"
+    },
+    "lamps_out": {
+      "title": "随机事件：路灯坏了",
+      "banner": "这一段路灯全灭了！跟着车灯走，6 秒后修好"
     }
   },
   "ui": {

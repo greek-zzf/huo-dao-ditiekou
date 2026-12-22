@@ -71,6 +71,18 @@
     "w": 1280,
     "h": 720
   },
+  "bg_yl_1_office": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_yl_2_bbq": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_yl_3_darkwalk": {
+    "w": 1280,
+    "h": 720
+  },
   "bike_boss": {
     "w": 122,
     "h": 164
@@ -78,6 +90,10 @@
   "bike_boss_horn": {
     "w": 199,
     "h": 164
+  },
+  "bike_boss_neon": {
+    "w": 127,
+    "h": 172
   },
   "bike_boss_seat_king": {
     "w": 104,
@@ -153,6 +169,10 @@
   },
   "bike_tout": {
     "w": 66,
+    "h": 86
+  },
+  "bike_unlit": {
+    "w": 60,
     "h": 86
   },
   "bike_weaver": {

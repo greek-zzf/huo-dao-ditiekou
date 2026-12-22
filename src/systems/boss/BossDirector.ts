@@ -94,6 +94,10 @@ export class BossDirector {
   private dominoSpawnedCount = 0;
   private toutSpawnedCount = 0;
   private waveSpawnedCount = 0;
+  /** Seconds until the flash goes off; null when none is charging. */
+  private flashTimerSec: number | null = null;
+  private flashDone = false;
+  private skipNextFlash = false;
   private waveTimerSec = 0;
   private lastWaveGapY: number | null = null;
   private phaseElapsedSec = 0;
@@ -166,7 +170,7 @@ export class BossDirector {
     if (!import.meta.env.DEV) return;
     this.bossConfig.phases.forEach((phase, pIdx) => {
       for (const mv of phase.moves) {
-        checkTelegraphDuration(`阶段${pIdx + 1}:${phase.name}:${mv.type}`, mv.telegraphSec);
+        checkTelegraphDuration(`阶段${pIdx + 1}:${phase.name}:${mv.type}`, ("telegraphSec" in mv ? mv.telegraphSec : 1));
         if (mv.type === 'sweep' && mv.dropBehind) {
           checkTelegraphDuration(
             `阶段${pIdx + 1}:${phase.name}:dropBehind`,
@@ -322,6 +326,12 @@ export class BossDirector {
     if (!this.isFightActive()) {
       return { triggered: false, label: '', affectedCount: 0 };
     }
+    if (this.bossConfig.shoutReaction.type === 'cancel_flash' && this.cancelFlash()) {
+      if (this.bossBike && this.bossConfig.shoutLine) {
+        this.spawner.attachBossSpeechBubble(this.bossBike, this.bossConfig.shoutLine);
+      }
+      return { triggered: true, label: '扰民啦！不闪了', affectedCount: 1 };
+    }
     const allTelegraphMoves: BossMoveInstance[] = [
       ...this.activeMoves,
       ...this.linkedDrops,
@@ -422,6 +432,8 @@ export class BossDirector {
     this.aimedDashLaunchTimerSec = 0;
     this.dominoSpawnedCount = 0;
     this.toutSpawnedCount = 0;
+    this.flashTimerSec = null;
+    this.flashDone = false;
     this.waveSpawnedCount = 0;
     this.waveTimerSec = 0;
     this.lastWaveGapY = null;
@@ -441,7 +453,7 @@ export class BossDirector {
 
     const firstMoveType = phase.moves[0]?.type;
     const isSquadMove = ['formation', 'aimed_dash', 'close_in', 'encircle'].includes(firstMoveType ?? '');
-    this.bossBike.visualRoot.setVisible(!isSquadMove);
+    this.setBossBodyVisible(!isSquadMove);
     this.bossBike.countdownTag?.setVisible(!isSquadMove);
     this.callbacks.onSquadVisibilityChange?.(isSquadMove);
 
@@ -475,7 +487,7 @@ export class BossDirector {
     this.currentGapSec = 0;
 
     // Show the lead Boss body cleanly during transition so phase line & reaction are visible
-    this.bossBike.visualRoot.setVisible(true);
+    this.setBossBodyVisible(true);
     this.bossBike.countdownTag?.setVisible(true);
     this.callbacks.onSquadVisibilityChange?.(false);
 
@@ -564,6 +576,8 @@ export class BossDirector {
       this.tickDominoScheduler(moveEntry, ctx);
     } else if (moveEntry.type === 'close_in' || moveEntry.type === 'encircle') {
       this.tickToutScheduler(moveEntry, ctx);
+    } else if (moveEntry.type === 'flash') {
+      this.tickFlash(moveEntry.blindSec, dtSec);
     } else if (moveEntry.type === 'sound_wave') {
       this.waveTimerSec -= dtSec;
       this.tickWaveScheduler(moveEntry, ctx);
@@ -625,6 +639,7 @@ export class BossDirector {
 
     // 3. Track DEV max gap ("既没有预警、也没有招在动的最长时间，开场和转阶段不算")
     const hasHazard =
+      this.flashTimerSec !== null ||
       this.activeMoves.some((m) => m.isTelegraphing() || m.isActive()) ||
       this.linkedDrops.some((d) => d.isTelegraphing() || d.isActive());
     if (!hasHazard) {
@@ -691,6 +706,8 @@ export class BossDirector {
       entryDone =
         this.toutSpawnedCount >= (moveEntry.type === 'encircle' ? moveEntry.count : 1) &&
         this.activeMoves.length === 0;
+    } else if (moveEntry.type === 'flash') {
+      entryDone = this.flashDone;
     } else if (moveEntry.type === 'sound_wave') {
       entryDone = this.waveSpawnedCount >= moveEntry.count && this.activeMoves.length === 0;
     }
@@ -742,6 +759,13 @@ export class BossDirector {
     const entry = phase?.moves[this.phaseMoveEntryIndex];
     if (!entry) return;
 
+    // Phases that mix flashes and dashes: the Boss himself hides while his dash is on screen
+    if (phase.moves.some((m) => m.type === 'flash')) {
+      const dashing = entry.type === 'aimed_dash';
+      this.setBossBodyVisible(!dashing);
+      this.callbacks.onSquadVisibilityChange?.(dashing);
+    }
+
     if (entry.type === 'sweep') {
       this.spawnSweep(entry, ctx);
     } else if (entry.type === 'drop') {
@@ -756,6 +780,8 @@ export class BossDirector {
       this.tickDominoScheduler(entry, ctx);
     } else if (entry.type === 'close_in' || entry.type === 'encircle') {
       this.tickToutScheduler(entry, ctx);
+    } else if (entry.type === 'flash') {
+      this.startFlash(entry.warnSec);
     } else if (entry.type === 'sound_wave') {
       this.tickWaveScheduler(entry, ctx);
     }
@@ -853,6 +879,69 @@ export class BossDirector {
       });
     }
     this.lastSweepTracker = { move, nextSpawned: false };
+  }
+
+  private setBossBodyVisible(visible: boolean): void {
+    this.bossBike?.visualRoot.setVisible(visible);
+    this.bossBike?.shadow.setVisible(visible);
+  }
+
+  private startFlash(warnSec: number): void {
+    this.flashDone = false;
+    if (this.skipNextFlash) {
+      this.skipNextFlash = false;
+      this.flashDone = true;
+      return;
+    }
+    this.flashTimerSec = warnSec;
+    this.callbacks.onFlashWarn?.(warnSec);
+  }
+
+  private tickFlash(blindSec: number, dtSec: number): void {
+    if (this.flashTimerSec === null) return;
+    this.flashTimerSec -= dtSec;
+    if (this.flashTimerSec > 0) return;
+    this.flashTimerSec = null;
+    this.flashDone = true;
+    this.callbacks.onFlash?.(blindSec);
+  }
+
+  /** Shouting “扰民啦”: stops the flash that is charging, or else the next one. */
+  private cancelFlash(): boolean {
+    if (this.flashTimerSec !== null) {
+      this.flashTimerSec = null;
+      this.flashDone = true;
+      this.callbacks.onFlashCancel?.();
+      return true;
+    }
+    if (this.skipNextFlash) return false;
+    const left = this.bossConfig.phases.some((phase, i) =>
+      phase.moves.some(
+        (m, k) =>
+          m.type === 'flash' &&
+          (i > this.currentPhaseIndex || (i === this.currentPhaseIndex && k > this.phaseMoveEntryIndex)),
+      ),
+    );
+    this.skipNextFlash = left;
+    return left;
+  }
+
+  /** Headlights of the Boss and his dashes, for routes at night. */
+  public getHeadlights(): Array<{ x: number; y: number; dir: 1 | -1; aiming: boolean }> {
+    const out: Array<{ x: number; y: number; dir: 1 | -1; aiming: boolean }> = [];
+    if (this.bossBike?.visualRoot.visible) {
+      out.push({
+        x: this.bossBike.x,
+        y: this.bossBike.y + this.bossBike.visualHeight * 0.28,
+        dir: this.bossBike.direction,
+        aiming: this.bossBike.state === 'boss_telegraph',
+      });
+    }
+    for (const move of this.activeMoves) {
+      const light = move.getHeadlight?.();
+      if (light) out.push({ ...light, aiming: move.isTelegraphing() });
+    }
+    return out;
   }
 
   private wavePerch(ctx: BossMoveContext): { x: number; y: number } {
@@ -1054,7 +1143,9 @@ export class BossDirector {
   private spawnAimedDash(entry: BossAimedDashMoveConfig, ctx: BossMoveContext): void {
     const moveId = this.nextMoveId++;
     this.aimedDashSpawnedCount += 1;
-    const dir: 1 | -1 = this.aimedDashSpawnedCount % 2 === 1 ? -1 : 1;
+    const playerOnLeft = ctx.playerX <= (ctx.visibleLeft + ctx.visibleRight) / 2;
+    const fromRight = entry.fromFarSide ? playerOnLeft : this.aimedDashSpawnedCount % 2 === 1;
+    const dir: 1 | -1 = fromRight ? -1 : 1;
 
     const move = new AimedDashMove(ctx, {
       id: moveId,
@@ -1253,7 +1344,7 @@ export class BossDirector {
     this.bodyOwnerMoveId = null;
 
     if (this.bossBike) {
-      this.bossBike.visualRoot.setVisible(true);
+      this.setBossBodyVisible(true);
       this.bossBike.countdownTag?.setVisible(false);
       this.bossBike.state = 'boss_exit';
     }
@@ -1415,6 +1506,7 @@ export class BossDirector {
     this.segment = null;
     this.currentPhaseIndex = 0;
     this.stateTimerSec = 0;
+    this.skipNextFlash = false;
     this.encountered = false;
     this.defeated = false;
     this.movesDodged = 0;

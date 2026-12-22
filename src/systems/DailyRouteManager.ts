@@ -560,6 +560,8 @@ export function formatDailyTrafficForecast(
       return `${label}：${seg}红绿灯最后 3 秒易抢跑，过马路别放松`;
     case 'locker_full':
       return `${label}：外卖柜预计爆满，急停车排长队随时刹停`;
+    case 'lamps_out':
+      return `${label}：${seg}的路灯不太稳，灭了就跟着车灯走`;
     case 'puddles':
       return `${label}：${seg}一带还有积水，踩进去走不快，小心溅一身`;
     default:
