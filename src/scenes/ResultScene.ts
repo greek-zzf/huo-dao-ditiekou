@@ -148,7 +148,7 @@ export class ResultScene extends Phaser.Scene {
     // Top bar: route/date pill + mute toggle
     const streakTag = ` · 🔥 连续通勤 ${commuteStreak} 天`;
     const routeTagText = isArchive
-      ? `往期重玩 · ${this.result.routeName}（车流随机 · 不计入当天成绩）${streakTag}`
+      ? `自选路线 · ${this.result.routeName}（不计入今日成绩）${streakTag}`
       : this.result.isChallenge
         ? `⚔ 朋友挑战 · ${this.result.date} · ${this.result.routeName}${streakTag}`
         : `${this.result.date} · ${this.result.routeName}${streakTag}`;
@@ -361,7 +361,7 @@ export class ResultScene extends Phaser.Scene {
       .setDepth(6);
 
     const bestLabel = isArchive
-      ? '往期重玩（不计当天成绩）'
+      ? '自选路线（不计入今日成绩）'
       : this.isNewBest
         ? '当日最佳'
         : `当日最佳（${this.result.date}）`;

@@ -702,7 +702,7 @@ export class GameScene extends Phaser.Scene {
     // Route & Date / Mode indicator pill in top HUD
     const routeHudLabel =
       this.runContext.mode === 'archive'
-        ? `往期重玩 · ${this.route.name}（不计成绩）`
+        ? `自选路线 · ${this.route.name}`
         : this.runContext.isChallenge
           ? `⚔ ${this.runContext.date} · ${this.route.name}`
           : `${this.runContext.date} · ${this.route.name}`;

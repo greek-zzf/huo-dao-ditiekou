@@ -264,6 +264,7 @@ export function isRouteReleasedOn(
 ): boolean {
   if (!routeId) return false;
   if (!findRouteById(routeId, routeList)) return false;
+  if (scheduleCfg.allRoutesOpen) return true;
   const releaseDate = getRouteReleaseDate(routeId, scheduleCfg);
   if (!releaseDate) return true;
   const safeDate = isValidDateString(dateStr) ? dateStr : getEffectiveBeijingDateString();

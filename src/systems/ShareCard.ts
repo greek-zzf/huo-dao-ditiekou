@@ -212,7 +212,7 @@ export async function generateShareCardDataUrl(
     shareConfig.authorName,
     shareConfig.cardFooterTip,
     getSafetyFooter(),
-    '到达赶上高铁压哨通勤报告打卡时间倒下时间往期连续天本局获得称号准时提前分钟压哨第段被撞次数擦肩而过次扫码来挑战看你能活到第几段作者0123456789:-/·',
+    '到达赶上高铁压哨通勤报告打卡时间倒下时间往期自选连续天本局获得称号准时提前分钟压哨第段被撞次数擦肩而过次扫码来挑战看你能活到第几段作者0123456789:-/·',
   ].join('');
   await waitForGameFont(sampleText, 2500);
 
@@ -276,7 +276,7 @@ export async function generateShareCardDataUrl(
   // 2b. Date + Route name + Commute Streak pill
   const routePillText =
     result.mode === 'archive'
-      ? `${result.date} · ${result.routeName}（往期）`
+      ? `${result.date} · ${result.routeName}（自选）`
       : `${result.date} · ${result.routeName}`;
   ctx.fillStyle = '#fffbeb';
   ctx.strokeStyle = '#111827';

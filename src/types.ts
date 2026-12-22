@@ -799,6 +799,11 @@ export interface RouteAssetsConfig {
 }
 
 export interface ScheduleConfig {
+  /**
+   * Every route is playable from 全部路线 right away. `releaseDate` then only decides which route the
+   * daily commute features at launch.
+   */
+  allRoutesOpen?: boolean;
   weekday: Record<string, string>;
   releaseDate: Record<string, string>;
   featuredDays: number;

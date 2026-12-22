@@ -17,7 +17,11 @@ import {
   formatChallengeMessage,
   loadBestRecordFor,
   loadBestRecordsForRoute,
+  buildRouteUrl,
+  copyTextWithFallback,
   parseChallengeFromUrl,
+  parseRouteLinkFromUrl,
+  showManualCopyOverlay,
   setWeChatBannerVisible,
 } from '../systems/ChallengeManager';
 import {
@@ -31,6 +35,7 @@ import {
   getDevDateOverride,
   getEffectiveBeijingDateString,
   getPlayedRouteHistories,
+  getReleasedRoutes,
   getRealBeijingDateString,
   getRouteById,
   getRouteGoalText,
@@ -139,6 +144,8 @@ export class TitleScene extends Phaser.Scene {
     const todayDate = getEffectiveBeijingDateString();
     const todaySchedule = getDailyScheduleInfo(todayDate);
     const challenge = parseChallengeFromUrl();
+    // `?r=dongmen`: the title screen opens on that route instead of today's
+    const linkedRouteId = challenge ? null : parseRouteLinkFromUrl();
     const activeContext: RunContext = challenge
       ? createRunContext({
           date: challenge.date,
@@ -146,10 +153,11 @@ export class TitleScene extends Phaser.Scene {
           mode: 'daily',
           isChallenge: true,
         })
-      : createTodayDailyContext();
+      : linkedRouteId
+        ? createArchiveRunContext(linkedRouteId)
+        : createTodayDailyContext();
     const activeRoute: RouteConfig = getRouteById(activeContext.routeId);
     const activeBest = loadBestRecordFor(activeContext.date, activeContext.routeId);
-    const playedHistories = getPlayedRouteHistories(todayDate);
     const commuteStreak = getCommuteStreak(todayDate);
     const weekCells = getWeekSchedule(todayDate);
 
@@ -264,7 +272,7 @@ export class TitleScene extends Phaser.Scene {
     }
 
     // 3. Today's Route Card (rounded comic card)
-    const isFeaturedToday = !challenge && todaySchedule.reason === 'featured';
+    const isFeaturedToday = !challenge && !linkedRouteId && todaySchedule.reason === 'featured';
     const cardTop = challenge ? 208 : 182;
     const cardH = challenge ? 184 : 204;
     const cardCenterY = cardTop + cardH / 2;
@@ -277,6 +285,8 @@ export class TitleScene extends Phaser.Scene {
     const cardPadX = colLeft + 24;
     const modeBadgeText = challenge
       ? '挑战路线'
+      : linkedRouteId
+        ? '自选路线'
       : isFeaturedToday
         ? '新线首发'
         : todaySchedule.reason === 'weekly_pick'
@@ -300,7 +310,7 @@ export class TitleScene extends Phaser.Scene {
       color: '#ffffff',
     }).setOrigin(0.5);
 
-    addText(this, cardPadX + 98, row1Y, activeContext.date, {
+    addText(this, cardPadX + 98, row1Y, linkedRouteId ? '车流每局随机，不计入今日成绩' : activeContext.date, {
       fontSize: '15px',
       color: '#cbd5e1',
     }).setOrigin(0, 0.5);
@@ -317,7 +327,7 @@ export class TitleScene extends Phaser.Scene {
     // Today's Boss
     const row3Y = cardTop + (challenge ? 102 : 116);
     const bossPrefix = challenge && challenge.date !== todayDate ? '当日 Boss' : '今日 Boss';
-    const bossText = `${bossPrefix}：${activeRoute.boss.name}`;
+    const bossText = `${linkedRouteId ? 'Boss' : bossPrefix}：${activeRoute.boss.name}`;
     const bossTag = addText(this, cardPadX, row3Y, bossText, {
       fontSize: '16px',
       color: '#fef08a',
@@ -329,11 +339,9 @@ export class TitleScene extends Phaser.Scene {
     // Traffic forecast (1 sentence)
     const row4Y = cardTop + (challenge ? 134 : 150);
     const isForecastToday = !challenge || challenge.date === todayDate;
-    const forecastText = formatDailyTrafficForecast(
-      activeContext.date,
-      activeRoute,
-      isForecastToday,
-    );
+    const forecastText = linkedRouteId
+      ? activeRoute.segments.map((s) => s.shortName).join(' → ')
+      : formatDailyTrafficForecast(activeContext.date, activeRoute, isForecastToday);
     const forecastObj = addText(this, cardPadX, row4Y, forecastText, {
       fontSize: '14px',
       color: '#fde68a',
@@ -345,7 +353,21 @@ export class TitleScene extends Phaser.Scene {
 
     // Local best
     const row5Y = cardTop + (challenge ? 162 : 180);
-    if (activeBest) {
+    if (linkedRouteId) {
+      const back = addText(this, cardPadX, row5Y, '切回今日路线', {
+        fontSize: '15px',
+        color: '#fef08a',
+        backgroundColor: '#334155',
+        padding: { x: 12, y: 5 },
+      })
+        .setOrigin(0, 0.5)
+        .setInteractive({ useHandCursor: true });
+      back.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+        if (this.isLoadingRoute) return;
+        clearChallengeParamsFromUrl();
+        this.scene.restart();
+      });
+    } else if (activeBest) {
       addText(this, cardPadX, row5Y, `本机最佳：${formatBestSummary(activeBest)}`, {
         fontSize: '14px',
         color: '#86efac',
@@ -441,7 +463,7 @@ export class TitleScene extends Phaser.Scene {
     const startBtnY = challenge ? 524 : 528;
     const startBtnH = challenge ? 64 : 68;
     const startBtnW = colW;
-    const startLabel = challenge ? '接受挑战' : '开始今日通勤';
+    const startLabel = challenge ? '接受挑战' : linkedRouteId ? '开始玩这条路线' : '开始今日通勤';
 
     const startContainer = this.add.container(colCenterX, startBtnY);
     const startShadow = this.add.graphics();
@@ -497,7 +519,7 @@ export class TitleScene extends Phaser.Scene {
     startHit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => paintStartBg(0xfacc15));
     startHit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, startGame);
 
-    // Secondary buttons row: 往期路线 & 怎么玩
+    // Secondary buttons row: 全部路线 & 怎么玩
     const secY = challenge ? 598 : 604;
     const secH = 48;
     const secGap = 20;
@@ -534,13 +556,11 @@ export class TitleScene extends Phaser.Scene {
       hit.on(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, onClick);
     };
 
-    const archiveLabel =
-      playedHistories.length > 0 ? `往期路线 (${playedHistories.length})` : '往期路线';
     buildSecondaryButton(
       colLeft + secW / 2,
-      archiveLabel,
-      playedHistories.length > 0 ? 0xfacc15 : 0x64748b,
-      playedHistories.length > 0 ? '#fde047' : '#e2e8f0',
+      `全部路线 (${getReleasedRoutes(todayDate).length})`,
+      0xfacc15,
+      '#fde047',
       () => {
         if (this.isLoadingRoute) return;
         unlockAudioOnGesture(this);
@@ -1015,7 +1035,8 @@ export class TitleScene extends Phaser.Scene {
   private openArchiveRoutesModal(todayDate: string): void {
     document.getElementById(ARCHIVE_OVERLAY_ID)?.remove();
 
-    const histories = getPlayedRouteHistories(todayDate);
+    const histories = new Map(getPlayedRouteHistories(todayDate).map((h) => [h.routeId, h]));
+    const todayRouteId = getDailyScheduleInfo(todayDate).route.id;
 
     const overlay = document.createElement('div');
     overlay.id = ARCHIVE_OVERLAY_ID;
@@ -1045,124 +1066,134 @@ export class TitleScene extends Phaser.Scene {
     ].join(';');
 
     const heading = document.createElement('h3');
-    heading.textContent = '往期路线';
+    heading.textContent = '全部路线';
     heading.style.cssText = 'font-size:22px;font-weight:400;color:#fde047;margin:0 0 6px 0;';
 
     const sub = document.createElement('p');
-    sub.textContent =
-      '玩过的路线会收录在这里，随时可以重玩练习。重玩时车流与随机事件重新随机，不计入当天成绩。';
+    sub.textContent = '想玩哪条就玩哪条。这里的车流每局随机，不计入今日成绩和连续通勤。';
     sub.style.cssText = 'font-size:13px;line-height:1.5;color:#cbd5e1;margin:0 0 16px 0;';
 
     panel.append(heading, sub);
 
-    if (histories.length === 0) {
-      const empty = document.createElement('div');
-      empty.textContent =
-        '还没有玩过的路线。先开始一局“今日通勤”，玩过的路线就会出现在这里！';
-      empty.style.cssText = [
-        'padding:22px 16px',
-        'border-radius:12px',
+    const list = document.createElement('div');
+    list.style.cssText = 'display:flex;flex-direction:column;gap:12px;margin-bottom:16px;';
+
+    for (const route of getReleasedRoutes(todayDate)) {
+      const hist = histories.get(route.id);
+      const dailyBests = loadBestRecordsForRoute(route.id).slice(0, 5);
+
+      const card = document.createElement('div');
+      card.style.cssText = [
         'background:#0f172a',
-        'border:1px dashed #475569',
-        'color:#94a3b8',
-        'font-size:14px',
-        'text-align:center',
-        'margin-bottom:16px',
+        'border:1.5px solid #475569',
+        'border-radius:12px',
+        'padding:14px 16px',
       ].join(';');
-      panel.appendChild(empty);
-    } else {
-      const list = document.createElement('div');
-      list.style.cssText = 'display:flex;flex-direction:column;gap:12px;margin-bottom:16px;';
 
-      for (const hist of histories) {
-        const route = getRouteById(hist.routeId);
-        const dailyBests = loadBestRecordsForRoute(route.id).slice(0, 5);
+      const topRow = document.createElement('div');
+      topRow.style.cssText =
+        'display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px;';
 
-        const card = document.createElement('div');
-        card.style.cssText = [
-          'background:#0f172a',
-          'border:1.5px solid #475569',
-          'border-radius:12px',
-          'padding:14px 16px',
-        ].join(';');
+      const titleWrap = document.createElement('div');
+      const nameEl = document.createElement('span');
+      nameEl.textContent = route.id === todayRouteId ? `${route.name}（今日）` : route.name;
+      nameEl.style.cssText = 'font-size:18px;font-weight:400;color:#fde047;margin-right:10px;';
 
-        const topRow = document.createElement('div');
-        topRow.style.cssText =
-          'display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px;';
+      const bossEl = document.createElement('span');
+      bossEl.textContent = `Boss：${route.boss.name}`;
+      bossEl.style.cssText = [
+        'font-size:12px',
+        'font-weight:400',
+        'color:#fecaca',
+        'background:#7f1d1d',
+        'padding:2px 8px',
+        'border-radius:999px',
+      ].join(';');
 
-        const titleWrap = document.createElement('div');
-        const nameEl = document.createElement('span');
-        nameEl.textContent = route.name;
-        nameEl.style.cssText = 'font-size:18px;font-weight:400;color:#fde047;margin-right:10px;';
+      titleWrap.append(nameEl, bossEl);
 
-        const bossEl = document.createElement('span');
-        bossEl.textContent = `Boss：${route.boss.name}`;
-        bossEl.style.cssText = [
-          'font-size:12px',
-          'font-weight:400',
-          'color:#fecaca',
-          'background:#7f1d1d',
-          'padding:2px 8px',
-          'border-radius:999px',
-        ].join(';');
+      const replayBtn = document.createElement('button');
+      replayBtn.textContent = '开始玩';
+      replayBtn.style.cssText = [
+        'padding:10px 22px',
+        'min-height:42px',
+        'border:none',
+        'border-radius:8px',
+        'background:#22c55e',
+        'color:#052e16',
+        'font-size:16px',
+        'font-weight:400',
+        'cursor:pointer',
+      ].join(';');
+      replayBtn.addEventListener('click', () => {
+        overlay.remove();
+        unlockAudioOnGesture(this);
+        this.launchRouteWithProgress(createArchiveRunContext(route.id));
+      });
 
-        titleWrap.append(nameEl, bossEl);
-
-        const replayBtn = document.createElement('button');
-        replayBtn.textContent = '随机重玩（不计成绩）';
-        replayBtn.style.cssText = [
-          'padding:8px 14px',
-          'border:none',
-          'border-radius:8px',
-          'background:#22c55e',
-          'color:#052e16',
-          'font-size:13px',
-          'font-weight:400',
-          'cursor:pointer',
-          'flex-shrink:0',
-        ].join(';');
-        replayBtn.addEventListener('click', () => {
-          overlay.remove();
-          unlockAudioOnGesture(this);
-          this.launchRouteWithProgress(createArchiveRunContext(route.id));
-        });
-
-        topRow.append(titleWrap, replayBtn);
-
-        const segLine = document.createElement('div');
-        segLine.textContent = route.segments.map((s) => s.shortName).join(' → ');
-        segLine.style.cssText = 'font-size:12px;color:#94a3b8;margin-bottom:6px;';
-
-        const metaLine = document.createElement('div');
-        metaLine.textContent = `最近游玩：${hist.lastPlayedDate} · 已玩 ${hist.playedDates.length} 天（${hist.playCount} 局）`;
-        metaLine.style.cssText = 'font-size:12px;color:#cbd5e1;';
-
-        card.append(topRow, segLine, metaLine);
-
-        if (dailyBests.length > 0) {
-          const recList = document.createElement('div');
-          recList.style.cssText =
-            'margin-top:8px;padding-top:8px;border-top:1px solid #1e293b;display:flex;flex-direction:column;gap:4px;';
-          for (const rec of dailyBests) {
-            const row = document.createElement('div');
-            row.style.cssText =
-              'display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#86efac;';
-            const dSpan = document.createElement('span');
-            dSpan.textContent = `${rec.date ?? ''} 最佳`;
-            dSpan.style.color = '#94a3b8';
-            const sSpan = document.createElement('span');
-            sSpan.textContent = formatBestSummary(rec);
-            row.append(dSpan, sSpan);
-            recList.appendChild(row);
-          }
-          card.appendChild(recList);
+      const linkBtn = document.createElement('button');
+      linkBtn.textContent = '复制链接';
+      linkBtn.style.cssText = [
+        'padding:10px 14px',
+        'min-height:42px',
+        'border:1px solid #64748b',
+        'border-radius:8px',
+        'background:#334155',
+        'color:#e2e8f0',
+        'font-size:14px',
+        'font-weight:400',
+        'cursor:pointer',
+      ].join(';');
+      linkBtn.addEventListener('click', async () => {
+        const url = buildRouteUrl(route.id);
+        if (await copyTextWithFallback(url)) {
+          linkBtn.textContent = '已复制';
+          window.setTimeout(() => (linkBtn.textContent = '复制链接'), 1600);
+        } else {
+          showManualCopyOverlay(url);
         }
+      });
 
-        list.appendChild(card);
+      const buttons = document.createElement('div');
+      buttons.style.cssText = 'display:flex;gap:8px;flex-shrink:0;';
+      buttons.append(linkBtn, replayBtn);
+      topRow.append(titleWrap, buttons);
+
+      const segLine = document.createElement('div');
+      segLine.textContent = route.segments.map((s) => s.shortName).join(' → ');
+      segLine.style.cssText = 'font-size:12px;color:#94a3b8;margin-bottom:6px;';
+
+      const metaLine = document.createElement('div');
+      metaLine.textContent = hist
+        ? `已玩 ${hist.playCount} 局 · 最近 ${hist.lastPlayedDate}`
+        : getRouteGoalText(route);
+      metaLine.style.cssText = 'font-size:12px;color:#cbd5e1;';
+
+      card.append(topRow, segLine, metaLine);
+
+      if (dailyBests.length > 0) {
+        const recList = document.createElement('div');
+        recList.style.cssText =
+          'margin-top:8px;padding-top:8px;border-top:1px solid #1e293b;display:flex;flex-direction:column;gap:4px;';
+        for (const rec of dailyBests) {
+          const row = document.createElement('div');
+          row.style.cssText =
+            'display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#86efac;';
+          const dSpan = document.createElement('span');
+          dSpan.textContent = `${rec.date ?? ''} 最佳`;
+          dSpan.style.color = '#94a3b8';
+          const sSpan = document.createElement('span');
+          sSpan.textContent = formatBestSummary(rec);
+          row.append(dSpan, sSpan);
+          recList.appendChild(row);
+        }
+        card.appendChild(recList);
       }
 
-      panel.appendChild(list);
+      list.appendChild(card);
     }
+
+    panel.appendChild(list);
 
     const footer = document.createElement('div');
     footer.style.cssText = 'text-align:center;';
