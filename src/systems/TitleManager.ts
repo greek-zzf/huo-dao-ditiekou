@@ -118,6 +118,10 @@ function matchesTitleCondition(condition: TitleCondition, result: RunResult): bo
       );
     case 'touts_repelled_3':
       return result.ending === 'on_time' && (result.toutsRepelled ?? 0) >= 3;
+    case 'crowd_bumps_10':
+      return result.ending === 'on_time' && (result.crowdBumps ?? 0) >= 10;
+    case 'waves_cancelled_2':
+      return result.ending === 'on_time' && (result.wavesCancelled ?? 0) >= 2;
     case 'never_blocked':
       return result.ending === 'on_time' && (result.timesBlocked ?? 0) === 0;
     case 'boss_last_gap':

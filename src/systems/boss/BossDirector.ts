@@ -8,7 +8,9 @@ import type {
   BossDropBehindConfig,
   BossDropMoveConfig,
   BossFormationMoveConfig,
+  BossSoundWaveMoveConfig,
   BossSweepMoveConfig,
+  BossWaveShape,
   RouteBossConfig,
   SegmentRuntime,
 } from '../../types';
@@ -30,6 +32,7 @@ import { DominoMove } from './moves/domino';
 import { CloseInMove, EncircleMove } from './moves/tout_moves';
 import { DropMove, planDropWaveTargets } from './moves/drop';
 import { FormationMove } from './moves/formation';
+import { SoundWaveMove } from './moves/sound_wave';
 import { SweepMove } from './moves/sweep';
 import { applyBossShoutReaction } from './shoutReactions';
 import type {
@@ -90,6 +93,9 @@ export class BossDirector {
   private aimedDashLaunchTimerSec = 0;
   private dominoSpawnedCount = 0;
   private toutSpawnedCount = 0;
+  private waveSpawnedCount = 0;
+  private waveTimerSec = 0;
+  private lastWaveGapY: number | null = null;
   private phaseElapsedSec = 0;
   private lastGapEscape = false;
 
@@ -142,8 +148,8 @@ export class BossDirector {
     let total = 0;
     for (const phase of cfg.phases) {
       for (const mv of phase.moves) {
-        if (mv.type === 'sweep' || mv.type === 'aimed_dash' || mv.type === 'domino' || mv.type === 'encircle') {
-          total += mv.count;
+        if (mv.type === 'sweep' || mv.type === 'aimed_dash' || mv.type === 'domino' || mv.type === 'encircle' || mv.type === 'sound_wave') {
+          total += mv.count * (mv.type === 'sweep' && mv.wave ? 2 : 1);
         } else if (mv.type === 'close_in') {
           total += 1;
         } else if (mv.type === 'drop') {
@@ -416,6 +422,9 @@ export class BossDirector {
     this.aimedDashLaunchTimerSec = 0;
     this.dominoSpawnedCount = 0;
     this.toutSpawnedCount = 0;
+    this.waveSpawnedCount = 0;
+    this.waveTimerSec = 0;
+    this.lastWaveGapY = null;
     this.currentGapSec = 0;
 
     if (!this.segment || !this.bossBike) return;
@@ -555,6 +564,9 @@ export class BossDirector {
       this.tickDominoScheduler(moveEntry, ctx);
     } else if (moveEntry.type === 'close_in' || moveEntry.type === 'encircle') {
       this.tickToutScheduler(moveEntry, ctx);
+    } else if (moveEntry.type === 'sound_wave') {
+      this.waveTimerSec -= dtSec;
+      this.tickWaveScheduler(moveEntry, ctx);
     }
 
     // Keep Boss visibly perched at the far arena edge during non-body phases (e.g. drop rain)
@@ -569,6 +581,28 @@ export class BossDirector {
         : ctx.visibleLeft + this.bossBike.visualWidth * 0.55 + 12;
       this.bossBike.x = Phaser.Math.Linear(this.bossBike.x, edgeX, Math.min(1, dtSec * 4));
     }
+
+    // The loudspeaker stays parked in front of the gate while it blares
+    if (moveEntry.type === 'sound_wave' && this.bossBike) {
+      if (this.bossBike.direction !== -1) this.spawner.flipBikeDirection(this.bossBike);
+      const k = Math.min(1, dtSec * 7);
+      this.bossBike.x = Phaser.Math.Linear(this.bossBike.x, this.wavePerch(ctx).x, k);
+      this.bossBike.y = Phaser.Math.Linear(this.bossBike.y, this.wavePerch(ctx).y, k);
+      this.bossBike.vx = 0;
+    }
+
+    let nextWave: SoundWaveMove | null = null;
+    let nextWaveDist = Infinity;
+    for (const move of this.activeMoves) {
+      if (!(move instanceof SoundWaveMove) || !move.isIncoming()) continue;
+      move.showLane = false;
+      const dist = move.distanceToFront(ctx.playerX, ctx.playerY);
+      if (dist < nextWaveDist) {
+        nextWave = move;
+        nextWaveDist = dist;
+      }
+    }
+    if (nextWave) nextWave.showLane = true;
 
     // 2. Update all active moves and linked sub-drops
     for (const move of this.activeMoves) {
@@ -657,6 +691,8 @@ export class BossDirector {
       entryDone =
         this.toutSpawnedCount >= (moveEntry.type === 'encircle' ? moveEntry.count : 1) &&
         this.activeMoves.length === 0;
+    } else if (moveEntry.type === 'sound_wave') {
+      entryDone = this.waveSpawnedCount >= moveEntry.count && this.activeMoves.length === 0;
     }
 
     const raceStillOn =
@@ -720,6 +756,8 @@ export class BossDirector {
       this.tickDominoScheduler(entry, ctx);
     } else if (entry.type === 'close_in' || entry.type === 'encircle') {
       this.tickToutScheduler(entry, ctx);
+    } else if (entry.type === 'sound_wave') {
+      this.tickWaveScheduler(entry, ctx);
     }
   }
 
@@ -799,7 +837,79 @@ export class BossDirector {
       resolved: false,
     });
     this.activeMoves.push(move);
+    if (entry.wave) {
+      // The gap opens on the side of the red lane where the safe zone is
+      const zone = move.safeZone;
+      const half = entry.wave.gapPx / 2;
+      this.pushWave(ctx, entry.wave, {
+        telegraphSec: entry.telegraphSec,
+        gapY: Phaser.Math.Clamp(
+          zone.y + zone.height / 2,
+          ctx.playableTop + half + 8,
+          ctx.playableBottom - half - 4,
+        ),
+        sourceX: dir === -1 ? ctx.arenaRight - 60 : ctx.arenaLeft + 60,
+        sourceY: this.bossBike?.y ?? ctx.playerY,
+      });
+    }
     this.lastSweepTracker = { move, nextSpawned: false };
+  }
+
+  private wavePerch(ctx: BossMoveContext): { x: number; y: number } {
+    const bike = this.bossBike!;
+    return {
+      x: ctx.visibleRight - bike.visualWidth * 0.55 - 12,
+      y: (ctx.playableTop + ctx.playableBottom) / 2 - bike.visualHeight * 0.2,
+    };
+  }
+
+  private tickWaveScheduler(entry: BossSoundWaveMoveConfig, ctx: BossMoveContext): void {
+    if (this.waveSpawnedCount >= entry.count || this.waveTimerSec > 0) return;
+    this.waveTimerSec = entry.intervalSec;
+    this.waveSpawnedCount += 1;
+    const lo = ctx.playableTop + entry.gapPx / 2 + 12;
+    const hi = ctx.playableBottom - entry.gapPx / 2 - 6;
+    // Each gap sits well away from the previous one; the first is on the far side of the player
+    const from = this.lastWaveGapY ?? ctx.playerY + PLAYER_HIT_OFFSET_Y;
+    const far = from > (lo + hi) / 2 ? lo : hi;
+    const gapY = this.waveSpawnedCount % 3 === 0 ? Phaser.Math.Linear(from, far, 0.7) : far;
+    this.lastWaveGapY = gapY;
+    const perch = this.wavePerch(ctx);
+    const first = this.waveSpawnedCount === 1;
+    this.pushWave(ctx, entry, {
+      telegraphSec: first ? entry.telegraphSec : Math.min(entry.telegraphSec, entry.intervalSec),
+      gapY,
+      sourceX: perch.x - this.bossBike!.visualWidth * 0.42,
+      sourceY: perch.y,
+      bannerText: first ? '喇叭声波！站进绿色缺口' : undefined,
+    });
+  }
+
+  private pushWave(
+    ctx: BossMoveContext,
+    shape: BossWaveShape,
+    at: { telegraphSec: number; gapY: number; sourceX: number; sourceY: number; bannerText?: string },
+  ): void {
+    const moveId = this.nextMoveId++;
+    this.activeMoves.push(
+      new SoundWaveMove(ctx, {
+        id: moveId,
+        phaseIndex: this.currentPhaseIndex,
+        expandSpeed: shape.expandSpeed,
+        pushPx: shape.pushPx,
+        gapPx: shape.gapPx,
+        ...at,
+        label: `阶段${this.currentPhaseIndex + 1}-声波${moveId}`,
+      }),
+    );
+    this.logicalMoves.set(moveId, {
+      id: moveId,
+      phaseIndex: this.currentPhaseIndex,
+      hitPlayer: false,
+      sweepDone: false,
+      linkedDropIds: new Set<number>(),
+      resolved: false,
+    });
   }
 
   private tickToutScheduler(

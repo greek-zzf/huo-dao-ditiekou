@@ -857,6 +857,19 @@ def synth_kickstand() -> np.ndarray:
     return light_reverb(soft_clip(buf, drive=1.3), mix=0.10)
 
 
+# 25. sfx_horn_wave: a cheap loudspeaker blaring, ~0.75s
+def synth_horn_wave() -> np.ndarray:
+    dur = 0.75
+    n = int(dur * SR)
+    t = np.linspace(0.0, dur, n, endpoint=False)
+    freq = 175.0 + 22.0 * np.sin(2.0 * np.pi * 7.0 * t) - 50.0 * (t / dur)
+    ph = phase_from_freq(freq)
+    saw = sum(np.sin(ph * k) / k for k in range(1, 12))
+    honk = svf_bandpass(saw, 900.0, q=1.1) + 0.45 * np.sin(ph)
+    env = np.minimum(1.0, t / 0.03) * np.exp(-3.4 * t)
+    return light_reverb(soft_clip(honk * env * 1.5, drive=2.0), mix=0.2)
+
+
 # 24. sfx_splash: wheels through a puddle, ~0.45s
 def synth_splash() -> np.ndarray:
     n = int(0.48 * SR)
@@ -901,6 +914,7 @@ SYNTHS = {
     "sfx_domino": synth_domino,
     "sfx_kickstand": synth_kickstand,
     "sfx_splash": synth_splash,
+    "sfx_horn_wave": synth_horn_wave,
 }
 
 

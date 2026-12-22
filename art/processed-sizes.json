@@ -15,6 +15,18 @@
     "w": 1280,
     "h": 720
   },
+  "bg_dm_1_entrance": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_dm_2_oldstreet": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_dm_3_stalls": {
+    "w": 1280,
+    "h": 720
+  },
   "bg_kjy_1_apartment": {
     "w": 1280,
     "h": 720
@@ -61,6 +73,10 @@
   },
   "bike_boss": {
     "w": 122,
+    "h": 164
+  },
+  "bike_boss_horn": {
+    "w": 199,
     "h": 164
   },
   "bike_boss_seat_king": {
@@ -139,6 +155,10 @@
     "w": 66,
     "h": 86
   },
+  "bike_weaver": {
+    "w": 74,
+    "h": 92
+  },
   "bike_wrong_way": {
     "w": 71,
     "h": 86
@@ -166,6 +186,18 @@
   "item_milktea": {
     "w": 23,
     "h": 38
+  },
+  "npc_walker_a": {
+    "w": 33,
+    "h": 72
+  },
+  "npc_walker_b": {
+    "w": 28,
+    "h": 72
+  },
+  "npc_walker_c": {
+    "w": 28,
+    "h": 70
   },
   "obstacle_barrier": {
     "w": 120,

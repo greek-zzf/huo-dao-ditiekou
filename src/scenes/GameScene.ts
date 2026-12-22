@@ -41,6 +41,7 @@ import {
 import { Rng } from '../systems/SeededRandom';
 import { TrafficLight } from '../systems/TrafficLight';
 import { WorldBuilder } from '../systems/WorldBuilder';
+import { Crowd } from '../systems/Crowd';
 import { EventManager } from '../systems/EventManager';
 import { BikeSpawner } from '../systems/BikeSpawner';
 import type { BikeEntity } from '../systems/BikeSpawner';
@@ -77,6 +78,10 @@ const TOUCH_UI = {
   pauseY: 27,
   hintMaxSec: 6,
 } as const;
+
+const CROWD_SLOW_SEC = 0.3;
+const SHOVE_SEC = 0.35;
+const WAVE_STAMINA_COST = 25;
 
 export class GameScene extends Phaser.Scene {
   private runContext!: RunContext;
@@ -121,6 +126,14 @@ export class GameScene extends Phaser.Scene {
   private deliveryHitsTaken = 0;
   private toutsRepelled = 0;
   private timesBlocked = 0;
+  private crowd?: Crowd;
+  private crowdBumps = 0;
+  private crowdSlowTimer = 0;
+  private crowdTipTimer = 0;
+  private wavesCancelled = 0;
+  /** Shoved by a sound wave: speed left to apply. */
+  private shoveTimer = 0;
+  private shoveVx = 0;
   /** Held up by a tout: no moving, but the clock keeps running. */
   private blockedTimer = 0;
   private toutGraceTimer = 0;
@@ -286,6 +299,9 @@ export class GameScene extends Phaser.Scene {
       this.runRng.fork('world'),
     );
     this.world.buildWorld();
+    if (this.world.segments.some((seg) => seg.crowd)) {
+      this.crowd = new Crowd(this, this.world.segments, this.runRng.fork('crowd'));
+    }
 
     this.eventManager = new EventManager(
       this,
@@ -528,6 +544,13 @@ export class GameScene extends Phaser.Scene {
     this.deliveryHitsTaken = 0;
     this.toutsRepelled = 0;
     this.timesBlocked = 0;
+    this.crowd = undefined;
+    this.crowdBumps = 0;
+    this.crowdSlowTimer = 0;
+    this.crowdTipTimer = 0;
+    this.wavesCancelled = 0;
+    this.shoveTimer = 0;
+    this.shoveVx = 0;
     this.blockedTimer = 0;
     this.toutGraceTimer = 0;
     this.lastMoveSignX = 0;
@@ -913,7 +936,7 @@ export class GameScene extends Phaser.Scene {
     const tutBg = this.add
       .rectangle(0, 0, 680, 34, 0x1e293b, 0.94)
       .setStrokeStyle(1.5, 0xfde047);
-    const tutText = addText(this, 0, 0, linesConfig.ui.shoutTutorial, {
+    const tutText = addText(this, 0, 0, this.getTutorialText(false), {
       fontSize: '14px',
       color: '#fef08a',
     }).setOrigin(0.5);
@@ -1302,7 +1325,7 @@ export class GameScene extends Phaser.Scene {
     this.touchButtonsContainer?.setVisible(on);
     this.touchStickHint?.setVisible(on && !this.isFinished && this.elapsedRealSec < TOUCH_UI.hintMaxSec);
     this.controlsHintText?.setVisible(!on);
-    this.tutorialText?.setText(on ? linesConfig.ui.shoutTutorialTouch : linesConfig.ui.shoutTutorial);
+    this.tutorialText?.setText(this.getTutorialText(on));
     if (this.pauseButton) {
       this.pauseButton.setScale(on ? 1.25 : 1);
     }
@@ -1684,6 +1707,15 @@ export class GameScene extends Phaser.Scene {
       this.world.parkingSea.update(dtSec, camLeft, camRight, occupants);
     }
     this.world.bossParking?.update(dtSec, playerBox);
+    this.crowd?.update(
+      dtSec,
+      camLeft,
+      camRight,
+      this.spawner.bikes
+        .filter((b) => b.axis === 'horizontal' && b.state !== 'pre_warn')
+        .map((b) => ({ x: b.x, footY: b.y + b.visualHeight / 2, vx: b.vx })),
+      this.eventManager.isRainstorm(),
+    );
     this.eventManager.updatePuddles(
       dtSec,
       this.spawner.bikes.map((b) => ({
@@ -1775,8 +1807,16 @@ export class GameScene extends Phaser.Scene {
     );
     const speed = (isSprinting
         ? this.route.player?.sprintSpeed ?? p.sprintSpeed
-        : this.route.player?.walkSpeed ?? p.walkSpeed) * groundMul;
+        : this.route.player?.walkSpeed ?? p.walkSpeed) * groundMul * (this.crowdSlowTimer > 0 ? 0.45 : 1);
     this.isPlayerSprinting = isSprinting && this.knockbackTimer <= 0;
+
+    this.crowdSlowTimer = Math.max(0, this.crowdSlowTimer - dtSec);
+    this.crowdTipTimer = Math.max(0, this.crowdTipTimer - dtSec);
+    if (this.shoveTimer > 0) {
+      // Holding sprint means leaning into it: only half as far
+      this.playerX += this.shoveVx * (this.isPlayerSprinting ? 0.5 : 1) * Math.min(dtSec, this.shoveTimer);
+      this.shoveTimer = Math.max(0, this.shoveTimer - dtSec);
+    }
 
     if (this.knockbackTimer > 0) {
       this.knockbackTimer = Math.max(0, this.knockbackTimer - dtSec);
@@ -1817,6 +1857,21 @@ export class GameScene extends Phaser.Scene {
     );
     this.playerX = Phaser.Math.Clamp(this.playerX + (resolved.x - pBox.centerX), minX, maxX);
     this.playerY = Phaser.Math.Clamp(this.playerY + (resolved.y - pBox.centerY), minY, maxY);
+
+    if (this.crowd && this.knockbackTimer <= 0) {
+      const box = this.getPlayerHitbox();
+      const out = this.crowd.resolvePlayer(box.centerX, box.centerY, box.width / 2, box.height / 2, dtSec);
+      this.playerX = Phaser.Math.Clamp(this.playerX + out.x - box.centerX, minX, maxX);
+      this.playerY = Phaser.Math.Clamp(this.playerY + out.y - box.centerY, minY, maxY);
+      if (out.bumped > 0) {
+        this.crowdBumps += out.bumped;
+        this.crowdSlowTimer = CROWD_SLOW_SEC;
+        if (this.crowdTipTimer <= 0) {
+          this.crowdTipTimer = 1.6;
+          this.spawnFloatingText(this.playerX, this.playerY - 46, '借过借过', '#e2e8f0', '16px');
+        }
+      }
+    }
 
     const boxNow = this.getPlayerHitbox();
     const held = this.bossDirector.constrainPlayer(boxNow.centerX, boxNow.centerY);
@@ -1989,6 +2044,14 @@ export class GameScene extends Phaser.Scene {
     if (this.luggage instanceof Phaser.GameObjects.Image) this.luggage.setFlipX(side > 0);
   }
 
+  private getTutorialText(touch: boolean): string {
+    const text = touch ? linesConfig.ui.shoutTutorialTouch : linesConfig.ui.shoutTutorial;
+    // Only the alley routes have corners to dart out of
+    return this.route.segments[0].mechanicType === 'village_alley'
+      ? text
+      : text.replace('电鸡正从拐角窜出', '电鸡来了');
+  }
+
   /** Stops the player for a moment. No heart lost, and nothing else can hit them meanwhile. */
   private blockPlayer(sec: number): void {
     if (this.isFinished || this.blockedTimer > 0) return;
@@ -2050,6 +2113,7 @@ export class GameScene extends Phaser.Scene {
     if (inBossFight) {
       const outcome = this.bossDirector.onPlayerShout(this.playerX, this.playerY);
       this.toutsRepelled += outcome.repelled ?? 0;
+      this.wavesCancelled += outcome.wavesCancelled ?? 0;
       ringTargetRadius = 190;
       msg = outcome.label
         ? `${tuning.shout.label}（${outcome.label}）`
@@ -2265,6 +2329,14 @@ export class GameScene extends Phaser.Scene {
   private onPlayerHitByBoss(hit: BossHitResult): void {
     if (hit.blockSec) {
       this.blockPlayer(hit.blockSec);
+      return;
+    }
+    if (hit.pushX) {
+      if (this.bossDirector.isTransitionInvulnerable()) return;
+      this.shoveTimer = SHOVE_SEC;
+      this.shoveVx = hit.pushX / SHOVE_SEC;
+      this.stamina = Math.max(0, this.stamina - WAVE_STAMINA_COST);
+      this.spawnFloatingText(this.playerX, this.playerY - 46, '震得站不住！', '#facc15', '18px');
       return;
     }
     const isDeliveryBoss = this.route.boss.id === 'knight_boss';
@@ -2907,6 +2979,8 @@ export class GameScene extends Phaser.Scene {
       ...bossStats,
       toutsRepelled: this.toutsRepelled,
       timesBlocked: this.timesBlocked,
+      crowdBumps: this.crowdBumps,
+      wavesCancelled: this.wavesCancelled,
       deliveryHitsTaken: this.deliveryHitsTaken,
       date: this.runContext.date,
       startedDate: this.runStartedDate,
