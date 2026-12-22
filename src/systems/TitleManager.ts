@@ -116,6 +116,10 @@ function matchesTitleCondition(condition: TitleCondition, result: RunResult): bo
         result.bossPhase3Dodged >= 5 &&
         result.bossPhase3Hits === 0
       );
+    case 'touts_repelled_3':
+      return result.ending === 'on_time' && (result.toutsRepelled ?? 0) >= 3;
+    case 'never_blocked':
+      return result.ending === 'on_time' && (result.timesBlocked ?? 0) === 0;
     case 'boss_last_gap':
       return result.ending === 'on_time' && result.bossLastGapEscape === true;
     case 'no_delivery_hit':
@@ -156,6 +160,7 @@ export function resolveTitleForRun(result: RunResult): TitleEntry {
   const sorted = [...titlesConfig.titles]
     .filter((entry) => {
       if (!entry.allowedEndings.includes(result.ending)) return false;
+      if (entry.excludeRouteIds?.includes(result.routeId)) return false;
       if (entry.routeIds && entry.routeIds.length > 0) {
         return entry.routeIds.includes(result.routeId);
       }
@@ -186,6 +191,7 @@ export function resolveTitleForRun(result: RunResult): TitleEntry {
 function matchesRoastCondition(when: RoastCondition | undefined, result: RunResult): boolean {
   if (!when) return true;
   if (when.endings && !when.endings.includes(result.ending)) return false;
+  if (when.excludeRouteIds?.includes(result.routeId)) return false;
   if (when.routeIds && when.routeIds.length > 0 && !when.routeIds.includes(result.routeId)) {
     return false;
   }
@@ -220,7 +226,9 @@ export function formatResultRoast(result: RunResult): string {
 
   const matched = titlesConfig.roasts.filter((r) => matchesRoastCondition(r.when, result));
   const endingFallback = titlesConfig.roasts.filter(
-    (r) => !r.when?.endings || r.when.endings.includes(result.ending),
+    (r) =>
+      (!r.when?.endings || r.when.endings.includes(result.ending)) &&
+      !r.when?.excludeRouteIds?.includes(result.routeId),
   );
   const pool =
     matched.length > 0

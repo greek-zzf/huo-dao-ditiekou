@@ -12,6 +12,7 @@ import type {
   RaincoatBikeBehavior,
   RedLightBikeBehavior,
   SeatFinderBikeBehavior,
+  ToutBikeBehavior,
   SegmentRuntime,
   SidewalkBikeBehavior,
   TuningConfig,
@@ -55,6 +56,7 @@ export type BikeState =
   | 'checkpoint_pause'
   | 'parking'
   | 'pull_out'
+  | 'leaving'
   | 'boss_intro'
   | 'boss_telegraph'
   | 'boss_dash'
@@ -542,6 +544,50 @@ export class BikeSpawner {
     }
   }
 
+  /** 揽客电鸡: follows the player at walking pace; it stops them for a moment but never hurts. */
+  private updateTout(bike: BikeEntity, dtSec: number, speedMul: number, playerX: number, playerY: number): void {
+    const beh = bike.config.behavior as ToutBikeBehavior;
+    bike.parkTimer -= dtSec;
+    if (bike.state !== 'leaving' && bike.parkTimer <= 0) this.sendToutAway(bike, playerX);
+    const speed = bike.config.speed * speedMul;
+    if (bike.state === 'leaving') {
+      bike.vx = bike.direction * speed * 2.2;
+      bike.vy = 0;
+    } else {
+      const dx = playerX - bike.x;
+      const dy = playerY - bike.y;
+      const dist = Math.max(1, Math.hypot(dx, dy));
+      const near = dist < beh.touchDistPx * 0.8 ? 0 : 1;
+      bike.vx = (dx / dist) * speed * near;
+      bike.vy = (dy / dist) * speed * near;
+      const want = dx > 0 ? 1 : -1;
+      if (want !== bike.direction && Math.abs(dx) > 12) this.flipEntityDirection(bike);
+    }
+    bike.x += bike.vx * dtSec;
+    bike.y += bike.vy * dtSec;
+  }
+
+  public sendToutAway(bike: BikeEntity, playerX: number): void {
+    bike.state = 'leaving';
+    const away = bike.x >= playerX ? 1 : -1;
+    if (away !== bike.direction) this.flipEntityDirection(bike);
+    bike.warnTag?.setVisible(false);
+  }
+
+  /** Shouting “不用！” sends nearby touts off. Returns how many left. */
+  public repelTouts(playerX: number, playerY: number): number {
+    let count = 0;
+    for (const bike of this.bikes) {
+      if (bike.config.id !== 'tout' || bike.state === 'leaving' || bike.state === 'pre_warn') continue;
+      const beh = bike.config.behavior as ToutBikeBehavior;
+      if (Math.hypot(bike.x - playerX, bike.y - playerY) > beh.shoutRadius) continue;
+      this.sendToutAway(bike, playerX);
+      this.showRiderHitBubble(bike);
+      count += 1;
+    }
+    return count;
+  }
+
   private pullOutParkedBike(seg: SegmentRuntime, camRight: number, playerX: number): void {
     const cfg = this.bikeMap.seat_finder;
     const candidates = this.world.obstacles.filter(
@@ -742,6 +788,13 @@ export class BikeSpawner {
 
     const cfg = this.bikeMap[chosenId];
     if (!cfg) return;
+    if (chosenId === 'tout') {
+      const beh = cfg.behavior as ToutBikeBehavior;
+      const following = this.bikes.filter((b) => b.config.id === 'tout' && b.state !== 'leaving');
+      if (following.length >= beh.maxAtOnce) return;
+      this.spawnHorizontalBike(cfg, seg, camLeft, camRight, playerY, this.trafficRng.next() < 0.6 ? -1 : 1);
+      return;
+    }
 
     // Segment 1: normal bikes dart out of alley corners or drive down alley
     if (seg.mechanicType === 'village_alley' && chosenId === 'normal') {
@@ -1143,6 +1196,16 @@ export class BikeSpawner {
         .setOrigin(0.5)
         .setDepth(89)
         .setVisible(false);
+    }
+
+    if (cfg.id === 'tout') {
+      const beh = cfg.behavior as ToutBikeBehavior;
+      entity.parkTimer = beh.followSec;
+      this.setupSeatFinder(entity, beh.tagText, false);
+      const ring = this.scene.add
+        .ellipse(0, cfg.height / 2 - 4, 92, 36, 0xfacc15, 0.25)
+        .setStrokeStyle(3, 0xfacc15, 0.9);
+      entity.container.addAt(ring, 0);
     }
 
     // Seat-finder setup (找车位电鸡)
@@ -1781,6 +1844,11 @@ export class BikeSpawner {
 
     if (id === 'raincoat') {
       this.updateRaincoatCape(bike, dtSec);
+    }
+
+    if (id === 'tout') {
+      this.updateTout(bike, dtSec, speedMul, playerX, playerY);
+      return;
     }
 
     if (id === 'seat_finder') {

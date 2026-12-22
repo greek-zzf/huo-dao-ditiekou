@@ -423,6 +423,25 @@ export function getWeekSchedule(
       };
     }
 
+    // Another day this week where a route's launch replaces the usual slot. Launches that are
+    // still secret today keep showing the usual slot or "?".
+    const cellInfo = getDailyScheduleInfo(cellDate, routeList, scheduleCfg);
+    if (cellInfo.reason === 'featured' && isRouteReleasedOn(cellInfo.route.id, safeToday, routeList, scheduleCfg)) {
+      return {
+        date: cellDate,
+        weekday: wd,
+        weekdayLabel: WEEKDAY_LABELS[wd],
+        slot,
+        isToday,
+        isWeeklyPick,
+        isReleased: true,
+        isFeatured: false,
+        releaseDate: getRouteReleaseDate(cellInfo.route.id, scheduleCfg),
+        routeId: cellInfo.route.id,
+        displayLabel: cellInfo.route.name,
+      };
+    }
+
     if (isWeeklyPick) {
       const picked = isToday ? todayInfo.route : null;
       return {

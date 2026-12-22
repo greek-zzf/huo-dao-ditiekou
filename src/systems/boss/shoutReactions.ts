@@ -63,6 +63,28 @@ const SHOUT_REACTION_HANDLERS: Record<BossShoutReactionType, ShoutReactionHandle
       affectedCount: 0,
     };
   },
+  repel: ({ moves, reaction, playerX, playerY }) => {
+    if (reaction.type !== 'repel') return { triggered: false, label: '', affectedCount: 0 };
+    let repelled = 0;
+    for (const move of moves) {
+      if (move.widenGap?.(reaction.widenedGapPx)) {
+        return { triggered: true, label: '不用！缺口变宽', affectedCount: 1, repelled: 1 };
+      }
+      repelled += move.repel?.(playerX, playerY, reaction.radius, reaction.backOffSec) ?? 0;
+    }
+    if (repelled > 0) {
+      return { triggered: true, label: `不用！赶开 ${repelled} 个`, affectedCount: repelled, repelled };
+    }
+    let extended = 0;
+    for (const move of moves) {
+      if (move.extendTelegraph(reaction.fallbackExtraSec)) extended += 1;
+    }
+    return {
+      triggered: extended > 0,
+      label: extended > 0 ? `预警 +${reaction.fallbackExtraSec.toFixed(1)}s` : '不用！',
+      affectedCount: extended,
+    };
+  },
   hold_gap: ({ moves, reaction, arena }) => {
     if (reaction.type !== 'hold_gap') {
       return { triggered: false, label: '', affectedCount: 0 };

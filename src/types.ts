@@ -12,7 +12,9 @@ export type BikeId =
   | 'boss'
   | 'knight_boss'
   | 'seat_finder'
-  | 'seat_boss';
+  | 'seat_boss'
+  | 'tout'
+  | 'tout_boss';
 
 export type ObstacleKind =
   | 'shared_bike'
@@ -42,6 +44,7 @@ export type SegmentMechanicType =
   | 'huaqiangbei'
   | 'lockers'
   | 'parking_sea'
+  | 'plaza'
   | 'subway_boss';
 
 export type TrafficLightPhase = 'pedestrian_green' | 'warning' | 'pedestrian_red';
@@ -410,7 +413,17 @@ export interface SeatFinderBikeBehavior {
   pullOutMaxSec: number;
 }
 
-export type BossShoutReactionType = 'extend_telegraph' | 'widen_gap' | 'hold_gap';
+export interface ToutBikeBehavior {
+  touchDistPx: number;
+  blockSec: number;
+  graceSec: number;
+  followSec: number;
+  maxAtOnce: number;
+  shoutRadius: number;
+  tagText: string;
+}
+
+export type BossShoutReactionType = 'extend_telegraph' | 'widen_gap' | 'hold_gap' | 'repel';
 
 export interface BossExtendTelegraphReaction {
   type: 'extend_telegraph';
@@ -429,10 +442,19 @@ export interface BossHoldGapReaction {
   fallbackExtraSec: number;
 }
 
+export interface BossRepelReaction {
+  type: 'repel';
+  radius: number;
+  backOffSec: number;
+  widenedGapPx: number;
+  fallbackExtraSec: number;
+}
+
 export type BossShoutReactionConfig =
   | BossExtendTelegraphReaction
   | BossWidenGapReaction
-  | BossHoldGapReaction;
+  | BossHoldGapReaction
+  | BossRepelReaction;
 
 export interface BossDropBehindConfig {
   count: number;
@@ -499,12 +521,36 @@ export interface BossDominoMoveConfig {
   fallIntervalSec: number;
 }
 
+/** 围上来: touts creep in and stop the player instead of hurting them. */
+export interface BossCloseInMoveConfig {
+  type: 'close_in';
+  telegraphSec: number;
+  durationSec: number;
+  speed: number;
+  blockSec: number;
+}
+
+/** 包围圈: a shrinking ring with one gap. */
+export interface BossEncircleMoveConfig {
+  type: 'encircle';
+  count: number;
+  telegraphSec: number;
+  riderCount: number;
+  startRadius: number;
+  endRadius: number;
+  shrinkSec: number;
+  gapPx: number;
+  blockSec: number;
+}
+
 export type BossMoveConfig =
   | BossSweepMoveConfig
   | BossDropMoveConfig
   | BossFormationMoveConfig
   | BossAimedDashMoveConfig
-  | BossDominoMoveConfig;
+  | BossDominoMoveConfig
+  | BossCloseInMoveConfig
+  | BossEncircleMoveConfig;
 
 /** Final race: the gate is already open while the Boss closes the gaps in front of it. */
 export interface BossGateRaceConfig {
@@ -532,7 +578,8 @@ export type BikeBehavior =
   | CargoBikeBehavior
   | DjBikeBehavior
   | RaincoatBikeBehavior
-  | SeatFinderBikeBehavior;
+  | SeatFinderBikeBehavior
+  | ToutBikeBehavior;
 
 export interface BikeConfig {
   id: BikeId;
@@ -702,7 +749,19 @@ export interface CommuteStreakState {
   lastDate: string;
 }
 
+/** Per-route changes to how the player walks (深圳北站线 drags a suitcase). */
+export interface RoutePlayerConfig {
+  walkSpeed: number;
+  sprintSpeed: number;
+  /** Pause before moving the other way, as if yanking the suitcase round. */
+  turnDelaySec: number;
+  luggage: boolean;
+}
+
 export interface RouteConfig {
+  player?: RoutePlayerConfig;
+  /** What the end of the route is called; defaults to 地铁口. */
+  endpointName?: string;
   id: string;
   name: string;
   subtitle: string;
@@ -800,6 +859,8 @@ export interface RunResult {
   bossPhase3Dodged: number;
   bossDefeated: boolean;
   bossLastGapEscape: boolean;
+  toutsRepelled: number;
+  timesBlocked: number;
   deliveryHitsTaken: number;
   date: string;
   startedDate?: string;
@@ -819,6 +880,8 @@ export type TitleCondition =
   | 'boss_phase2_zero_hit'
   | 'boss_phase3_all_dodged'
   | 'boss_last_gap'
+  | 'touts_repelled_3'
+  | 'never_blocked'
   | 'no_delivery_hit'
   | 'route_on_time'
   | 'boss_ko'
@@ -839,11 +902,13 @@ export interface TitleEntry {
   condition: TitleCondition;
   allowedEndings: EndingType[];
   routeIds?: string[];
+  excludeRouteIds?: string[];
 }
 
 export interface RoastCondition {
   endings?: EndingType[];
   routeIds?: string[];
+  excludeRouteIds?: string[];
   minNearMiss?: number;
   maxNearMiss?: number;
   minHits?: number;

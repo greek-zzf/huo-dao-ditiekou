@@ -1041,5 +1041,417 @@
         }
       }
     ]
+  },
+  {
+    "id": "beizhan",
+    "name": "深圳北站线",
+    "subtitle": "8:50 出门，9:10 前到进站口，高铁 9:30 开",
+    "clock": {
+      "start": "08:50",
+      "end": "09:10"
+    },
+    "goalText": "高铁 9:30 开，9:10 前要到进站口",
+    "endpointName": "进站口",
+    "player": {
+      "walkSpeed": 140,
+      "sprintSpeed": 245,
+      "turnDelaySec": 0.15,
+      "luggage": true
+    },
+    "endings": {
+      "on_time": {
+        "title": "赶上高铁",
+        "subtitle": "箱子和人都上了车，轮子掉了一个。",
+        "color": "#4ade80"
+      },
+      "sick_leave": {
+        "title": "这趟不走了",
+        "subtitle": "被电鸡撞了 3 次，行李箱先到了。",
+        "color": "#f87171"
+      },
+      "late": {
+        "title": "改签了",
+        "subtitle": "9:10 还没到进站口，下一班只剩站票。",
+        "color": "#facc15"
+      }
+    },
+    "assets": {
+      "images": [
+        "bg_seg1_village",
+        "bg_bz_2_busstop",
+        "bg_bz_3_plaza",
+        "bg_bz_4_dropoff",
+        "bg_bz_5_gate",
+        "prop_luggage",
+        "bike_tout",
+        "bike_normal",
+        "bike_normal_down",
+        "bike_normal_up",
+        "bike_sidewalk",
+        "bike_wrong_way",
+        "bike_delivery",
+        "bike_red_light_down",
+        "bike_red_light_up",
+        "bike_passenger",
+        "bike_passenger_down",
+        "bike_passenger_up",
+        "bike_raincoat",
+        "bike_raincoat_down",
+        "bike_raincoat_up",
+        "obstacle_queue"
+      ],
+      "audio": [
+        "sfx_horn_normal",
+        "sfx_horn_sidewalk",
+        "sfx_horn_wrong_way",
+        "sfx_horn_delivery",
+        "sfx_horn_red_light",
+        "sfx_horn_passenger",
+        "sfx_horn_raincoat",
+        "sfx_horn_boss",
+        "sfx_kickstand"
+      ]
+    },
+    "boss": {
+      "id": "tout_boss",
+      "name": "拉客大队",
+      "introSec": 1.2,
+      "transitionSec": 0.8,
+      "shoutReaction": {
+        "type": "repel",
+        "radius": 200,
+        "backOffSec": 1.0,
+        "widenedGapPx": 150,
+        "fallbackExtraSec": 0.4
+      },
+      "shoutLine": "不坐也行，下次记得找我。",
+      "phases": [
+        {
+          "name": "围上来",
+          "line": "靓仔去哪？上车就走！",
+          "moves": [
+            {
+              "type": "close_in",
+              "telegraphSec": 1.2,
+              "durationSec": 4.0,
+              "speed": 110,
+              "blockSec": 1.0
+            }
+          ]
+        },
+        {
+          "name": "包围圈",
+          "line": "高铁站打车贵，坐我的！",
+          "moves": [
+            {
+              "type": "encircle",
+              "count": 3,
+              "telegraphSec": 1.0,
+              "riderCount": 5,
+              "startRadius": 220,
+              "endRadius": 60,
+              "shrinkSec": 3.0,
+              "gapPx": 100,
+              "blockSec": 1.5
+            }
+          ]
+        },
+        {
+          "name": "轮流冲刺",
+          "line": "最后一位，马上走！",
+          "moves": [
+            {
+              "type": "aimed_dash",
+              "count": 5,
+              "telegraphSec": 0.8,
+              "launchIntervalSec": 1.0,
+              "speed": 700,
+              "warnLineWidth": 3
+            }
+          ]
+        }
+      ]
+    },
+    "possibleEvents": [
+      "typhoon",
+      "rainstorm"
+    ],
+    "segments": [
+      {
+        "id": 1,
+        "name": "1 出租屋楼下",
+        "shortName": "出租屋楼下",
+        "sceneDesc": "拖着箱子出城中村，轮子卡在每一条砖缝里",
+        "targetDurationSec": 15,
+        "width": 2100,
+        "playableTop": 262,
+        "playableBottom": 536,
+        "bgSprite": "bg_seg1_village",
+        "roadColor": "#333945",
+        "sidewalkColor": "#475569",
+        "accentColor": "#38bdf8",
+        "mechanicType": "village_alley",
+        "startLabel": "出租屋\n出发",
+        "newBikes": [
+          "normal"
+        ],
+        "bikePool": [
+          {
+            "id": "normal",
+            "weight": 10
+          }
+        ],
+        "spawnIntervalMs": 1350,
+        "spawnIntervalJitter": 0.3,
+        "maxLocalBikes": 7,
+        "obstacles": [
+          {
+            "kind": "shared_bike",
+            "count": 2
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 1,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [],
+        "alley": {
+          "cornerSpacing": 420,
+          "cornerWidth": 124
+        }
+      },
+      {
+        "id": 2,
+        "name": "2 公交站",
+        "shortName": "公交站",
+        "sceneDesc": "等车的人排到路中间，单车乱停一地",
+        "targetDurationSec": 20,
+        "width": 2500,
+        "playableTop": 196,
+        "playableBottom": 590,
+        "bgSprite": "bg_bz_2_busstop",
+        "bgFallbackSprite": "bg_seg2_sidewalk",
+        "roadColor": "#3f4654",
+        "sidewalkColor": "#64748b",
+        "accentColor": "#38bdf8",
+        "mechanicType": "sidewalk",
+        "newBikes": [
+          "sidewalk",
+          "wrong_way"
+        ],
+        "bikePool": [
+          {
+            "id": "sidewalk",
+            "weight": 5
+          },
+          {
+            "id": "wrong_way",
+            "weight": 4
+          },
+          {
+            "id": "normal",
+            "weight": 3
+          }
+        ],
+        "spawnIntervalMs": 1150,
+        "spawnIntervalJitter": 0.32,
+        "maxLocalBikes": 10,
+        "obstacles": [
+          {
+            "kind": "queue",
+            "count": 5
+          },
+          {
+            "kind": "shared_bike",
+            "count": 3
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [
+          "rainstorm",
+          "typhoon"
+        ],
+        "signLocation": "sign_bike_lane",
+        "signText": "公交专用道（箱子也想上）"
+      },
+      {
+        "id": 3,
+        "name": "3 北站广场",
+        "shortName": "北站广场",
+        "sceneDesc": "大广场上，揽客电鸡从四面贴过来",
+        "targetDurationSec": 25,
+        "width": 2800,
+        "playableTop": 270,
+        "playableBottom": 616,
+        "bgSprite": "bg_bz_3_plaza",
+        "bgFallbackSprite": "bg_seg5_subway",
+        "roadColor": "#3f4654",
+        "sidewalkColor": "#64748b",
+        "accentColor": "#f97316",
+        "mechanicType": "plaza",
+        "newBikes": [
+          "tout"
+        ],
+        "bikePool": [
+          {
+            "id": "tout",
+            "weight": 7
+          },
+          {
+            "id": "normal",
+            "weight": 4
+          },
+          {
+            "id": "sidewalk",
+            "weight": 2
+          }
+        ],
+        "spawnIntervalMs": 1250,
+        "spawnIntervalJitter": 0.32,
+        "maxLocalBikes": 9,
+        "obstacles": [
+          {
+            "kind": "queue",
+            "count": 3
+          },
+          {
+            "kind": "shared_bike",
+            "count": 3
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [
+          "typhoon",
+          "rainstorm"
+        ],
+        "signLocation": "sign_bike_lane",
+        "signText": "拉客的喊你，你就喊“不用！”"
+      },
+      {
+        "id": 4,
+        "name": "4 落客区",
+        "shortName": "落客区",
+        "sceneDesc": "一条条落客车道，后备箱开了又关",
+        "targetDurationSec": 20,
+        "width": 2700,
+        "playableTop": 172,
+        "playableBottom": 626,
+        "bgSprite": "bg_bz_4_dropoff",
+        "roadColor": "#2b303a",
+        "sidewalkColor": "#475569",
+        "accentColor": "#facc15",
+        "mechanicType": "crosswalk",
+        "newBikes": [
+          "passenger",
+          "delivery",
+          "red_light"
+        ],
+        "bikePool": [
+          {
+            "id": "normal",
+            "weight": 5
+          },
+          {
+            "id": "passenger",
+            "weight": 3
+          },
+          {
+            "id": "delivery",
+            "weight": 4
+          }
+        ],
+        "spawnIntervalMs": 700,
+        "spawnIntervalJitter": 0.25,
+        "maxLocalBikes": 18,
+        "obstacles": [
+          {
+            "kind": "shared_bike",
+            "count": 2
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [],
+        "signLocation": "sign_crosswalk",
+        "crosswalkTitle": "落客平台\n安全岛",
+        "crosswalk": {
+          "leftCurbWidth": 180,
+          "medianWidth": 220,
+          "rightCurbWidth": 180,
+          "lanesPerSide": 7
+        },
+        "bgFallbackSprite": "bg_seg3_crosswalk"
+      },
+      {
+        "id": 5,
+        "name": "5 进站口",
+        "shortName": "进站口",
+        "sceneDesc": "进站口前最后一关，拉客大队围上来了",
+        "targetDurationSec": 20,
+        "width": 1900,
+        "playableTop": 270,
+        "playableBottom": 616,
+        "bgSprite": "bg_bz_5_gate",
+        "bgFallbackSprite": "bg_seg5_subway",
+        "roadColor": "#27303f",
+        "sidewalkColor": "#334155",
+        "accentColor": "#f97316",
+        "mechanicType": "subway_boss",
+        "stationLabel": "深圳北站",
+        "bossGateLockedText": "甩掉拉客大队 3 个阶段就能进站",
+        "newBikes": [
+          "tout_boss"
+        ],
+        "bikePool": [],
+        "spawnIntervalMs": 99999,
+        "spawnIntervalJitter": 0,
+        "maxLocalBikes": 2,
+        "obstacles": [],
+        "items": {
+          "countMin": 1,
+          "countMax": 1,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [],
+        "bossArena": {
+          "bottleneckWidth": 420,
+          "triggerOffsetX": 460,
+          "gateOffsetFromRight": 240,
+          "finishOffsetFromRight": 180
+        }
+      }
+    ]
   }
 ]

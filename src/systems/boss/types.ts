@@ -25,7 +25,9 @@ export interface BossHitResult {
   hitY: number;
   moveId: number;
   phaseIndex: number;
-  source: 'sweep' | 'drop' | 'formation' | 'aimed_dash' | 'domino';
+  source: 'sweep' | 'drop' | 'formation' | 'aimed_dash' | 'domino' | 'close_in' | 'encircle';
+  /** Set when the move only holds the player up for a while instead of costing a heart. */
+  blockSec?: number;
 }
 
 export interface BossMoveContext {
@@ -60,7 +62,7 @@ export interface BossMoveContext {
 
 export interface BossMoveInstance {
   readonly id: number;
-  readonly type: 'sweep' | 'drop' | 'formation' | 'aimed_dash' | 'domino';
+  readonly type: 'sweep' | 'drop' | 'formation' | 'aimed_dash' | 'domino' | 'close_in' | 'encircle';
   readonly phaseIndex: number;
   readonly state: BossMoveState;
   readonly safeZone: BossSafeZone;
@@ -73,6 +75,10 @@ export interface BossMoveInstance {
   hasCrossedMidline(): boolean;
   hasSecondColumnStarted?(): boolean;
   widenGap?(widenedGapPx: number): boolean;
+  /** Pushes nearby riders back; returns how many. */
+  repel?(px: number, py: number, radius: number, sec: number): number;
+  /** Limits where the player's hit-box centre may go. */
+  constrainPlayer?(x: number, y: number): { x: number; y: number };
   extendTelegraph(extraSec: number): boolean;
   checkPlayerHit(playerBox: Phaser.Geom.Rectangle, ctx: BossMoveContext): BossHitResult | null;
   getAvoidRects(): BubbleAvoidRect[];
@@ -124,10 +130,14 @@ export interface BossShoutReactionContext {
   bossBike: BikeEntity | null;
   reaction: BossShoutReactionConfig;
   arena?: BossParkingArena;
+  playerX: number;
+  playerY: number;
 }
 
 export interface BossShoutReactionOutcome {
   triggered: boolean;
   label: string;
   affectedCount: number;
+  /** Riders pushed back by the shout. */
+  repelled?: number;
 }

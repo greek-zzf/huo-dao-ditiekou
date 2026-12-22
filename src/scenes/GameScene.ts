@@ -9,6 +9,7 @@ import type {
   RunContext,
   RunResult,
   SegmentRuntime,
+  ToutBikeBehavior,
   TrafficLightPhase,
   TuningConfig,
 } from '../types';
@@ -118,6 +119,14 @@ export class GameScene extends Phaser.Scene {
   private hasHelmet = false;
   private hitsTaken = 0;
   private deliveryHitsTaken = 0;
+  private toutsRepelled = 0;
+  private timesBlocked = 0;
+  /** Held up by a tout: no moving, but the clock keeps running. */
+  private blockedTimer = 0;
+  private toutGraceTimer = 0;
+  private lastMoveSignX = 0;
+  private turnDelayTimer = 0;
+  private luggage?: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle;
   private helmetBlocks = 0;
   private firstHitSegment: number | null = null;
   private invincibleTimer = 0;
@@ -517,6 +526,13 @@ export class GameScene extends Phaser.Scene {
     this.hasHelmet = false;
     this.hitsTaken = 0;
     this.deliveryHitsTaken = 0;
+    this.toutsRepelled = 0;
+    this.timesBlocked = 0;
+    this.blockedTimer = 0;
+    this.toutGraceTimer = 0;
+    this.lastMoveSignX = 0;
+    this.turnDelayTimer = 0;
+    this.luggage = undefined;
     this.helmetBlocks = 0;
     this.firstHitSegment = null;
     this.invincibleTimer = 0;
@@ -757,7 +773,7 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(1, 0.5)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
-    const progressEndLabel = addText(this, barX + barW + 8, barY, '地铁口', { fontSize: '12px', color: '#86efac' })
+    const progressEndLabel = addText(this, barX + barW + 8, barY, this.route.endpointName ?? '地铁口', { fontSize: '12px', color: '#86efac' })
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(hudDepth + 1);
@@ -1701,6 +1717,24 @@ export class GameScene extends Phaser.Scene {
       moveY = this.touchVecY;
     }
 
+    // Dragging a suitcase: turning round costs a beat
+    const turnDelay = this.route.player?.turnDelaySec ?? 0;
+    if (turnDelay > 0 && Math.abs(moveX) > 0.15) {
+      const sign = Math.sign(moveX);
+      if (this.lastMoveSignX !== 0 && sign !== this.lastMoveSignX) this.turnDelayTimer = turnDelay;
+      this.lastMoveSignX = sign;
+    }
+    if (this.turnDelayTimer > 0) {
+      this.turnDelayTimer = Math.max(0, this.turnDelayTimer - dtSec);
+      moveX = 0;
+    }
+    this.toutGraceTimer = Math.max(0, this.toutGraceTimer - dtSec);
+    if (this.blockedTimer > 0) {
+      this.blockedTimer = Math.max(0, this.blockedTimer - dtSec);
+      moveX = 0;
+      moveY = 0;
+    }
+
     const len = Math.hypot(moveX, moveY);
     if (len > 1) {
       moveX /= len;
@@ -1739,7 +1773,9 @@ export class GameScene extends Phaser.Scene {
       this.playerX,
       this.playerY + p.height / 2,
     );
-    const speed = (isSprinting ? p.sprintSpeed : p.walkSpeed) * groundMul;
+    const speed = (isSprinting
+        ? this.route.player?.sprintSpeed ?? p.sprintSpeed
+        : this.route.player?.walkSpeed ?? p.walkSpeed) * groundMul;
     this.isPlayerSprinting = isSprinting && this.knockbackTimer <= 0;
 
     if (this.knockbackTimer > 0) {
@@ -1782,9 +1818,15 @@ export class GameScene extends Phaser.Scene {
     this.playerX = Phaser.Math.Clamp(this.playerX + (resolved.x - pBox.centerX), minX, maxX);
     this.playerY = Phaser.Math.Clamp(this.playerY + (resolved.y - pBox.centerY), minY, maxY);
 
+    const boxNow = this.getPlayerHitbox();
+    const held = this.bossDirector.constrainPlayer(boxNow.centerX, boxNow.centerY);
+    this.playerX += held.x - boxNow.centerX;
+    this.playerY += held.y - boxNow.centerY;
+
     this.playerContainer
       .setPosition(this.playerX, this.playerY)
       .setDepth(depthFromFootY(this.playerY + p.height / 2));
+    this.updateLuggage(dtSec, isMoving);
 
     // Update facing & sprite/color state
     if (isMoving && Math.abs(moveX) > 0.08) {
@@ -1928,6 +1970,36 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** The suitcase rolls along behind the player; it is scenery and never collides. */
+  private updateLuggage(dtSec: number, isMoving: boolean): void {
+    if (!this.route.player?.luggage) return;
+    if (!this.luggage) {
+      this.luggage = hasTexture(this, 'prop_luggage')
+        ? this.add.image(this.playerX - 34, this.playerY, 'prop_luggage').setDisplaySize(30, 44)
+        : this.add.rectangle(this.playerX - 34, this.playerY, 24, 32, 0xe11d48).setStrokeStyle(2, 0x0f172a);
+    }
+    const side = this.playerFacingRight ? -1 : 1;
+    const follow = Math.min(1, dtSec * 11);
+    const footY = this.playerY + tuning.player.height / 2;
+    this.luggage.x = Phaser.Math.Linear(this.luggage.x, this.playerX + side * 32, follow);
+    this.luggage.y = Phaser.Math.Linear(this.luggage.y, footY - 22, follow);
+    this.luggage
+      .setAngle(isMoving ? side * -14 + Math.sin(this.elapsedRealSec * 26) * 2.5 : 0)
+      .setDepth(depthFromFootY(footY - 1));
+    if (this.luggage instanceof Phaser.GameObjects.Image) this.luggage.setFlipX(side > 0);
+  }
+
+  /** Stops the player for a moment. No heart lost, and nothing else can hit them meanwhile. */
+  private blockPlayer(sec: number): void {
+    if (this.isFinished || this.blockedTimer > 0) return;
+    this.blockedTimer = sec;
+    this.timesBlocked += 1;
+    this.invincibleTimer = Math.max(this.invincibleTimer, sec + 0.3);
+    this.blinkAccumulatorMs = 0;
+    playSfx(this, 'sfx_kickstand');
+    this.spawnFloatingText(this.playerX, this.playerY - 88, `被拦住 ${sec} 秒！`, '#facc15', '21px');
+  }
+
   private showPlayerBubble(text: string): void {
     if (this.playerBubble) {
       this.playerBubble.destroy();
@@ -1976,15 +2048,20 @@ export class GameScene extends Phaser.Scene {
     let msg: string;
     let ringTargetRadius = tuning.shout.radius;
     if (inBossFight) {
-      const outcome = this.bossDirector.onPlayerShout();
+      const outcome = this.bossDirector.onPlayerShout(this.playerX, this.playerY);
+      this.toutsRepelled += outcome.repelled ?? 0;
       ringTargetRadius = 190;
       msg = outcome.label
         ? `${tuning.shout.label}（${outcome.label}）`
         : tuning.shout.label;
     } else {
+      const repelled = this.spawner.repelTouts(this.playerX, this.playerY);
+      this.toutsRepelled += repelled;
       const affected = this.spawner.applyShoutSlow(this.playerX, this.playerY);
       msg =
-        affected > 0
+        repelled > 0
+          ? `不用！（赶开 ${repelled} 个）`
+          : affected > 0
           ? `${tuning.shout.label} (减速×${affected})`
           : tuning.shout.label;
     }
@@ -2130,6 +2207,21 @@ export class GameScene extends Phaser.Scene {
         continue;
       }
 
+      if (bike.config.id === 'tout') {
+        const beh = bike.config.behavior as ToutBikeBehavior;
+        if (
+          bike.state === 'driving' &&
+          this.toutGraceTimer <= 0 &&
+          this.blockedTimer <= 0 &&
+          Math.hypot(bike.x - this.playerX, bike.y - this.playerY) < beh.touchDistPx
+        ) {
+          this.toutGraceTimer = beh.blockSec + beh.graceSec;
+          this.blockPlayer(beh.blockSec);
+          bike.parkTimer = beh.blockSec;
+        }
+        continue;
+      }
+
       const bikeBox = this.spawner.getHitbox(bike);
 
       if (Phaser.Geom.Intersects.RectangleToRectangle(playerBox, bikeBox)) {
@@ -2171,6 +2263,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onPlayerHitByBoss(hit: BossHitResult): void {
+    if (hit.blockSec) {
+      this.blockPlayer(hit.blockSec);
+      return;
+    }
     const isDeliveryBoss = this.route.boss.id === 'knight_boss';
     this.applyPlayerDamage(hit.hitX, hit.hitY, () => {
       this.bossDirector.notifyHeartLost(hit.phaseIndex);
@@ -2809,6 +2905,8 @@ export class GameScene extends Phaser.Scene {
       reachedSegment: this.reachedSegmentId,
       firstHitSegment: this.firstHitSegment,
       ...bossStats,
+      toutsRepelled: this.toutsRepelled,
+      timesBlocked: this.timesBlocked,
       deliveryHitsTaken: this.deliveryHitsTaken,
       date: this.runContext.date,
       startedDate: this.runStartedDate,
