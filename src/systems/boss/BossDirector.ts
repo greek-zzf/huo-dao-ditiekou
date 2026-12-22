@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import type {
   BikeConfig,
   BossAimedDashMoveConfig,
+  BossCloseInMoveConfig,
   BossDominoMoveConfig,
+  BossEncircleMoveConfig,
   BossDropBehindConfig,
   BossDropMoveConfig,
   BossFormationMoveConfig,
@@ -25,6 +27,7 @@ import {
 } from './fairness';
 import { AimedDashMove } from './moves/aimed_dash';
 import { DominoMove } from './moves/domino';
+import { CloseInMove, EncircleMove } from './moves/tout_moves';
 import { DropMove, planDropWaveTargets } from './moves/drop';
 import { FormationMove } from './moves/formation';
 import { SweepMove } from './moves/sweep';
@@ -86,6 +89,7 @@ export class BossDirector {
   private aimedDashSpawnedCount = 0;
   private aimedDashLaunchTimerSec = 0;
   private dominoSpawnedCount = 0;
+  private toutSpawnedCount = 0;
   private phaseElapsedSec = 0;
   private lastGapEscape = false;
 
@@ -138,8 +142,10 @@ export class BossDirector {
     let total = 0;
     for (const phase of cfg.phases) {
       for (const mv of phase.moves) {
-        if (mv.type === 'sweep' || mv.type === 'aimed_dash' || mv.type === 'domino') {
+        if (mv.type === 'sweep' || mv.type === 'aimed_dash' || mv.type === 'domino' || mv.type === 'encircle') {
           total += mv.count;
+        } else if (mv.type === 'close_in') {
+          total += 1;
         } else if (mv.type === 'drop') {
           total += mv.waves;
         } else if (mv.type === 'formation') {
@@ -299,7 +305,14 @@ export class BossDirector {
     }
   }
 
-  public onPlayerShout(): BossShoutReactionOutcome {
+  /** Lets a ring move hold the player's hit-box centre inside it. */
+  public constrainPlayer(x: number, y: number): { x: number; y: number } {
+    let out = { x, y };
+    for (const m of this.activeMoves) out = m.constrainPlayer?.(out.x, out.y) ?? out;
+    return out;
+  }
+
+  public onPlayerShout(playerX: number, playerY: number): BossShoutReactionOutcome {
     if (!this.isFightActive()) {
       return { triggered: false, label: '', affectedCount: 0 };
     }
@@ -315,6 +328,8 @@ export class BossDirector {
       bossBike: this.bossBike,
       reaction: this.bossConfig.shoutReaction,
       arena: this.world.bossParking,
+      playerX,
+      playerY,
     });
   }
 
@@ -400,6 +415,7 @@ export class BossDirector {
     this.aimedDashSpawnedCount = 0;
     this.aimedDashLaunchTimerSec = 0;
     this.dominoSpawnedCount = 0;
+    this.toutSpawnedCount = 0;
     this.currentGapSec = 0;
 
     if (!this.segment || !this.bossBike) return;
@@ -415,7 +431,7 @@ export class BossDirector {
     }
 
     const firstMoveType = phase.moves[0]?.type;
-    const isSquadMove = firstMoveType === 'formation' || firstMoveType === 'aimed_dash';
+    const isSquadMove = ['formation', 'aimed_dash', 'close_in', 'encircle'].includes(firstMoveType ?? '');
     this.bossBike.visualRoot.setVisible(!isSquadMove);
     this.bossBike.countdownTag?.setVisible(!isSquadMove);
     this.callbacks.onSquadVisibilityChange?.(isSquadMove);
@@ -537,6 +553,8 @@ export class BossDirector {
       this.tickAimedDashScheduler(moveEntry, dtSec, ctx);
     } else if (moveEntry.type === 'domino') {
       this.tickDominoScheduler(moveEntry, ctx);
+    } else if (moveEntry.type === 'close_in' || moveEntry.type === 'encircle') {
+      this.tickToutScheduler(moveEntry, ctx);
     }
 
     // Keep Boss visibly perched at the far arena edge during non-body phases (e.g. drop rain)
@@ -635,6 +653,10 @@ export class BossDirector {
       entryDone =
         this.dominoSpawnedCount >= moveEntry.count &&
         this.activeMoves.length === 0;
+    } else if (moveEntry.type === 'close_in' || moveEntry.type === 'encircle') {
+      entryDone =
+        this.toutSpawnedCount >= (moveEntry.type === 'encircle' ? moveEntry.count : 1) &&
+        this.activeMoves.length === 0;
     }
 
     const raceStillOn =
@@ -696,6 +718,8 @@ export class BossDirector {
       this.aimedDashLaunchTimerSec = entry.launchIntervalSec;
     } else if (entry.type === 'domino') {
       this.tickDominoScheduler(entry, ctx);
+    } else if (entry.type === 'close_in' || entry.type === 'encircle') {
+      this.tickToutScheduler(entry, ctx);
     }
   }
 
@@ -776,6 +800,41 @@ export class BossDirector {
     });
     this.activeMoves.push(move);
     this.lastSweepTracker = { move, nextSpawned: false };
+  }
+
+  private tickToutScheduler(
+    entry: BossCloseInMoveConfig | BossEncircleMoveConfig,
+    ctx: BossMoveContext,
+  ): void {
+    const total = entry.type === 'encircle' ? entry.count : 1;
+    if (this.toutSpawnedCount >= total || this.activeMoves.length > 0) return;
+    const moveId = this.nextMoveId++;
+    this.toutSpawnedCount += 1;
+    const base = {
+      id: moveId,
+      phaseIndex: this.currentPhaseIndex,
+      telegraphSec: entry.telegraphSec,
+      blockSec: entry.blockSec,
+      label: `阶段${this.currentPhaseIndex + 1}-${entry.type}${this.toutSpawnedCount}`,
+    };
+    const move =
+      entry.type === 'close_in'
+        ? new CloseInMove(ctx, { ...base, durationSec: entry.durationSec, speed: entry.speed })
+        : new EncircleMove(ctx, {
+            ...entry,
+            ...base,
+            roundInPhase: this.toutSpawnedCount,
+            totalInPhase: total,
+          });
+    this.logicalMoves.set(moveId, {
+      id: moveId,
+      phaseIndex: this.currentPhaseIndex,
+      hitPlayer: false,
+      sweepDone: false,
+      linkedDropIds: new Set<number>(),
+      resolved: false,
+    });
+    this.activeMoves.push(move);
   }
 
   private tickDominoScheduler(entry: BossDominoMoveConfig, ctx: BossMoveContext): void {

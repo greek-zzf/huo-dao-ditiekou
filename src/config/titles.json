@@ -8,7 +8,9 @@
       "subtitle": "0 撞击飞速打卡，连外卖小哥都看不清你尾灯",
       "priority": 100,
       "condition": "zero_hit_fast",
-      "allowedEndings": ["on_time"]
+      "allowedEndings": [
+        "on_time"
+      ]
     },
     {
       "id": "fasting",
@@ -16,7 +18,12 @@
       "subtitle": "一路上啥都没吃啥都没捡，全靠早八怨气硬扛",
       "priority": 92,
       "condition": "no_items_on_time",
-      "allowedEndings": ["on_time"]
+      "allowedEndings": [
+        "on_time"
+      ],
+      "excludeRouteIds": [
+        "beizhan"
+      ]
     },
     {
       "id": "changfen_life",
@@ -24,7 +31,12 @@
       "subtitle": "一局干了 3 份以上肠粉，与其说上班不如说觅食",
       "priority": 88,
       "condition": "changfen_3_plus",
-      "allowedEndings": ["on_time"]
+      "allowedEndings": [
+        "on_time"
+      ],
+      "excludeRouteIds": [
+        "beizhan"
+      ]
     },
     {
       "id": "rain_hero",
@@ -32,7 +44,12 @@
       "subtitle": "突降暴雨都没挡住你打卡，公司应该发把伞",
       "priority": 85,
       "condition": "rainstorm_on_time",
-      "allowedEndings": ["on_time"]
+      "allowedEndings": [
+        "on_time"
+      ],
+      "excludeRouteIds": [
+        "beizhan"
+      ]
     },
     {
       "id": "dancer",
@@ -40,7 +57,9 @@
       "subtitle": "和电鸡贴身擦肩 12 次以上，步法堪比街舞决赛",
       "priority": 80,
       "condition": "near_miss_12_plus",
-      "allowedEndings": ["on_time"]
+      "allowedEndings": [
+        "on_time"
+      ]
     },
     {
       "id": "no_drop_hit",
@@ -48,8 +67,12 @@
       "subtitle": "电鸡之王掉货雨阶段 0 次被砸，头顶长了雷达",
       "priority": 78,
       "condition": "boss_phase2_zero_hit",
-      "allowedEndings": ["on_time"],
-      "routeIds": ["huaqiangbei"]
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "huaqiangbei"
+      ]
     },
     {
       "id": "kjy_ontime_100",
@@ -57,8 +80,12 @@
       "subtitle": "外卖骑士团的 5 次点名冲刺全躲开，比算法算得还准",
       "priority": 82,
       "condition": "boss_phase3_all_dodged",
-      "allowedEndings": ["on_time"],
-      "routeIds": ["kejiyuan"]
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_no_takeout",
@@ -66,8 +93,12 @@
       "subtitle": "整局没被任何外卖车撞到，今天午饭决定下楼吃",
       "priority": 79,
       "condition": "no_delivery_hit",
-      "allowedEndings": ["on_time"],
-      "routeIds": ["kejiyuan"]
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "kjy_workstation_guardian",
@@ -75,8 +106,12 @@
       "subtitle": "顶着满街倒计时准时冲进科技园站，工位保住了",
       "priority": 40,
       "condition": "route_on_time",
-      "allowedEndings": ["on_time"],
-      "routeIds": ["kejiyuan"]
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "kejiyuan"
+      ]
     },
     {
       "id": "lz_last_gap",
@@ -123,8 +158,12 @@
       "subtitle": "都看见闸机了，偏偏被电鸡之王送回医院",
       "priority": 76,
       "condition": "boss_ko",
-      "allowedEndings": ["sick_leave"],
-      "routeIds": ["huaqiangbei"]
+      "allowedEndings": [
+        "sick_leave"
+      ],
+      "routeIds": [
+        "huaqiangbei"
+      ]
     },
     {
       "id": "last_minute",
@@ -132,7 +171,12 @@
       "subtitle": "离 9:00 不到 1 分钟压哨打卡，心脏和全勤奖都抖了一下",
       "priority": 72,
       "condition": "last_minute_on_time",
-      "allowedEndings": ["on_time"]
+      "allowedEndings": [
+        "on_time"
+      ],
+      "excludeRouteIds": [
+        "beizhan"
+      ]
     },
     {
       "id": "loud_voice",
@@ -140,7 +184,9 @@
       "subtitle": "一路喊了超过 10 嗓子，嗓子哑了但路让开了",
       "priority": 68,
       "condition": "shout_over_10",
-      "allowedEndings": ["on_time"]
+      "allowedEndings": [
+        "on_time"
+      ]
     },
     {
       "id": "helmet_wisdom",
@@ -148,7 +194,9 @@
       "subtitle": "用头盔硬吃一撞毫发无伤，防御力拉满",
       "priority": 64,
       "condition": "helmet_blocked",
-      "allowedEndings": ["on_time"]
+      "allowedEndings": [
+        "on_time"
+      ]
     },
     {
       "id": "checkpoint_witness",
@@ -156,7 +204,9 @@
       "subtitle": "亲眼目睹前方查车名场面，全场一秒切倒车档",
       "priority": 60,
       "condition": "saw_checkpoint",
-      "allowedEndings": ["on_time"]
+      "allowedEndings": [
+        "on_time"
+      ]
     },
     {
       "id": "seg1_hit",
@@ -164,7 +214,10 @@
       "subtitle": "还没走出城中村就被拐角电鸡教育了一顿",
       "priority": 55,
       "condition": "first_hit_seg1",
-      "allowedEndings": ["sick_leave", "late"]
+      "allowedEndings": [
+        "sick_leave",
+        "late"
+      ]
     },
     {
       "id": "sick_leave",
@@ -172,7 +225,12 @@
       "subtitle": "集齐 3 次卡通撞飞，今日打卡改为请病假",
       "priority": 30,
       "condition": "ending_sick_leave",
-      "allowedEndings": ["sick_leave"]
+      "allowedEndings": [
+        "sick_leave"
+      ],
+      "excludeRouteIds": [
+        "beizhan"
+      ]
     },
     {
       "id": "late",
@@ -180,7 +238,12 @@
       "subtitle": "9:00 铃响时你还在路上，这个月白干了",
       "priority": 20,
       "condition": "ending_late",
-      "allowedEndings": ["late"]
+      "allowedEndings": [
+        "late"
+      ],
+      "excludeRouteIds": [
+        "beizhan"
+      ]
     },
     {
       "id": "survivor",
@@ -188,59 +251,202 @@
       "subtitle": "没啥花哨的，平安走进地铁口就是胜利",
       "priority": 10,
       "condition": "fallback",
-      "allowedEndings": ["on_time"]
+      "allowedEndings": [
+        "on_time"
+      ],
+      "excludeRouteIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_refuse3",
+      "title": "三拒拉客",
+      "subtitle": "三次“不用！”，喊得比报站还标准",
+      "priority": 83,
+      "condition": "touts_repelled_3",
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_unblocked",
+      "title": "一路没被拦",
+      "subtitle": "拖着箱子穿过北站广场，没人拦得住你",
+      "priority": 81,
+      "condition": "never_blocked",
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_ontime",
+      "title": "赶上高铁",
+      "subtitle": "箱子和人一起冲进了进站口",
+      "priority": 40,
+      "condition": "route_on_time",
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_sick",
+      "title": "这趟不走了",
+      "subtitle": "箱子还在路上打转，你先躺下了",
+      "priority": 32,
+      "condition": "ending_sick_leave",
+      "allowedEndings": [
+        "sick_leave"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_late",
+      "title": "改签专业户",
+      "subtitle": "下一班只剩站票，箱子正好当座位",
+      "priority": 32,
+      "condition": "ending_late",
+      "allowedEndings": [
+        "late"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
     }
   ],
   "roasts": [
     {
       "id": "roast_win_nearmiss_colleagues",
       "text": "今天你和 {擦肩次数} 辆电鸡擦肩而过，比这个月和同事说的话还多。",
-      "when": { "endings": ["on_time"], "minNearMiss": 10 }
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "minNearMiss": 10,
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
     },
     {
       "id": "roast_win_early_delivery",
       "text": "提前 {分钟} 分钟打卡，今天的你比外卖还快。",
-      "when": { "endings": ["on_time"], "minMinutesEarly": 1 }
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "minMinutesEarly": 1,
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
     },
     {
       "id": "roast_win_zero_hit",
       "text": "0 次被撞、{擦肩次数} 次险过，建议深南大道给你发个荣誉走位证。",
-      "when": { "endings": ["on_time"], "maxHits": 0 }
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "maxHits": 0
+      }
     },
     {
       "id": "roast_win_hits_hard",
       "text": "一路被撞 {被撞次数} 次还准时打卡，这全勤奖拿得比命还硬。",
-      "when": { "endings": ["on_time"], "minHits": 1 }
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "minHits": 1,
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
     },
     {
       "id": "roast_win_last_minute",
       "text": "离 9:00 只剩 {剩余秒数} 秒压哨进站，连闸机都为你松了一口气。",
-      "when": { "endings": ["on_time"], "maxMinutesEarly": 1 }
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "maxMinutesEarly": 1,
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
     },
     {
       "id": "roast_win_changfen",
       "text": "这趟早高峰干了 {肠粉数} 份肠粉，打卡成功一半靠腿，一半靠米浆。",
-      "when": { "endings": ["on_time"], "minChangfen": 1 }
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "minChangfen": 1,
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
     },
     {
       "id": "roast_win_loud",
       "text": "一路喊了 {喊话次数} 声“看路啊”，喇叭听了都想给你让半条道。",
-      "when": { "endings": ["on_time"], "minShout": 5 }
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "minShout": 5
+      }
     },
     {
       "id": "roast_win_no_items",
       "text": "空腹走完 {用时} 秒早高峰还准时打卡，打工人真是铁打的。",
-      "when": { "endings": ["on_time"], "maxItems": 0 }
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "maxItems": 0,
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
     },
     {
       "id": "roast_win_base",
       "text": "用了 {用时} 秒平安走进地铁口，今天的工资保住了。",
-      "when": { "endings": ["on_time"] }
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
     },
     {
       "id": "roast_sick_warmup",
       "text": "在深圳通勤，被撞 {被撞次数} 次只能算热身。",
-      "when": { "endings": ["sick_leave"], "minHits": 3 }
+      "when": {
+        "endings": [
+          "sick_leave"
+        ],
+        "minHits": 3,
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
     },
     {
       "id": "roast_lz_win_sea",
@@ -281,42 +487,156 @@
     {
       "id": "roast_sick_segment",
       "text": "倒在第 {段号} 段·{到达路段}，老板问怎么请假，你说被冰箱电鸡逼停了。",
-      "when": { "endings": ["sick_leave"], "routeIds": ["huaqiangbei"] }
+      "when": {
+        "endings": [
+          "sick_leave"
+        ],
+        "routeIds": [
+          "huaqiangbei"
+        ]
+      }
     },
     {
       "id": "roast_sick_nearmiss",
       "text": "都躲过 {擦肩次数} 辆电鸡了，还是在第 {段号} 段·{到达路段}交代了。",
-      "when": { "endings": ["sick_leave"], "minNearMiss": 10 }
+      "when": {
+        "endings": [
+          "sick_leave"
+        ],
+        "minNearMiss": 10
+      }
     },
     {
       "id": "roast_sick_fast_ko",
       "text": "才坚持 {用时} 秒就被撞满 {被撞次数} 次，今天还是点份肠粉躺平吧。",
-      "when": { "endings": ["sick_leave"], "maxElapsedSec": 35 }
+      "when": {
+        "endings": [
+          "sick_leave"
+        ],
+        "maxElapsedSec": 35
+      }
     },
     {
       "id": "roast_sick_base",
       "text": "被撞 {被撞次数} 次原地冒星星，今日份病假条已自动生成。",
-      "when": { "endings": ["sick_leave"] }
+      "when": {
+        "endings": [
+          "sick_leave"
+        ],
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
     },
     {
       "id": "roast_late_close",
       "text": "离地铁口只差一段路，全勤奖说它等不了。",
-      "when": { "endings": ["late"] }
+      "when": {
+        "endings": [
+          "late"
+        ],
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
     },
     {
       "id": "roast_late_segment",
       "text": "9:00 准点响起，第 {段号} 段·{到达路段}成了你全勤奖的终点。",
-      "when": { "endings": ["late"] }
+      "when": {
+        "endings": [
+          "late"
+        ],
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
     },
     {
       "id": "roast_late_hits",
       "text": "路上被撞 {被撞次数} 次耽误了行程，晚到一分钟，扣钱一整天。",
-      "when": { "endings": ["late"], "minHits": 1 }
+      "when": {
+        "endings": [
+          "late"
+        ],
+        "minHits": 1,
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
     },
     {
       "id": "roast_late_nearmiss",
       "text": "躲了 {擦肩次数} 辆电鸡还是没跑赢 9:00，建议明天早出门 5 分钟。",
-      "when": { "endings": ["late"], "minNearMiss": 10 }
+      "when": {
+        "endings": [
+          "late"
+        ],
+        "minNearMiss": 10,
+        "excludeRouteIds": [
+          "beizhan"
+        ]
+      }
+    },
+    {
+      "id": "roast_bz_1",
+      "text": "拖着箱子跑了 {用时} 秒赶上高铁，轮子的保修期今天正式结束。",
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "routeIds": [
+          "beizhan"
+        ]
+      }
+    },
+    {
+      "id": "roast_bz_2",
+      "text": "你和 {擦肩次数} 辆电鸡擦肩而过，箱子替你擦了更多。",
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "routeIds": [
+          "beizhan"
+        ]
+      }
+    },
+    {
+      "id": "roast_bz_3",
+      "text": "倒在{到达路段}，车票还能退，面子退不了。",
+      "when": {
+        "endings": [
+          "sick_leave"
+        ],
+        "routeIds": [
+          "beizhan"
+        ]
+      }
+    },
+    {
+      "id": "roast_bz_4",
+      "text": "被撞 {被撞次数} 次，行李箱自己滚进了站。",
+      "when": {
+        "endings": [
+          "sick_leave"
+        ],
+        "routeIds": [
+          "beizhan"
+        ]
+      }
+    },
+    {
+      "id": "roast_bz_5",
+      "text": "9:10 了，你还在{到达路段}。广播里喊的那个名字，好像是你。",
+      "when": {
+        "endings": [
+          "late"
+        ],
+        "routeIds": [
+          "beizhan"
+        ]
+      }
     }
   ]
 }

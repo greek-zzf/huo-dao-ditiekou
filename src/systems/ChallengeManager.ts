@@ -143,17 +143,18 @@ export function clearChallengeParamsFromUrl(): void {
 export function formatChallengeMessage(info: ChallengeInfo): string {
   const route = getRouteById(info.routeId);
   const clock = getRouteClockBounds(route, tuning.clock);
+  const goal = route.endpointName ?? '地铁口';
   const prefix = `【${info.date} · ${route.name}】`;
   if (info.ending === 'on_time') {
     if (info.hitsTaken === 0) {
-      return `${prefix}朋友 0 撞击、${info.elapsedRealSec.toFixed(1)} 秒冲进地铁口（擦肩 ${info.nearMissCount} 次），能比他更稳吗？`;
+      return `${prefix}朋友 0 撞击、${info.elapsedRealSec.toFixed(1)} 秒冲进${goal}（擦肩 ${info.nearMissCount} 次），能比他更稳吗？`;
     }
-    return `${prefix}朋友被撞 ${info.hitsTaken} 次才到地铁口（${info.elapsedRealSec.toFixed(1)} 秒），你能做得更好吗？`;
+    return `${prefix}朋友被撞 ${info.hitsTaken} 次才到${goal}（${info.elapsedRealSec.toFixed(1)} 秒），你能做得更好吗？`;
   }
   if (info.ending === 'sick_leave') {
     return `${prefix}朋友被撞 ${info.hitsTaken} 次${getRouteEndingMeta(route, 'sick_leave').title}（坚持 ${info.elapsedRealSec.toFixed(1)} 秒），你能活着走到吗？`;
   }
-  return `${prefix}朋友 ${clock.endLabel} 还没走到地铁口，${getRouteEndingMeta(route, 'late').title}，你能准时打卡吗？`;
+  return `${prefix}朋友 ${clock.endLabel} 还没走到${goal}，${getRouteEndingMeta(route, 'late').title}，你能准时到吗？`;
 }
 
 export async function copyTextWithFallback(text: string): Promise<boolean> {

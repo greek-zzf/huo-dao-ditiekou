@@ -453,6 +453,239 @@
       ]
     },
     {
+      "id": "bz_boss_1",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "靓仔去哪？上车就走！",
+      "bikeIds": [
+        "tout_boss"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_boss_2",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "高铁站打车贵，坐我的！",
+      "bikeIds": [
+        "tout_boss"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_boss_3",
+      "location": "boss_line",
+      "segment": 5,
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "最后一位，马上走！",
+      "bikeIds": [
+        "tout_boss"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_p1",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "行李箱的轮子比我还先放弃。",
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_p2",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "票上写着提前 15 分钟，我写着尽力。",
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_p3",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "我是去坐高铁的，不是来练负重的。",
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_p4",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "身份证在兜里，在兜里，在兜里吧？",
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_p5",
+      "location": "player_monologue",
+      "segment": "all",
+      "trigger": "periodic",
+      "tone": "本地梗自嘲",
+      "text": "妈说带两瓶酱油，我信了。",
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_r1",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "不坐也行，下次记得找我。",
+      "bikeIds": [
+        "tout"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_r2",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "行行行，你自己走。",
+      "bikeIds": [
+        "tout"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_r3",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "箱子我帮你扛，人自己跑！",
+      "bikeIds": [
+        "tout"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_r4",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "就差一位，马上走！",
+      "bikeIds": [
+        "tout"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_r5",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "看着点箱子！",
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "wrong_way",
+        "red_light",
+        "delivery",
+        "passenger",
+        "raincoat"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_r6",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "赶车啊？我也赶！",
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "wrong_way",
+        "red_light",
+        "delivery",
+        "passenger",
+        "raincoat"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_r7",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "进站口在前面，别停！",
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "wrong_way",
+        "red_light",
+        "delivery",
+        "passenger",
+        "raincoat"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
+      "id": "bz_r8",
+      "location": "rider_line",
+      "segment": "all",
+      "trigger": "hit_or_pass",
+      "tone": "本地梗自嘲",
+      "text": "这箱子比我车还宽！",
+      "bikeIds": [
+        "normal",
+        "sidewalk",
+        "wrong_way",
+        "red_light",
+        "delivery",
+        "passenger",
+        "raincoat"
+      ],
+      "routeIds": [
+        "beizhan"
+      ]
+    },
+    {
       "id": "delivery_system_90s",
       "location": "delivery_rider_line",
       "segment": "all",

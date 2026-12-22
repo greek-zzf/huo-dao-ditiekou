@@ -212,7 +212,7 @@ export async function generateShareCardDataUrl(
     shareConfig.authorName,
     shareConfig.cardFooterTip,
     getSafetyFooter(),
-    '通勤报告打卡时间倒下时间往期连续天本局获得称号准时提前分钟压哨第段被撞次数擦肩而过次扫码来挑战看你能活到第几段作者0123456789:-/·',
+    '到达赶上高铁压哨通勤报告打卡时间倒下时间往期连续天本局获得称号准时提前分钟压哨第段被撞次数擦肩而过次扫码来挑战看你能活到第几段作者0123456789:-/·',
   ].join('');
   await waitForGameFont(sampleText, 2500);
 
@@ -256,7 +256,11 @@ export async function generateShareCardDataUrl(
   ctx.textBaseline = 'middle';
   ctx.fillText(`《${linesConfig.ui.gameTitle}》通勤报告`, 299, 107);
 
-  const clockPrefix = result.ending === 'on_time' ? '打卡时间' : '倒下时间';
+  const clockPrefix = result.ending === 'on_time'
+      ? getRouteById(result.routeId).endpointName
+        ? '到达时间'
+        : '打卡时间'
+      : '倒下时间';
   const clockLabel = `${clockPrefix} ${formatClockHHMM(result.finalGameSeconds)}`;
   ctx.fillStyle = '#fffdf7';
   ctx.strokeStyle = '#111827';
@@ -364,8 +368,8 @@ export async function generateShareCardDataUrl(
       ? {
           x: 84,
           w: firstW,
-          label: '准时打卡',
-          lines: minutesEarly > 0 ? [`提前 ${minutesEarly} 分钟`] : ['压哨打卡'],
+          label: getRouteEndingMeta(getRouteById(result.routeId), 'on_time').title,
+          lines: minutesEarly > 0 ? [`提前 ${minutesEarly} 分钟`] : [getRouteById(result.routeId).endpointName ? '压哨到达' : '压哨打卡'],
           color: '#0f766e',
           bg: '#f0fdfa',
           fontSize: minutesEarly > 0 ? 46 : 48,

@@ -1,4 +1,20 @@
 {
+  "bg_bz_2_busstop": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_bz_3_plaza": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_bz_4_dropoff": {
+    "w": 1280,
+    "h": 720
+  },
+  "bg_bz_5_gate": {
+    "w": 1280,
+    "h": 720
+  },
   "bg_kjy_1_apartment": {
     "w": 1280,
     "h": 720
@@ -119,6 +135,10 @@
     "w": 70,
     "h": 86
   },
+  "bike_tout": {
+    "w": 66,
+    "h": 86
+  },
   "bike_wrong_way": {
     "w": 71,
     "h": 86
@@ -202,6 +222,10 @@
   "prop_lamp_post": {
     "w": 33,
     "h": 180
+  },
+  "prop_luggage": {
+    "w": 27,
+    "h": 44
   },
   "prop_street_tree": {
     "w": 117,

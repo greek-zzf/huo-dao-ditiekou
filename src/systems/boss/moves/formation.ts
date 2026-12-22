@@ -107,6 +107,11 @@ export function createKnightVisual(
     color: urgent ? '#fef08a' : '#f3e8ff',
   }).setOrigin(0.5);
   container.add([countdownBg, countdownText]);
+  if (cfg.id !== 'knight_boss') {
+    // Only the delivery squad carries order countdowns
+    countdownBg.setVisible(false);
+    countdownText.setVisible(false);
+  }
 
   const setCountdown = (sec: number, isUrgent: boolean) => {
     countdownBg.setFillStyle(isUrgent ? 0xdc2626 : 0x581c87, 0.96);

@@ -324,5 +324,55 @@
     "sfx": "sfx_horn_boss",
     "firstSegment": 5,
     "spawnIntervalMs": 0
+  },
+  {
+    "id": "tout",
+    "name": "揽客电鸡",
+    "speed": 120,
+    "width": 72,
+    "height": 86,
+    "hitboxScale": [
+      0.84,
+      0.52
+    ],
+    "hitboxBottomAligned": true,
+    "color": "#f97316",
+    "accentColor": "#ffedd5",
+    "warning": "yellow_ring",
+    "sprite": "bike_tout",
+    "fallbackSprite": "bike_normal",
+    "sfx": "sfx_horn_passenger",
+    "firstSegment": 3,
+    "spawnIntervalMs": 1500,
+    "behavior": {
+      "touchDistPx": 46,
+      "blockSec": 1.0,
+      "graceSec": 1.8,
+      "followSec": 7,
+      "maxAtOnce": 3,
+      "shoutRadius": 200,
+      "tagText": "靓仔去哪？"
+    }
+  },
+  {
+    "id": "tout_boss",
+    "name": "Boss：拉客大队",
+    "isBoss": true,
+    "speed": 700,
+    "width": 72,
+    "height": 86,
+    "hitboxScale": [
+      0.84,
+      0.52
+    ],
+    "hitboxBottomAligned": true,
+    "color": "#ea580c",
+    "accentColor": "#ffedd5",
+    "warning": "dash_line",
+    "sprite": "bike_tout",
+    "fallbackSprite": "bike_normal",
+    "sfx": "sfx_horn_boss",
+    "firstSegment": 5,
+    "spawnIntervalMs": 0
   }
 ]
