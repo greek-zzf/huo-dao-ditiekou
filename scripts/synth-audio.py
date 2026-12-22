@@ -818,6 +818,64 @@ def synth_stamp() -> np.ndarray:
     out = svf_lowpass(buf, 4000.0, q=0.75)
     return light_reverb(soft_clip(out * 1.2, drive=1.5), mix=0.12)
 
+# 22. sfx_domino: a row of parked e-bikes clattering down one after another, ~1.7s
+def synth_domino() -> np.ndarray:
+    buf = np.zeros(int(1.85 * SR), dtype=np.float64)
+    rng = np.random.default_rng(2222)
+    for i in range(16):
+        start = max(0.0, 0.09 * i + rng.uniform(-0.008, 0.008))
+        n = int(0.16 * SR)
+        t = np.linspace(0.0, 0.16, n, endpoint=False)
+        base = rng.uniform(190.0, 250.0)
+        thud = np.sin(phase_from_freq(np.geomspace(base, base * 0.5, n))) * np.exp(-30.0 * t)
+        rattle = svf_bandpass(rng.normal(0.0, 1.0, n), rng.uniform(1100.0, 2100.0), q=2.4) * np.exp(-38.0 * t)
+        ring = np.sin(2.0 * np.pi * rng.uniform(1500.0, 2600.0) * t) * np.exp(-46.0 * t)
+        gain = 0.75 + 0.25 * (i / 15.0)
+        place(buf, thud, start, 0.70 * gain)
+        place(buf, rattle, start, 0.55 * gain)
+        place(buf, ring, start + 0.006, 0.12 * gain)
+    # Last bike settles
+    n_end = int(0.3 * SR)
+    t_end = np.linspace(0.0, 0.3, n_end, endpoint=False)
+    place(buf, svf_bandpass(rng.normal(0.0, 1.0, n_end), 700.0, q=1.4) * np.exp(-16.0 * t_end), 1.46, 0.45)
+    return light_reverb(soft_clip(buf * 1.1, drive=1.4), mix=0.12)
+
+
+# 23. sfx_kickstand: metal kickstand "ka-chak", ~0.22s
+def synth_kickstand() -> np.ndarray:
+    buf = np.zeros(int(0.24 * SR), dtype=np.float64)
+    rng = np.random.default_rng(2323)
+    for start, f0, gain in [(0.0, 1250.0, 0.6), (0.075, 880.0, 1.0)]:
+        n = int(0.09 * SR)
+        t = np.linspace(0.0, 0.09, n, endpoint=False)
+        click = svf_bandpass(rng.normal(0.0, 1.0, n), f0, q=2.2) * np.exp(-60.0 * t)
+        tone = sum(a * np.sin(2.0 * np.pi * f0 * m * t) for m, a in [(1.0, 0.5), (1.83, 0.22)]) * np.exp(-55.0 * t)
+        body = np.sin(phase_from_freq(np.geomspace(300.0, 170.0, n))) * np.exp(-40.0 * t)
+        place(buf, click, start, 0.8 * gain)
+        place(buf, tone, start, 0.35 * gain)
+        place(buf, body, start, 0.5 * gain)
+    return light_reverb(soft_clip(buf, drive=1.3), mix=0.10)
+
+
+# 24. sfx_splash: wheels through a puddle, ~0.45s
+def synth_splash() -> np.ndarray:
+    n = int(0.48 * SR)
+    t = np.linspace(0.0, 0.48, n, endpoint=False)
+    rng = np.random.default_rng(2424)
+    noise = rng.normal(0.0, 1.0, n)
+    sweep = np.geomspace(2600.0, 700.0, n)
+    wash = svf_bandpass(noise, sweep, q=0.9) * np.minimum(1.0, t / 0.02) * np.exp(-8.5 * t)
+    buf = wash * 0.9
+    for _ in range(11):
+        s = rng.uniform(0.05, 0.34)
+        m = int(0.045 * SR)
+        tm = np.linspace(0.0, 0.045, m, endpoint=False)
+        f = rng.uniform(700.0, 1500.0)
+        drop = np.sin(phase_from_freq(np.geomspace(f, f * 1.7, m))) * np.exp(-70.0 * tm)
+        place(buf, drop, s, rng.uniform(0.12, 0.28))
+    return light_reverb(soft_clip(buf, drive=1.2), mix=0.12)
+
+
 SYNTHS = {
     "sfx_horn_normal": synth_horn_normal,
     "sfx_horn_sidewalk": synth_horn_sidewalk,
@@ -840,6 +898,9 @@ SYNTHS = {
     "sfx_bike_dj": synth_bike_dj,
     "sfx_rain_loop": synth_rain_loop,
     "sfx_stamp": synth_stamp,
+    "sfx_domino": synth_domino,
+    "sfx_kickstand": synth_kickstand,
+    "sfx_splash": synth_splash,
 }
 
 

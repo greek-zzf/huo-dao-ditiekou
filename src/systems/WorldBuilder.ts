@@ -3,6 +3,7 @@ import type {
   ItemKind,
   LaneInfo,
   ObstacleKind,
+  ObstacleSpec,
   PickupEntity,
   SegmentConfig,
   SegmentRuntime,
@@ -12,6 +13,8 @@ import type {
 import { depthFromFootY, hexToNumber } from '../types';
 import { hasTexture, playSfx } from './AssetManager';
 import { getSignText, linesConfig } from './LineManager';
+import { BossParkingArena } from './parking/BossParkingArena';
+import { ParkingSea } from './parking/ParkingSea';
 import { addText } from './TextStyle';
 import { Rng } from './SeededRandom';
 
@@ -78,6 +81,11 @@ export class WorldBuilder {
   public bossTriggerX = 0;
   public bossArenaLeftX = 0;
   public bossArenaRightX = 0;
+
+  /** Moving-gap parking rows (第 4 段 电鸡停车海), if this route has them. */
+  public parkingSea?: ParkingSea;
+  /** Parked-bike Boss arena, if this route has one. */
+  public bossParking?: BossParkingArena;
 
   private bossGateBarrier?: Phaser.GameObjects.Container;
   private bossGateBarRect?: Phaser.GameObjects.Rectangle;
@@ -183,9 +191,10 @@ export class WorldBuilder {
     const worldH = this.tuning.world.height;
 
     for (const seg of this.segments) {
-      if (hasTexture(this.scene, seg.bgSprite)) {
+      const bgKey = this.resolveBgKey(seg);
+      if (bgKey) {
         this.scene.add
-          .tileSprite(seg.startX, 0, seg.width, worldH, seg.bgSprite)
+          .tileSprite(seg.startX, 0, seg.width, worldH, bgKey)
           .setOrigin(0, 0)
           .setDepth(0);
       } else {
@@ -206,6 +215,14 @@ export class WorldBuilder {
       this.populateSegmentObstacles(seg);
       this.populateSegmentPickups(seg);
     }
+  }
+
+  private resolveBgKey(seg: SegmentConfig): string | null {
+    if (hasTexture(this.scene, seg.bgSprite)) return seg.bgSprite;
+    if (seg.bgFallbackSprite && hasTexture(this.scene, seg.bgFallbackSprite)) {
+      return seg.bgFallbackSprite;
+    }
+    return null;
   }
 
   private drawSegmentGreybox(seg: SegmentRuntime, worldH: number): void {
@@ -616,8 +633,9 @@ export class WorldBuilder {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    if (hasTexture(this.scene, seg.bgSprite)) {
-      const source = this.scene.textures.get(seg.bgSprite).getSourceImage() as
+    const bgKey = this.resolveBgKey(seg);
+    if (bgKey) {
+      const source = this.scene.textures.get(bgKey).getSourceImage() as
         | HTMLImageElement
         | HTMLCanvasElement
         | ImageBitmap
@@ -1231,7 +1249,20 @@ export class WorldBuilder {
           this.addObstacle('parked_ebike', x + this.rng.between(-3, 3), botEdge, seg.id);
         }
       }
+      if (seg.bossArena.parkedArena) {
+        this.bossParking = new BossParkingArena(this.scene, this, seg);
+      }
       return;
+    }
+
+    if (seg.mechanicType === 'parking_sea' && seg.parking) {
+      this.parkingSea = new ParkingSea(
+        this.scene,
+        this,
+        seg,
+        seg.parking,
+        this.rng.fork(`parking:seg-${seg.id}`),
+      );
     }
 
     const flatList: ObstacleKind[] = [];
@@ -1302,7 +1333,7 @@ export class WorldBuilder {
     }
   }
 
-  private canPlaceObstacle(
+  public canPlaceObstacle(
     x: number,
     y: number,
     w: number,
@@ -1447,6 +1478,29 @@ export class WorldBuilder {
     };
     this.obstacles.push(entity);
     return entity;
+  }
+
+  public getObstacleSpec(kind: ObstacleKind): ObstacleSpec {
+    return this.tuning.obstacles.specs[kind];
+  }
+
+  public removeObstacle(target: StaticObstacleEntity): void {
+    const idx = this.obstacles.indexOf(target);
+    if (idx >= 0) this.obstacles.splice(idx, 1);
+    target.visual.destroy();
+  }
+
+  /** Stops an obstacle from blocking right away, then fades its picture out. */
+  public fadeOutObstacle(target: StaticObstacleEntity, durationMs: number): void {
+    const idx = this.obstacles.indexOf(target);
+    if (idx >= 0) this.obstacles.splice(idx, 1);
+    this.scene.tweens.add({
+      targets: target.visual,
+      alpha: 0,
+      x: target.x + 60,
+      duration: durationMs,
+      onComplete: () => target.visual.destroy(),
+    });
   }
 
   public spawnDroppedCargo(
@@ -1716,6 +1770,7 @@ export class WorldBuilder {
           seg.playableTop + 42,
           seg.playableBottom - 42,
         );
+        if (this.parkingSea?.isNearRow(x, 40)) continue;
         if (!this.overlapsAnyObstacle(x, y, spec.size + 18, spec.size + 18)) {
           this.addPickup(kind, x, y);
           break;
@@ -1811,8 +1866,8 @@ export class WorldBuilder {
       this.bossGateStatusText
         .setText(linesConfig.ui.bossGateOpen)
         .setStyle({
-          color: '#052e16',
-          backgroundColor: '#4ade80ee',
+          color: '#f0fdf4',
+          backgroundColor: '#15803dee',
         });
     }
     if (this.bossGateBarrier) {
@@ -1889,6 +1944,7 @@ export class WorldBuilder {
       construction_barrier: 0.52,
       courier_trike: 0.50,
       dropped_cargo: 0.62,
+      ebike_fallen: 0.7,
       queue: 0.56,
     };
     const scaleXMap: Record<ObstacleKind, number> = {
@@ -1897,8 +1953,15 @@ export class WorldBuilder {
       construction_barrier: 0.92,
       courier_trike: 0.86,
       dropped_cargo: 0.88,
+      ebike_fallen: 0.86,
       queue: 0.90,
     };
+    if (obs.fallen) {
+      const spec = this.tuning.obstacles.specs.ebike_fallen;
+      const fw = spec.width * scaleXMap.ebike_fallen;
+      const fh = spec.height * scaleYMap.ebike_fallen;
+      return new Phaser.Geom.Rectangle(obs.x - fw / 2, obs.y + spec.height / 2 - fh, fw, fh);
+    }
     const w = obs.width * (scaleXMap[obs.kind] ?? 0.88);
     const h = obs.height * (scaleYMap[obs.kind] ?? 0.56);
     const footY = obs.y + obs.height / 2;
@@ -1926,6 +1989,7 @@ export class WorldBuilder {
     }
 
     for (const obs of this.obstacles) {
+      if (obs.ghost) continue;
       const box = this.getObstacleHitbox(obs);
       const ox = box.centerX;
       const oy = box.centerY;
@@ -1958,6 +2022,10 @@ export class WorldBuilder {
       }
     }
     this.seamTextureKeys.length = 0;
+    this.parkingSea?.destroy();
+    this.parkingSea = undefined;
+    this.bossParking?.destroy();
+    this.bossParking = undefined;
     for (const obs of this.obstacles) {
       obs.visual.destroy();
     }

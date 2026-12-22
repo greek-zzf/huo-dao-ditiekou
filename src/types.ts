@@ -10,7 +10,9 @@ export type BikeId =
   | 'dj'
   | 'raincoat'
   | 'boss'
-  | 'knight_boss';
+  | 'knight_boss'
+  | 'seat_finder'
+  | 'seat_boss';
 
 export type ObstacleKind =
   | 'shared_bike'
@@ -18,6 +20,7 @@ export type ObstacleKind =
   | 'courier_trike'
   | 'dropped_cargo'
   | 'parked_ebike'
+  | 'ebike_fallen'
   | 'queue';
 
 export type ItemKind = 'changfen' | 'milktea' | 'helmet';
@@ -29,7 +32,8 @@ export type RandomEventId =
   | 'road_construction'
   | 'typhoon'
   | 'rush_green'
-  | 'locker_full';
+  | 'locker_full'
+  | 'puddles';
 
 export type SegmentMechanicType =
   | 'village_alley'
@@ -37,6 +41,7 @@ export type SegmentMechanicType =
   | 'crosswalk'
   | 'huaqiangbei'
   | 'lockers'
+  | 'parking_sea'
   | 'subway_boss';
 
 export type TrafficLightPhase = 'pedestrian_green' | 'warning' | 'pedestrian_red';
@@ -110,6 +115,17 @@ export interface ItemSpec {
   accentColor: string;
   sprite: string;
   pickupText: string;
+}
+
+export interface PuddlesEventConfig {
+  durationSec: number;
+  countMin: number;
+  countMax: number;
+  spacingMinPx: number;
+  spacingMaxPx: number;
+  speedMultiplier: number;
+  splashSec: number;
+  splashRangePx: number;
 }
 
 export interface TuningConfig {
@@ -246,6 +262,7 @@ export interface TuningConfig {
       durationSec: number;
       brakeStopSpawnMultiplier: number;
     };
+    puddles: PuddlesEventConfig;
   };
   dialogue: {
     bubbleDurationSec: number;
@@ -383,7 +400,17 @@ export interface RaincoatBikeBehavior {
   expandedScaleX: number;
 }
 
-export type BossShoutReactionType = 'extend_telegraph' | 'widen_gap';
+export interface SeatFinderBikeBehavior {
+  parkDelayMinSec: number;
+  parkDelayMaxSec: number;
+  parkSlowSec: number;
+  parkedTtlSec: number;
+  pullOutWarnSec: number;
+  pullOutMinSec: number;
+  pullOutMaxSec: number;
+}
+
+export type BossShoutReactionType = 'extend_telegraph' | 'widen_gap' | 'hold_gap';
 
 export interface BossExtendTelegraphReaction {
   type: 'extend_telegraph';
@@ -396,9 +423,16 @@ export interface BossWidenGapReaction {
   fallbackExtraSec?: number;
 }
 
+export interface BossHoldGapReaction {
+  type: 'hold_gap';
+  holdSec: number;
+  fallbackExtraSec: number;
+}
+
 export type BossShoutReactionConfig =
   | BossExtendTelegraphReaction
-  | BossWidenGapReaction;
+  | BossWidenGapReaction
+  | BossHoldGapReaction;
 
 export interface BossDropBehindConfig {
   count: number;
@@ -416,6 +450,8 @@ export interface BossSweepMoveConfig {
   speed: number;
   nextTelegraphAt: 'midline' | 'dash_start';
   dropBehind?: BossDropBehindConfig;
+  /** Parked-bike arena only: which lanes the sweep may use. */
+  lanes?: 'outer' | 'any';
 }
 
 export interface BossDropMoveConfig {
@@ -456,15 +492,32 @@ export interface BossAimedDashMoveConfig {
   warnLineWidth?: number;
 }
 
+export interface BossDominoMoveConfig {
+  type: 'domino';
+  count: number;
+  telegraphSec: number;
+  fallIntervalSec: number;
+}
+
 export type BossMoveConfig =
   | BossSweepMoveConfig
   | BossDropMoveConfig
   | BossFormationMoveConfig
-  | BossAimedDashMoveConfig;
+  | BossAimedDashMoveConfig
+  | BossDominoMoveConfig;
+
+/** Final race: the gate is already open while the Boss closes the gaps in front of it. */
+export interface BossGateRaceConfig {
+  closeAfterSec: number;
+  warnSec: number;
+  /** The race stays on at least this long, so there is time to beat the Boss to the last gap. */
+  minDurationSec: number;
+}
 
 export interface BossPhaseConfig {
   name: string;
   line: string;
+  gateRace?: BossGateRaceConfig;
   moves: BossMoveConfig[];
 }
 
@@ -478,7 +531,8 @@ export type BikeBehavior =
   | PassengerBikeBehavior
   | CargoBikeBehavior
   | DjBikeBehavior
-  | RaincoatBikeBehavior;
+  | RaincoatBikeBehavior
+  | SeatFinderBikeBehavior;
 
 export interface BikeConfig {
   id: BikeId;
@@ -528,6 +582,19 @@ export interface SegmentBossConfig {
   triggerOffsetX: number;
   gateOffsetFromRight: number;
   finishOffsetFromRight: number;
+  /** Fills the arena with rows of parked e-bikes (宝安灵芝站线). */
+  parkedArena?: boolean;
+}
+
+export interface SegmentParkingConfig {
+  rows: number;
+  firstRowOffset: number;
+  rowSpacing: number;
+  cells: number;
+  gapCells: number;
+  shiftMinSec: number;
+  shiftMaxSec: number;
+  warnSec: number;
 }
 
 export interface SegmentConfig {
@@ -540,6 +607,8 @@ export interface SegmentConfig {
   playableTop: number;
   playableBottom: number;
   bgSprite: string;
+  /** Shown until the segment's own background is in public/assets. */
+  bgFallbackSprite?: string;
   roadColor: string;
   sidewalkColor: string;
   accentColor: string;
@@ -568,6 +637,7 @@ export interface SegmentConfig {
   crosswalk?: SegmentCrosswalkConfig;
   alley?: SegmentAlleyConfig;
   bossArena?: SegmentBossConfig;
+  parking?: SegmentParkingConfig;
 }
 
 export interface RouteBossConfig {
@@ -576,6 +646,8 @@ export interface RouteBossConfig {
   introSec: number;
   transitionSec: number;
   shoutReaction: BossShoutReactionConfig;
+  /** What the Boss says when shouted at. */
+  shoutLine?: string;
   phases: BossPhaseConfig[];
 }
 
@@ -684,6 +756,14 @@ export interface StaticObstacleEntity {
   ttlSec?: number;
   maxTtlSec?: number;
   bossOwned?: boolean;
+  /** Belongs to a parking row, so it never drives off on its own. */
+  rowOwned?: boolean;
+  /** Temporarily out of its row (toppled). */
+  detached?: boolean;
+  /** Visible but not solid. */
+  ghost?: boolean;
+  /** Lying on the ground: uses the fallen e-bike footprint. */
+  fallen?: boolean;
 }
 
 export interface PickupEntity {
@@ -719,6 +799,7 @@ export interface RunResult {
   bossPhase3Hits: number;
   bossPhase3Dodged: number;
   bossDefeated: boolean;
+  bossLastGapEscape: boolean;
   deliveryHitsTaken: number;
   date: string;
   startedDate?: string;
@@ -737,6 +818,7 @@ export type TitleCondition =
   | 'near_miss_12_plus'
   | 'boss_phase2_zero_hit'
   | 'boss_phase3_all_dodged'
+  | 'boss_last_gap'
   | 'no_delivery_hit'
   | 'route_on_time'
   | 'boss_ko'

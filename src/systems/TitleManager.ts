@@ -116,6 +116,8 @@ function matchesTitleCondition(condition: TitleCondition, result: RunResult): bo
         result.bossPhase3Dodged >= 5 &&
         result.bossPhase3Hits === 0
       );
+    case 'boss_last_gap':
+      return result.ending === 'on_time' && result.bossLastGapEscape === true;
     case 'no_delivery_hit':
       return result.ending === 'on_time' && result.deliveryHitsTaken === 0;
     case 'route_on_time':

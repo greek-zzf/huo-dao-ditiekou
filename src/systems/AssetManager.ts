@@ -121,6 +121,9 @@ const DEFAULT_VOLUMES: Record<string, number> = {
   sfx_finish_subway: 0.66,
   sfx_fail: 0.60,
   sfx_stamp: 0.65,
+  sfx_domino: 0.6,
+  sfx_kickstand: 0.4,
+  sfx_splash: 0.45,
 };
 
 interface ActiveHornEntry {

@@ -152,6 +152,14 @@
         "label": "停放电鸡",
         "sprite": "obstacle_parked_ebike"
       },
+      "ebike_fallen": {
+        "width": 76,
+        "height": 56,
+        "color": "#475569",
+        "accentColor": "#f87171",
+        "label": "倒下的电鸡",
+        "sprite": "obstacle_ebike_fallen"
+      },
       "queue": {
         "width": 120,
         "height": 70,
@@ -207,6 +215,16 @@
     "locker_full": {
       "durationSec": 16,
       "brakeStopSpawnMultiplier": 2.0
+    },
+    "puddles": {
+      "durationSec": 16,
+      "countMin": 3,
+      "countMax": 5,
+      "spacingMinPx": 230,
+      "spacingMaxPx": 340,
+      "speedMultiplier": 0.6,
+      "splashSec": 0.5,
+      "splashRangePx": 190
     }
   },
   "dialogue": {

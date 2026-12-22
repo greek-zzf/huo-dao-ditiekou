@@ -79,6 +79,45 @@
       "routeIds": ["kejiyuan"]
     },
     {
+      "id": "lz_last_gap",
+      "title": "最后一条缝",
+      "subtitle": "只剩最后一条缝，你还是冲进了闸机，抢位王看傻了",
+      "priority": 82,
+      "condition": "boss_last_gap",
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_domino",
+      "title": "多米诺幸存者",
+      "subtitle": "三排电鸡接连倒下，你一次都没被压到",
+      "priority": 79,
+      "condition": "boss_phase2_zero_hit",
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
+      "id": "lz_surfer",
+      "title": "车海冲浪手",
+      "subtitle": "在电鸡停车海里左冲右突，准时上岸灵芝站",
+      "priority": 40,
+      "condition": "route_on_time",
+      "allowedEndings": [
+        "on_time"
+      ],
+      "routeIds": [
+        "lingzhi"
+      ]
+    },
+    {
       "id": "boss_ko",
       "title": "倒在了地铁口",
       "subtitle": "都看见闸机了，偏偏被电鸡之王送回医院",
@@ -202,6 +241,42 @@
       "id": "roast_sick_warmup",
       "text": "在深圳通勤，被撞 {被撞次数} 次只能算热身。",
       "when": { "endings": ["sick_leave"], "minHits": 3 }
+    },
+    {
+      "id": "roast_lz_win_sea",
+      "text": "穿过一整片电鸡停车海，只用了 {用时} 秒。下班找车的人要是有你一半快就好了。",
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "routeIds": [
+          "lingzhi"
+        ]
+      }
+    },
+    {
+      "id": "roast_lz_sick",
+      "text": "倒在{到达路段}，旁边的电鸡都有车位，就你没有。",
+      "when": {
+        "endings": [
+          "sick_leave"
+        ],
+        "routeIds": [
+          "lingzhi"
+        ]
+      }
+    },
+    {
+      "id": "roast_lz_late",
+      "text": "9:00 了，你还在{到达路段}。车位满了，全勤奖空了。",
+      "when": {
+        "endings": [
+          "late"
+        ],
+        "routeIds": [
+          "lingzhi"
+        ]
+      }
     },
     {
       "id": "roast_sick_segment",

@@ -6,6 +6,7 @@ import type {
 } from '../../types';
 import type { BikeEntity } from '../BikeSpawner';
 import type { BubbleAvoidRect } from '../LineManager';
+import type { BossParkingArena } from '../parking/BossParkingArena';
 import type { WorldBuilder } from '../WorldBuilder';
 
 export type BossDirectorState = 'idle' | 'intro' | 'phase' | 'transition' | 'done';
@@ -24,7 +25,7 @@ export interface BossHitResult {
   hitY: number;
   moveId: number;
   phaseIndex: number;
-  source: 'sweep' | 'drop' | 'formation' | 'aimed_dash';
+  source: 'sweep' | 'drop' | 'formation' | 'aimed_dash' | 'domino';
 }
 
 export interface BossMoveContext {
@@ -59,7 +60,7 @@ export interface BossMoveContext {
 
 export interface BossMoveInstance {
   readonly id: number;
-  readonly type: 'sweep' | 'drop' | 'formation' | 'aimed_dash';
+  readonly type: 'sweep' | 'drop' | 'formation' | 'aimed_dash' | 'domino';
   readonly phaseIndex: number;
   readonly state: BossMoveState;
   readonly safeZone: BossSafeZone;
@@ -102,6 +103,8 @@ export interface BossRunStats {
   bossPhase3Hits: number;
   bossPhase3Dodged: number;
   bossDefeated: boolean;
+  /** Reached the gate during the final race with only one gap left. */
+  bossLastGapEscape: boolean;
 }
 
 export interface BossDirectorCallbacks {
@@ -120,6 +123,7 @@ export interface BossShoutReactionContext {
   moves: BossMoveInstance[];
   bossBike: BikeEntity | null;
   reaction: BossShoutReactionConfig;
+  arena?: BossParkingArena;
 }
 
 export interface BossShoutReactionOutcome {

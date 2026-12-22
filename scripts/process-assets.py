@@ -34,6 +34,9 @@ BG_KEYS = {
     "bg_kjy_1_apartment",
     "bg_kjy_2_breakfast",
     "bg_kjy_4_lockers",
+    "bg_lz_2_breakfast",
+    "bg_lz_4_parking",
+    "bg_lz_5_station",
 }
 
 # Perspective tile straightening for backgrounds whose floor tiles slant outward from center.
@@ -66,6 +69,8 @@ TARGET_GAME_HEIGHTS: dict[str, int] = {
     "bike_cargo": 222,
     "bike_boss": 164,
     "bike_knight": 86,
+    "bike_parker": 86,
+    "bike_boss_seat_king": 164,
     # Vertical bikes (dedicated _down / _up sprites)
     "bike_normal_down": 86,
     "bike_normal_up": 86,
@@ -86,6 +91,7 @@ TARGET_GAME_HEIGHTS: dict[str, int] = {
     "obstacle_barrier": 70,
     "obstacle_courier_trike": 88,
     "obstacle_queue": 70,
+    "obstacle_ebike_fallen": 56,
     # World props
     "prop_checkpoint": 88,
     "prop_subway_gate": 180,
@@ -105,6 +111,9 @@ INTERIOR_HOLE_ZONES: dict[str, list[tuple[float, float, float, float]]] = {
     "bike_normal": [(0.0, 0.44, 1.0, 1.0)],
     "bike_delivery": [(0.0, 0.44, 1.0, 1.0)],
     "bike_knight": [(0.0, 0.44, 1.0, 1.0)],
+    "bike_parker": [(0.0, 0.44, 1.0, 1.0)],
+    "bike_boss_seat_king": [(0.0, 0.60, 1.0, 1.0)],
+    "obstacle_ebike_fallen": [(0.0, 0.0, 1.0, 1.0)],
     "bike_sidewalk": [(0.0, 0.46, 1.0, 1.0)],
     "bike_wrong_way": [(0.0, 0.46, 1.0, 1.0)],
     "bike_dj": [(0.0, 0.48, 1.0, 1.0)],

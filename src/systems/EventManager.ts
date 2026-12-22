@@ -11,6 +11,8 @@ import { linesConfig } from './LineManager';
 import { addText } from './TextStyle';
 import { planEventFromRng } from './DailyRouteManager';
 import type { PlannedEvent } from './DailyRouteManager';
+import { Puddles } from './Puddles';
+import type { PuddleBike } from './Puddles';
 import { Rng } from './SeededRandom';
 import type { TrafficLight } from './TrafficLight';
 import type { ConstructionZoneInfo, WorldBuilder } from './WorldBuilder';
@@ -80,6 +82,9 @@ export class EventManager {
   private typhoonWarnTag?: Phaser.GameObjects.Text;
   private currentWindPushX = 0;
 
+  private readonly puddles: Puddles;
+  private lastPlayerX = 0;
+
   private readonly scene: Phaser.Scene;
   private readonly tuning: TuningConfig;
   private readonly world: WorldBuilder;
@@ -104,6 +109,7 @@ export class EventManager {
       routePossibleEvents && routePossibleEvents.length > 0
         ? new Set(routePossibleEvents)
         : null;
+    this.puddles = new Puddles(scene, world, tuning.events.puddles);
     this.planRunEvent();
   }
 
@@ -127,6 +133,7 @@ export class EventManager {
     camRight: number,
     currentSeg: SegmentRuntime,
   ): void {
+    this.lastPlayerX = playerX;
     // Trigger check (max 1 event per run, from segment 2+)
     if (
       !this.hasTriggered &&
@@ -180,6 +187,7 @@ export class EventManager {
     }
     this.world.clearConstructionZone();
     this.constructionZone = null;
+    this.puddles.clear();
   }
 
   private startEvent(
@@ -239,6 +247,9 @@ export class EventManager {
     } else if (eventId === 'locker_full') {
       const cfg = this.tuning.events.locker_full;
       this.activeRemainingSec = cfg.durationSec;
+    } else if (eventId === 'puddles') {
+      this.activeRemainingSec = this.tuning.events.puddles.durationSec;
+      this.puddles.spawn(playerX + 420, this.rng.fork('puddles'));
     }
 
     this.callbacks.onEventStart(eventId, meta.title, meta.banner);
@@ -461,6 +472,10 @@ export class EventManager {
       this.rainDrops = [];
       stopAndDestroySound(this.rainSound);
       this.rainSound = null;
+      // Routes with standing water keep it after the rain has stopped
+      if (this.routePossibleEvents?.has('puddles')) {
+        this.puddles.spawn(this.lastPlayerX + 560, this.rng.fork('puddles'));
+      }
     } else if (finished === 'checkpoint') {
       this.checkpointProp?.destroy();
       this.checkpointProp = undefined;
@@ -509,6 +524,22 @@ export class EventManager {
     return rem !== null && rem <= this.tuning.events.rush_green.finalGreenSec;
   }
 
+  public updatePuddles(
+    dtSec: number,
+    bikes: PuddleBike[],
+    playerX: number,
+    playerY: number,
+    camLeft: number,
+    camRight: number,
+  ): void {
+    this.puddles.update(dtSec, bikes, playerX, playerY, camLeft, camRight);
+  }
+
+  /** Walking speed factor for the ground under the player's feet. */
+  public getGroundSpeedMultiplier(footX: number, footY: number): number {
+    return this.puddles.getSpeedMultiplier(footX, footY);
+  }
+
   public getWindPushX(): number {
     return this.activeEvent === 'typhoon' ? this.currentWindPushX : 0;
   }
@@ -536,5 +567,6 @@ export class EventManager {
     this.typhoonOverlay?.destroy();
     this.typhoonGraphics?.destroy();
     this.typhoonWarnTag?.destroy();
+    this.puddles.clear();
   }
 }
