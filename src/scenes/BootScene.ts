@@ -5,6 +5,7 @@ import { initMuteState, probeBootAssets, queueAvailableAssets, unlockAudioOnGest
 import {
   createTodayDailyContext,
   formatDailyTrafficForecast,
+  getAllRoutes,
   getRouteById,
   getRouteGoalText,
   getWeekSchedule,
@@ -33,7 +34,9 @@ function buildTitleFontSample(tip: string, todayDate: string): string {
     weekLabels,
     '今日路线新线首发周日精选挑战路线当日今日Boss',
     '本机最佳当天尚无打卡记录连续通勤天',
-    '开始今日通勤接受挑战切回今日往期路线怎么玩',
+    '开始今日通勤接受挑战切回今日全部路线怎么玩',
+    '自选路线车流每局随机不计入今日成绩开始玩这条→',
+    ...getAllRoutes().map((r) => `${r.name}${r.boss.name}${getRouteGoalText(r)}${r.segments.map((s) => s.shortName).join('')}`),
     '音效开已静音主视觉占位框主角被一群电鸡围着狂奔放入后自动显示',
     '华强北科技园灵芝站深圳北东门夜路随机',
     '0123456789BDEMSVabceiklpqrtuwxy_',

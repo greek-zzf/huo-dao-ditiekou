@@ -127,6 +127,20 @@ export function parseChallengeFromUrl(): ChallengeInfo | null {
   };
 }
 
+/** Link that opens the title screen on one route, for videos and posts about that map. */
+export function buildRouteUrl(routeId: string): string {
+  const base = getBaseShareUrl();
+  return `${base}${base.includes('?') ? '&' : '?'}r=${encodeURIComponent(routeId)}`;
+}
+
+/** Route picked by a `?r=dongmen` link. Challenge links are handled by parseChallengeFromUrl. */
+export function parseRouteLinkFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const raw = new URLSearchParams(window.location.search).get('r')?.trim().toLowerCase();
+  const route = findRouteById(raw);
+  return route && isRouteReleasedOn(route.id) ? route.id : null;
+}
+
 export function clearChallengeParamsFromUrl(): void {
   if (typeof window === 'undefined' || !window.history?.replaceState) return;
   try {
