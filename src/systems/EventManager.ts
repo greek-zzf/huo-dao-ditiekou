@@ -247,6 +247,8 @@ export class EventManager {
     } else if (eventId === 'locker_full') {
       const cfg = this.tuning.events.locker_full;
       this.activeRemainingSec = cfg.durationSec;
+    } else if (eventId === 'lamps_out') {
+      this.activeRemainingSec = this.tuning.events.lamps_out.durationSec;
     } else if (eventId === 'puddles') {
       this.activeRemainingSec = this.tuning.events.puddles.durationSec;
       this.puddles.spawn(playerX + 420, this.rng.fork('puddles'));
@@ -496,6 +498,10 @@ export class EventManager {
 
   public isRainstorm(): boolean {
     return this.activeEvent === 'rainstorm';
+  }
+
+  public isLampsOut(): boolean {
+    return this.activeEvent === 'lamps_out';
   }
 
   public isCheckpoint(): boolean {

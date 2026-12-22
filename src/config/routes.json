@@ -1853,5 +1853,455 @@
         "bossGateLockedText": "熬过清仓喇叭王 3 个阶段就能进站"
       }
     ]
+  },
+  {
+    "id": "yelu",
+    "name": "下班夜路线",
+    "subtitle": "23:00 下班，23:20 前赶上末班车",
+    "clock": {
+      "start": "23:00",
+      "end": "23:20"
+    },
+    "goalText": "加班到 23:00，23:20 前要赶上末班车",
+    "endpointName": "地铁口",
+    "endings": {
+      "on_time": {
+        "title": "赶上末班车",
+        "subtitle": "车厢里都是同类，谁也没说话。",
+        "color": "#4ade80"
+      },
+      "sick_leave": {
+        "title": "明天请假",
+        "subtitle": "被电鸡撞了 3 次，周报先不发了。",
+        "color": "#f87171"
+      },
+      "late": {
+        "title": "末班车开走了",
+        "subtitle": "23:20 没赶上，只能打车，今晚白加班。",
+        "color": "#facc15"
+      }
+    },
+    "assets": {
+      "images": [
+        "bg_yl_1_office",
+        "bg_yl_2_bbq",
+        "bg_yl_3_darkwalk",
+        "bg_seg3_crosswalk",
+        "bg_seg5_subway",
+        "prop_lamp_post",
+        "bike_unlit",
+        "bike_boss_neon",
+        "bike_normal",
+        "bike_normal_down",
+        "bike_normal_up",
+        "bike_sidewalk",
+        "bike_delivery",
+        "bike_red_light_down",
+        "bike_red_light_up",
+        "bike_passenger",
+        "bike_passenger_down",
+        "bike_passenger_up",
+        "bike_raincoat",
+        "bike_raincoat_down",
+        "bike_raincoat_up",
+        "obstacle_queue"
+      ],
+      "audio": [
+        "sfx_horn_normal",
+        "sfx_horn_sidewalk",
+        "sfx_horn_delivery",
+        "sfx_horn_red_light",
+        "sfx_horn_passenger",
+        "sfx_horn_raincoat",
+        "sfx_horn_boss",
+        "sfx_flash",
+        "sfx_bass_boom",
+        "sfx_tire_hiss"
+      ]
+    },
+    "boss": {
+      "id": "neon_boss",
+      "name": "霓虹改装王",
+      "introSec": 1.2,
+      "transitionSec": 0.8,
+      "shoutReaction": {
+        "type": "cancel_flash",
+        "fallbackExtraSec": 0.4
+      },
+      "shoutLine": "行行行，这下不闪了。",
+      "phases": [
+        {
+          "name": "横扫",
+          "line": "灯不够亮，怎么做整条街最靓的仔？",
+          "moves": [
+            {
+              "type": "sweep",
+              "count": 2,
+              "telegraphSec": 1.2,
+              "speed": 720,
+              "nextTelegraphAt": "midline"
+            }
+          ]
+        },
+        {
+          "name": "闪光",
+          "line": "看我的新灯！",
+          "moves": [
+            {
+              "type": "flash",
+              "warnSec": 0.5,
+              "blindSec": 1.0
+            },
+            {
+              "type": "sweep",
+              "count": 1,
+              "telegraphSec": 1.0,
+              "speed": 740,
+              "nextTelegraphAt": "midline"
+            },
+            {
+              "type": "flash",
+              "warnSec": 0.5,
+              "blindSec": 1.0
+            },
+            {
+              "type": "sweep",
+              "count": 1,
+              "telegraphSec": 1.0,
+              "speed": 740,
+              "nextTelegraphAt": "midline"
+            }
+          ]
+        },
+        {
+          "name": "闪光接冲刺",
+          "line": "低音炮开到最大！",
+          "moves": [
+            {
+              "type": "flash",
+              "warnSec": 0.5,
+              "blindSec": 1.0
+            },
+            {
+              "type": "aimed_dash",
+              "count": 2,
+              "telegraphSec": 0.8,
+              "launchIntervalSec": 1.0,
+                "fromFarSide": true,
+              "speed": 750,
+              "warnLineWidth": 4
+            },
+            {
+              "type": "flash",
+              "warnSec": 0.5,
+              "blindSec": 1.0
+            },
+            {
+              "type": "aimed_dash",
+              "count": 2,
+              "telegraphSec": 0.8,
+              "launchIntervalSec": 1.0,
+                "fromFarSide": true,
+              "speed": 750,
+              "warnLineWidth": 4
+            }
+          ]
+        }
+      ]
+    },
+    "possibleEvents": [
+      "lamps_out",
+      "rainstorm"
+    ],
+    "segments": [
+      {
+        "id": 1,
+        "name": "1 写字楼门口",
+        "shortName": "写字楼门口",
+        "sceneDesc": "大堂还亮着灯，电鸡从大楼出口窜出来",
+        "targetDurationSec": 15,
+        "width": 2200,
+        "playableTop": 262,
+        "playableBottom": 536,
+        "bgSprite": "bg_yl_1_office",
+        "roadColor": "#334155",
+        "sidewalkColor": "#475569",
+        "accentColor": "#a855f7",
+        "mechanicType": "village_alley",
+        "startLabel": "公司\n下班",
+        "newBikes": [
+          "normal"
+        ],
+        "bikePool": [
+          {
+            "id": "normal",
+            "weight": 10
+          }
+        ],
+        "spawnIntervalMs": 1350,
+        "spawnIntervalJitter": 0.3,
+        "maxLocalBikes": 7,
+        "obstacles": [
+          {
+            "kind": "shared_bike",
+            "count": 2
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 1,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [],
+        "alley": {
+          "cornerSpacing": 420,
+          "cornerWidth": 124
+        },
+        "bgFallbackSprite": "bg_kjy_1_apartment",
+        "night": {
+          "dark": 0.6,
+          "topLight": 0.75
+        }
+      },
+      {
+        "id": 2,
+        "name": "2 夜宵街",
+        "shortName": "夜宵街",
+        "sceneDesc": "烧烤摊占了半条路，烟一阵一阵的",
+        "targetDurationSec": 20,
+        "width": 2600,
+        "playableTop": 196,
+        "playableBottom": 590,
+        "bgSprite": "bg_yl_2_bbq",
+        "roadColor": "#3b4252",
+        "sidewalkColor": "#64748b",
+        "accentColor": "#cbd5e1",
+        "mechanicType": "sidewalk",
+        "newBikes": [
+          "sidewalk",
+          "delivery"
+        ],
+        "bikePool": [
+          {
+            "id": "sidewalk",
+            "weight": 6
+          },
+          {
+            "id": "normal",
+            "weight": 3
+          },
+          {
+            "id": "delivery",
+            "weight": 2
+          }
+        ],
+        "spawnIntervalMs": 1250,
+        "spawnIntervalJitter": 0.32,
+        "maxLocalBikes": 10,
+        "obstacles": [
+          {
+            "kind": "queue",
+            "count": 4
+          },
+          {
+            "kind": "shared_bike",
+            "count": 3
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [
+          "rainstorm"
+        ],
+        "signLocation": "sign_bike_lane",
+        "bgFallbackSprite": "bg_kjy_2_breakfast",
+        "signText": "夜宵专用道（油烟先走）",
+        "night": {
+          "dark": 0.66,
+          "topLight": 0.7,
+          "smokeEverySec": 3.4
+        }
+      },
+      {
+        "id": 3,
+        "name": "3 昏暗的人行道",
+        "shortName": "人行道",
+        "sceneDesc": "路灯一盏亮一盏不亮，有些电鸡不开灯",
+        "targetDurationSec": 25,
+        "width": 3000,
+        "playableTop": 196,
+        "playableBottom": 590,
+        "bgSprite": "bg_yl_3_darkwalk",
+        "roadColor": "#3b4252",
+        "sidewalkColor": "#64748b",
+        "accentColor": "#cbd5e1",
+        "mechanicType": "sidewalk",
+        "newBikes": [
+          "unlit"
+        ],
+        "bikePool": [
+          {
+            "id": "unlit",
+            "weight": 6
+          },
+          {
+            "id": "normal",
+            "weight": 4
+          },
+          {
+            "id": "sidewalk",
+            "weight": 2
+          }
+        ],
+        "spawnIntervalMs": 1350,
+        "spawnIntervalJitter": 0.32,
+        "maxLocalBikes": 10,
+        "obstacles": [
+          {
+            "kind": "shared_bike",
+            "count": 5
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [
+          "lamps_out",
+          "rainstorm"
+        ],
+        "signLocation": "sign_bike_lane",
+        "bgFallbackSprite": "bg_seg2_sidewalk",
+        "signText": "本路段照明：看缘分",
+        "night": {
+          "dark": 0.86,
+          "topLight": 0.0,
+          "lampSpacing": 430
+        }
+      },
+      {
+        "id": 4,
+        "name": "4 夜里的路口",
+        "shortName": "路口",
+        "sceneDesc": "车灯一排排扫过来，红绿灯没有下班",
+        "targetDurationSec": 20,
+        "width": 2600,
+        "playableTop": 172,
+        "playableBottom": 626,
+        "bgSprite": "bg_seg3_crosswalk",
+        "roadColor": "#2b303a",
+        "sidewalkColor": "#475569",
+        "accentColor": "#facc15",
+        "mechanicType": "crosswalk",
+        "newBikes": [
+          "passenger",
+          "red_light"
+        ],
+        "bikePool": [
+          {
+            "id": "normal",
+            "weight": 6
+          },
+          {
+            "id": "passenger",
+            "weight": 3
+          },
+          {
+            "id": "delivery",
+            "weight": 3
+          }
+        ],
+        "spawnIntervalMs": 700,
+        "spawnIntervalJitter": 0.25,
+        "maxLocalBikes": 18,
+        "obstacles": [
+          {
+            "kind": "shared_bike",
+            "count": 2
+          }
+        ],
+        "items": {
+          "countMin": 1,
+          "countMax": 2,
+          "pool": [
+            "changfen",
+            "milktea",
+            "helmet"
+          ]
+        },
+        "allowedEvents": [],
+        "signLocation": "sign_crosswalk",
+        "crosswalk": {
+          "leftCurbWidth": 180,
+          "medianWidth": 220,
+          "rightCurbWidth": 180,
+          "lanesPerSide": 6
+        },
+        "night": {
+          "dark": 0.74,
+          "topLight": 0.1
+        }
+      },
+      {
+        "id": 5,
+        "name": "5 地铁口",
+        "shortName": "地铁口",
+        "sceneDesc": "末班车还没走，霓虹改装王先到了",
+        "targetDurationSec": 20,
+        "width": 2000,
+        "playableTop": 274,
+        "playableBottom": 608,
+        "bgSprite": "bg_seg5_subway",
+        "roadColor": "#27303f",
+        "sidewalkColor": "#334155",
+        "accentColor": "#4ade80",
+        "mechanicType": "subway_boss",
+        "newBikes": [
+          "neon_boss"
+        ],
+        "bikePool": [],
+        "spawnIntervalMs": 99999,
+        "spawnIntervalJitter": 0,
+        "maxLocalBikes": 2,
+        "obstacles": [],
+        "items": {
+          "countMin": 1,
+          "countMax": 1,
+          "pool": [
+            "changfen",
+            "helmet",
+            "milktea"
+          ]
+        },
+        "allowedEvents": [],
+        "bossArena": {
+          "bottleneckWidth": 420,
+          "triggerOffsetX": 460,
+          "gateOffsetFromRight": 240,
+          "finishOffsetFromRight": 180
+        },
+        "bossGateLockedText": "熬过霓虹改装王 3 个阶段就能进站",
+        "night": {
+          "dark": 0.68,
+          "topLight": 0.35
+        }
+      }
+    ]
   }
 ]

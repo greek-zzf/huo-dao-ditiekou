@@ -42,6 +42,8 @@ import { Rng } from '../systems/SeededRandom';
 import { TrafficLight } from '../systems/TrafficLight';
 import { WorldBuilder } from '../systems/WorldBuilder';
 import { Crowd } from '../systems/Crowd';
+import { Night } from '../systems/Night';
+import type { NightLight } from '../systems/Night';
 import { EventManager } from '../systems/EventManager';
 import { BikeSpawner } from '../systems/BikeSpawner';
 import type { BikeEntity } from '../systems/BikeSpawner';
@@ -127,6 +129,8 @@ export class GameScene extends Phaser.Scene {
   private toutsRepelled = 0;
   private timesBlocked = 0;
   private crowd?: Crowd;
+  private night?: Night;
+  private unlitHitsTaken = 0;
   private crowdBumps = 0;
   private crowdSlowTimer = 0;
   private crowdTipTimer = 0;
@@ -303,6 +307,10 @@ export class GameScene extends Phaser.Scene {
       this.crowd = new Crowd(this, this.world.segments, this.runRng.fork('crowd'));
     }
 
+    if (this.world.segments.some((seg) => seg.night)) {
+      this.night = new Night(this, this.world.segments, () => this.reducedMotion);
+    }
+
     this.eventManager = new EventManager(
       this,
       tuning,
@@ -395,6 +403,15 @@ export class GameScene extends Phaser.Scene {
             this.showDebutToast(linesConfig.ui.bossGateOpen);
           }
         },
+        onFlashWarn: (warnSec) => {
+          this.night?.warnFlash(warnSec);
+          playSfx(this, 'sfx_flash', { volume: 0.7 });
+        },
+        onFlash: (blindSec) => {
+          this.night?.flash(blindSec);
+          playSfx(this, 'sfx_bass_boom', { volume: 0.8 });
+        },
+        onFlashCancel: () => this.night?.cancelFlash(),
         onCameraLockChange: (locked) => {
           this.bossArenaCameraLock = locked;
         },
@@ -545,6 +562,8 @@ export class GameScene extends Phaser.Scene {
     this.toutsRepelled = 0;
     this.timesBlocked = 0;
     this.crowd = undefined;
+    this.night = undefined;
+    this.unlitHitsTaken = 0;
     this.crowdBumps = 0;
     this.crowdSlowTimer = 0;
     this.crowdTipTimer = 0;
@@ -1659,6 +1678,8 @@ export class GameScene extends Phaser.Scene {
       currentSeg,
     );
 
+    this.updateNight(dtSec, currentSeg);
+
     // Keep player speech bubble clear of warnings & approaching bikes
     if (this.playerBubble) {
       const avoid = this.spawner.getBubbleAvoidRects(camLeft, this.playerX, this.playerY);
@@ -1693,6 +1714,54 @@ export class GameScene extends Phaser.Scene {
     if (this.showDebugHitbox) {
       this.drawDebugHitboxes();
     }
+  }
+
+  private updateNight(dtSec: number, seg: SegmentRuntime): void {
+    if (!this.night) return;
+    const camLeft = this.cameras.main.scrollX;
+    const lights: NightLight[] = [];
+    for (const bike of this.spawner.bikes) {
+      if (bike.config.isBoss || bike.config.id === 'unlit' || bike.state === 'pre_warn') continue;
+      const vertical = bike.axis === 'vertical';
+      lights.push({
+        x: bike.x + (vertical ? 0 : bike.direction * bike.visualWidth * 0.2),
+        y: bike.y + (vertical ? bike.direction * bike.visualHeight * 0.2 : 4),
+        radius: Math.max(70, bike.visualHeight * 0.75),
+        dirX: vertical ? 0 : bike.direction,
+        dirY: vertical ? bike.direction : 0.12,
+        beam: 270,
+        beamWidth: 150,
+      });
+    }
+    // The neon slowly changes colour (about 5 s a round), it never blinks
+    const hue = (this.elapsedRealSec / 5) % 1;
+    const c = Phaser.Display.Color.HSVToRGB(hue, 0.75, 1) as Phaser.Types.Display.ColorObject;
+    for (const l of this.bossDirector.getHeadlights()) {
+      lights.push({
+        x: l.x,
+        y: l.y,
+        radius: 150,
+        dirX: l.dir,
+        dirY: 0,
+        beam: l.aiming ? 1250 : 420,
+        beamWidth: l.aiming ? 230 : 190,
+        strength: 0.95,
+        color: [c.r, c.g, c.b, 0.34],
+      });
+    }
+    for (const p of this.world.pickups) if (!p.collected) lights.push({ x: p.x, y: p.y, radius: 58, strength: 0.7 });
+    for (const lamp of this.world.signalLamps) lights.push({ x: lamp.pedLamp.x + 23, y: lamp.pedLamp.y, radius: 64 });
+    if (seg.mechanicType === 'subway_boss') {
+      lights.push({ x: this.world.bossGateX, y: seg.playableTop - 50, radius: 210, strength: 0.75 });
+    }
+    this.night.update(dtSec, {
+      camLeft,
+      segment: seg,
+      playerX: this.playerX,
+      playerY: this.playerY,
+      lights,
+      lampsOut: this.eventManager.isLampsOut(),
+    });
   }
 
   /** Moving parked rows (停车海 / 抢位王) and standing water, for the routes that have them. */
@@ -2320,6 +2389,7 @@ export class GameScene extends Phaser.Scene {
     this.spawner.showRiderHitBubble(bike);
     const isDeliveryBike = bike.config.id === 'delivery' || bike.config.id === 'brake_stop';
     this.applyPlayerDamage(bike.x, bike.y, () => {
+      if (bike.config.id === 'unlit') this.unlitHitsTaken += 1;
       if (isDeliveryBike) {
         this.deliveryHitsTaken += 1;
       }
@@ -2981,6 +3051,7 @@ export class GameScene extends Phaser.Scene {
       timesBlocked: this.timesBlocked,
       crowdBumps: this.crowdBumps,
       wavesCancelled: this.wavesCancelled,
+      unlitHitsTaken: this.unlitHitsTaken,
       deliveryHitsTaken: this.deliveryHitsTaken,
       date: this.runContext.date,
       startedDate: this.runStartedDate,

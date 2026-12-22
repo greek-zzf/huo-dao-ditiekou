@@ -471,5 +471,51 @@
     "sfx": "sfx_horn_boss",
     "firstSegment": 5,
     "spawnIntervalMs": 0
+  },
+  {
+    "id": "unlit",
+    "name": "不开灯电鸡",
+    "speed": 280,
+    "width": 60,
+    "height": 86,
+    "hitboxScale": [
+      0.9,
+      0.5
+    ],
+    "hitboxBottomAligned": true,
+    "color": "#334155",
+    "accentColor": "#94a3b8",
+    "warning": "ripples",
+    "sprite": "bike_unlit",
+    "fallbackSprite": "bike_normal",
+    "sfx": "sfx_tire_hiss",
+    "firstSegment": 3,
+    "spawnIntervalMs": 1500,
+    "behavior": {
+      "preWarnSec": 0.6,
+      "warnLabel": "沙沙…",
+      "visibleDistPx": 180
+    }
+  },
+  {
+    "id": "neon_boss",
+    "name": "Boss：霓虹改装王",
+    "isBoss": true,
+    "speed": 650,
+    "width": 134,
+    "height": 172,
+    "hitboxScale": [
+      0.78,
+      0.4
+    ],
+    "hitboxBottomAligned": true,
+    "color": "#a21caf",
+    "accentColor": "#67e8f9",
+    "warning": "dash_line",
+    "sprite": "bike_boss_neon",
+    "fallbackSprite": "bike_boss",
+    "sfx": "sfx_horn_boss",
+    "firstSegment": 5,
+    "spawnIntervalMs": 0
   }
 ]

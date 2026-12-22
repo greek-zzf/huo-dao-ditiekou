@@ -125,6 +125,9 @@ const DEFAULT_VOLUMES: Record<string, number> = {
   sfx_kickstand: 0.4,
   sfx_splash: 0.45,
   sfx_horn_wave: 0.5,
+  sfx_flash: 0.45,
+  sfx_bass_boom: 0.6,
+  sfx_tire_hiss: 0.4,
 };
 
 interface ActiveHornEntry {

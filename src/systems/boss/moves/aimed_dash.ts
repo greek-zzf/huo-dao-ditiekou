@@ -78,6 +78,8 @@ export class AimedDashMove implements BossMoveInstance {
   private readonly riderHitW: number;
   private readonly riderHitH: number;
   private readonly riderHeight: number;
+  /** Lifts tall riders so that their wheels, which do the hitting, follow the red line. */
+  private readonly bodyShiftY: number;
   private curX: number;
   private curY: number;
 
@@ -99,6 +101,8 @@ export class AimedDashMove implements BossMoveInstance {
     this.riderHeight = cfg.height;
     this.riderHitW = cfg.width * 0.85 * cfg.hitboxScale[0];
     this.riderHitH = cfg.height * 0.85 * cfg.hitboxScale[1];
+
+    this.bodyShiftY = Math.max(0, this.riderHeight / 2 - this.riderHitH / 2 - 24);
 
     // Spawn just inside opposite arena edge with slight vertical angle aimed squarely through player
     const edgePad = cfg.width * 0.45;
@@ -146,7 +150,7 @@ export class AimedDashMove implements BossMoveInstance {
       ctx.scene,
       cfg,
       this.startX,
-      this.startY,
+      this.startY - this.bodyShiftY,
       this.direction,
       this.countdownSec,
       true,
@@ -193,6 +197,10 @@ export class AimedDashMove implements BossMoveInstance {
     return best;
   }
 
+  public getHeadlight(): { x: number; y: number; dir: 1 | -1 } | null {
+    return this.state === 'done' ? null : { x: this.curX, y: this.curY, dir: this.direction };
+  }
+
   public isTelegraphing(): boolean {
     return this.state === 'telegraph';
   }
@@ -228,7 +236,7 @@ export class AimedDashMove implements BossMoveInstance {
     if (this.state === 'telegraph') {
       this.telegraphRemainingSec -= dtSec;
       const shake = Math.sin(ctx.scene.time.now * 0.06) * 3;
-      this.riderVisual.setPosition(this.startX + shake, this.startY);
+      this.riderVisual.setPosition(this.startX + shake, this.startY - this.bodyShiftY);
       this.drawTelegraph(ctx.scene.time.now);
 
       if (this.telegraphRemainingSec <= 0) {
@@ -244,7 +252,7 @@ export class AimedDashMove implements BossMoveInstance {
     this.travelled += this.speed * dtSec;
     this.curX = this.startX + this.dirX * this.travelled;
     this.curY = this.startY + this.dirY * this.travelled;
-    this.riderVisual.setPosition(this.curX, this.curY);
+    this.riderVisual.setPosition(this.curX, this.curY - this.bodyShiftY);
 
     if (this.travelled >= this.totalDist) {
       this.state = 'done';
@@ -258,7 +266,7 @@ export class AimedDashMove implements BossMoveInstance {
   ): BossHitResult | null {
     if (this.state !== 'active' || this.hasHitPlayer) return null;
 
-    const footY = this.curY + this.riderHeight / 2;
+    const footY = this.curY - this.bodyShiftY + this.riderHeight / 2;
     const rBox = new Phaser.Geom.Rectangle(
       this.curX - this.riderHitW / 2,
       footY - this.riderHitH,
