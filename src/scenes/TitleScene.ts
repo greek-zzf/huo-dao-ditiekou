@@ -800,14 +800,14 @@ export class TitleScene extends Phaser.Scene {
       'display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;margin-bottom:16px;';
     const controls: Array<[string, string]> = isTouchDevice()
       ? [
-          ['左半屏拖动', '八方向移动，拖得越远走得越快'],
+          ['左下角摇杆', '八方向移动，推得越远走得越快'],
           ['按住「冲刺」', '冲刺（耗体力，松开自动回复）'],
           ['点「喊话」', `喊“${tuning.shout.label}”，贴近的电鸡直接吓翻`],
           ['贴身擦过', '攒火气，攒满就“急眼”：见谁撞飞谁'],
           ['右上角 ⏸', '暂停 / 重新开始 / 回到标题'],
         ]
       : [
-          ['WASD / 方向键', '八方向移动（手机左半屏拖动）'],
+          ['WASD / 方向键', '八方向移动（手机用左下角摇杆）'],
           ['Shift', '冲刺（耗体力，松开自动回复）'],
           ['空格', `喊话“${tuning.shout.label}”，贴近的电鸡直接吓翻`],
           ['贴身擦过', '攒火气，攒满就“急眼”：见谁撞飞谁'],
