@@ -220,7 +220,7 @@ export class BossDirector {
       bossName: this.bossConfig.name,
       phaseCount,
       phaseIndex: this.defeated ? phaseCount : clampedIdx,
-      phaseName: this.defeated ? '闸机已开！' : phase?.name ?? '',
+      phaseName: this.defeated ? '站口已开！' : phase?.name ?? '',
       inTransition: this.state === 'transition',
       inIntro: this.state === 'intro',
       defeated: this.defeated,

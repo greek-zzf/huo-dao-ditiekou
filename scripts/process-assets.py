@@ -59,6 +59,10 @@ BG_TILE_UNWARP: dict[str, tuple[int, int, float, float, int, int]] = {
 GLOBAL_WHITE_KEYS = {"fx_shout_ring"}
 DARK_LUMA_ALPHA_KEYS = {"fx_rain"}
 
+# Drawn by script with real transparency: only resized, never cut out or cropped, because the game
+# places lettering and moving parts on them by pixel position.
+READY_ALPHA_KEYS = {"prop_metro_entrance", "prop_metro_shutter", "prop_metro_totem", "prop_road_cone"}
+
 # Target in-game @1x heights (output WebP assets are rendered at @2x for crisp display).
 # Scaled so human heads/bodies match consistently across player, bikes, and riders.
 # Width is ALWAYS computed strictly from each image's cropped aspect ratio.
@@ -112,7 +116,10 @@ TARGET_GAME_HEIGHTS: dict[str, int] = {
     "obstacle_ebike_fallen": 56,
     # World props
     "prop_checkpoint": 88,
-    "prop_subway_gate": 180,
+    "prop_metro_entrance": 336,
+    "prop_metro_shutter": 166,
+    "prop_metro_totem": 176,
+    "prop_road_cone": 50,
     "prop_traffic_light": 32,
     # Seam transition props (heights match TRANSITION_PROP_SPECS in WorldBuilder.ts)
     "prop_lamp_post": 180,
@@ -410,13 +417,16 @@ def process_sprite(
 ) -> tuple[tuple[int, int], tuple[int, int], tuple[int, int], int]:
     raw = Image.open(src_path)
     raw_size = raw.size
-    cutout = remove_white_background(
-        raw,
-        tol=tol,
-        hole_zones=INTERIOR_HOLE_ZONES.get(key),
-        global_white=key in GLOBAL_WHITE_KEYS,
-    )
-    cropped = crop_to_content(cutout, pad=2)
+    if key in READY_ALPHA_KEYS:
+        cropped = raw.convert("RGBA")
+    else:
+        cutout = remove_white_background(
+            raw,
+            tol=tol,
+            hole_zones=INTERIOR_HOLE_ZONES.get(key),
+            global_white=key in GLOBAL_WHITE_KEYS,
+        )
+        cropped = crop_to_content(cutout, pad=2)
     cw, ch = cropped.size
 
     game_w = max(1, round(game_height * cw / ch))

@@ -20,6 +20,7 @@ export interface RageView {
  * one hit instead.
  */
 export class Rage {
+  private shouts: Phaser.GameObjects.Text[] = [];
   private meter = 0;
   private activeSec = 0;
   private activeTotalSec = 1;
@@ -199,9 +200,11 @@ export class Rage {
     this.scene.tweens.add({ targets: ghost, alpha: 0, duration: 260, onComplete: () => ghost.destroy() });
   }
 
-  /** Big comic lettering slapped across the screen. */
+  /** Big comic lettering slapped across the screen. A new one replaces the last one. */
   public shoutOut(text: string, sub?: string): void {
     const { width } = this.scene.scale;
+    this.scene.tweens.killTweensOf(this.shouts);
+    this.shouts.forEach((p) => p.destroy());
     const big = addText(this.scene, width / 2, 220, text, {
       fontSize: '84px',
       color: '#fde047',
@@ -227,6 +230,7 @@ export class Rage {
           .setAngle(-3),
       );
     }
+    this.shouts = parts;
     if (!this.isReducedMotion()) {
       big.setScale(2.1);
       this.scene.tweens.add({ targets: big, scale: 1, duration: 170, ease: 'Back.Out' });
@@ -236,7 +240,10 @@ export class Rage {
       alpha: 0,
       delay: 620,
       duration: 260,
-      onComplete: () => parts.forEach((p) => p.destroy()),
+      onComplete: () => {
+        parts.forEach((p) => p.destroy());
+        if (this.shouts === parts) this.shouts = [];
+      },
     });
   }
 }

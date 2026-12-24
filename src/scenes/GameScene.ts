@@ -93,6 +93,8 @@ function getComboPraise(count: number): string {
   return '连击';
 }
 
+/** Time to walk down the station stairs. */
+const ENTER_STAIRS_SEC = 0.75;
 const CROWD_SLOW_SEC = 0.3;
 const SHOVE_SEC = 0.35;
 const WAVE_STAMINA_COST = 25;
@@ -149,8 +151,9 @@ export class GameScene extends Phaser.Scene {
   private rageAfterHit = false;
   /** Bikes sent flying during the current 急眼, for the ×N counter. */
   private smashStreak = 0;
-  /** Keeps the run going long enough to watch the Boss fly. */
-  private finaleHoldTimer = 0;
+  /** Walking down into the station: seconds so far, or -1 while the run is still on. */
+  private enteringSec = -1;
+  private enterFrom = { x: 0, y: 0 };
   private bossComplained = false;
   private slowMoScale = 1;
   private crowd?: Crowd;
@@ -393,7 +396,7 @@ export class GameScene extends Phaser.Scene {
       this.spawner,
       {
         onFightStart: (bossName, phaseCount) => {
-          this.showDebutToast(`Boss：${bossName}！扛过 ${phaseCount} 个阶段冲进闸机`);
+          this.showDebutToast(`Boss：${bossName}！扛过 ${phaseCount} 个阶段冲进地铁站`);
         },
         onPhaseTransition: (phaseIndex, phaseName) => {
           this.showDebutToast(`第 ${phaseIndex + 1} 阶段：${phaseName}！`);
@@ -591,7 +594,7 @@ export class GameScene extends Phaser.Scene {
     this.maxCombo = 0;
     this.rageAfterHit = false;
     this.smashStreak = 0;
-    this.finaleHoldTimer = 0;
+    this.enteringSec = -1;
     this.slowMoScale = tuning.juice.nearMissSlowScale;
     this.crowd = undefined;
     this.night = undefined;
@@ -1124,6 +1127,7 @@ export class GameScene extends Phaser.Scene {
     this.bossArenaCameraLock = false;
     this.knockbackTimer = 0;
 
+    this.stopEntering();
     // Place player cleanly at the start of the target segment
     const startOffsetX = seg.id === 1 ? tuning.player.startX : 120;
     this.playerX = seg.startX + startOffsetX;
@@ -1159,6 +1163,7 @@ export class GameScene extends Phaser.Scene {
     this.invincibleTimer = 0;
     this.playerContainer.setAlpha(1);
 
+    this.stopEntering();
     this.playerX = this.world.bossArenaLeftX + 180;
     this.playerY = (seg.playableTop + seg.playableBottom) / 2;
     this.playerContainer.setPosition(this.playerX, this.playerY);
@@ -1599,6 +1604,10 @@ export class GameScene extends Phaser.Scene {
 
     const dtSec = rawDtSec * timeScale;
     const simDeltaMs = clampedDeltaMs * timeScale;
+    if (this.enteringSec >= 0) {
+      this.updateEntering(dtSec);
+      return;
+    }
     this.elapsedRealSec += dtSec;
 
     if (this.nearMissComboTimer > 0) {
@@ -1719,15 +1728,9 @@ export class GameScene extends Phaser.Scene {
     this.checkBikeInteractions();
     if (this.isFinished) return;
 
-    // 9. Check finish condition (reached subway turnstile in Segment 5)
-    this.finaleHoldTimer = Math.max(0, this.finaleHoldTimer - dtSec);
-    if (
-      this.world.isBossGateUnlocked() &&
-      this.playerX >= this.world.finishX &&
-      this.finaleHoldTimer <= 0
-    ) {
-      playSfx(this, 'sfx_finish_subway', { volume: 0.75 });
-      this.finishRun('on_time');
+    // 9. Reached the metro entrance: the clock stops and the player walks down the stairs
+    if (this.world.isBossGateUnlocked() && this.playerX >= this.world.finishX) {
+      this.startEntering();
       return;
     }
 
@@ -1776,7 +1779,7 @@ export class GameScene extends Phaser.Scene {
     for (const p of this.world.pickups) if (!p.collected) lights.push({ x: p.x, y: p.y, radius: 58, strength: 0.7 });
     for (const lamp of this.world.signalLamps) lights.push({ x: lamp.pedLamp.x + 23, y: lamp.pedLamp.y, radius: 64 });
     if (seg.mechanicType === 'subway_boss') {
-      lights.push({ x: this.world.bossGateX, y: seg.playableTop - 50, radius: 210, strength: 0.75 });
+      lights.push(...(this.world.entrance?.getLights() ?? []));
     }
     this.night.update(dtSec, {
       camLeft,
@@ -2951,7 +2954,81 @@ export class GameScene extends Phaser.Scene {
     this.startRage(12);
   }
 
-  private smashStrandedBoss(): void {
+  private startEntering(): void {
+    this.enteringSec = 0;
+    this.enterFrom = { x: this.playerX, y: this.playerY };
+    this.playerBubble?.destroy();
+    this.playerBubble = undefined;
+    this.invincibleTimer = 0;
+    this.playerContainer.setAlpha(1);
+    this.playerImage?.clearTint();
+    // Nobody gets past the stranded Boss without knocking him over
+    this.smashStrandedBoss(true);
+    this.rage.cap(0.3);
+    playSfx(this, 'sfx_finish_subway', { volume: 0.75 });
+  }
+
+  /** Back to a normal run after a dev jump out of the station. */
+  private stopEntering(): void {
+    this.enteringSec = -1;
+    this.playerContainer.setScale(1);
+    this.playerVisualRoot.setPosition(0, 0).setAngle(0);
+    this.luggage?.setAlpha(1).setDisplaySize(30, 44);
+  }
+
+  /** The last moment of a successful run: over to the stairs, then down and out of sight. */
+  private updateEntering(dtSec: number): void {
+    const door = this.world.entrance;
+    this.enteringSec += dtSec;
+    const half = tuning.player.height / 2;
+    const cam = this.cameras.main;
+    const maxScrollX = Math.max(0, this.world.totalWidth - this.scale.width);
+    cam.scrollX = Phaser.Math.Linear(cam.scrollX, maxScrollX, Math.min(1, dtSec * 5));
+    this.wrecks.update(dtSec);
+    if (!door) {
+      this.finishRun('on_time');
+      return;
+    }
+    const front = { x: door.front.x, y: door.front.y - half };
+    const walkSec = Phaser.Math.Clamp(
+      Math.hypot(front.x - this.enterFrom.x, front.y - this.enterFrom.y) / 430,
+      0.15,
+      0.7,
+    );
+    const stairs = Phaser.Math.Clamp((this.enteringSec - walkSec) / ENTER_STAIRS_SEC, 0, 1);
+    let scale = 1;
+    if (stairs <= 0) {
+      const t = Phaser.Math.Clamp(this.enteringSec / walkSec, 0, 1);
+      this.playerX = Phaser.Math.Linear(this.enterFrom.x, front.x, t);
+      this.playerY = Phaser.Math.Linear(this.enterFrom.y, front.y, t);
+    } else {
+      // Further down the stairs is further up the screen, and smaller
+      scale = 1 - 0.5 * stairs;
+      const footY = Phaser.Math.Linear(door.front.y, door.inside.y, stairs);
+      this.playerX = Phaser.Math.Linear(door.front.x, door.inside.x, stairs);
+      this.playerY = footY - half * scale;
+    }
+    const step = Math.abs(Math.sin(this.enteringSec * 15)) * 5;
+    const fade = Phaser.Math.Clamp((1 - stairs) / 0.22, 0, 1);
+    this.playerContainer
+      .setPosition(this.playerX, this.playerY)
+      .setScale(scale)
+      .setAlpha(fade)
+      .setDepth(stairs > 0 ? door.depth + 0.3 : Math.max(door.depth + 0.3, depthFromFootY(this.playerY + half)));
+    this.playerVisualRoot.setPosition(0, -step).setAngle(Math.sin(this.enteringSec * 15) * 5);
+    if (this.luggage) {
+      this.luggage
+        .setPosition(this.playerX - 26 * scale, this.playerY + (half - 20) * scale)
+        .setAlpha(fade)
+        .setDepth(this.playerContainer.depth - 0.05);
+      if (stairs > 0) this.luggage.setDisplaySize(30 * scale, 44 * scale);
+    }
+    this.rage.update(dtSec, { x: this.playerX, y: this.playerY, height: tuning.player.height * scale });
+    this.updateNight(dtSec, this.world.getSegmentAtX(this.world.bossGateX));
+    if (stairs >= 1) this.finishRun('on_time');
+  }
+
+  private smashStrandedBoss(force = false): void {
     const boss = this.bossDirector.getStrandedBoss();
     if (!boss) return;
     const dx = boss.x - this.playerX;
@@ -2960,7 +3037,8 @@ export class GameScene extends Phaser.Scene {
       this.spawner.attachBossSpeechBubble(boss, linesConfig.rage.bossOutOfPower);
     }
     const footGap = boss.y + boss.visualHeight / 2 - (this.playerY + tuning.player.height / 2);
-    if (Math.abs(dx) > boss.visualWidth * 0.4 + 24 || Math.abs(footGap) > 64) return;
+    const inReach = Math.abs(dx) <= boss.visualWidth * 0.4 + 24 && Math.abs(footGap) <= 64;
+    if (!inReach && !(force && Math.abs(dx) < 300)) return;
     this.bossDirector.releaseBoss();
     this.score += tuning.rage.bossSmashScore;
     this.spawnStarBurst(boss.x, boss.y, 10);
@@ -2970,7 +3048,6 @@ export class GameScene extends Phaser.Scene {
     this.hitstopTimer = 0.12;
     this.shakeCamera(320, 0.012);
     this.startSlowMo(0.55, 0.35);
-    this.finaleHoldTimer = 0.75;
     this.rage.shoutOut(`${this.route.boss.name}，下班！`, `+${tuning.rage.bossSmashScore} 分`);
   }
 
@@ -3167,7 +3244,7 @@ export class GameScene extends Phaser.Scene {
         .setStrokeStyle(1.5, bossSnap.defeated ? 0x4ade80 : 0xfde047);
       this.bossHudPhaseBadgeText.setText(
         bossSnap.defeated
-          ? '闸机已开！'
+          ? '站口已开！'
           : bossSnap.inIntro
             ? `开场 · ${bossSnap.phaseName}`
             : bossSnap.inTransition
