@@ -67,13 +67,13 @@ interface WasdKeys {
 const TOUCH_UI = {
   stickHomeX: 200,
   stickHomeBottom: 170,
-  stickRadius: 66,
-  knobRadius: 30,
-  deadZonePx: 6,
+  stickRadius: 84,
+  /** How far from the centre a thumb may land and still grab the stick. */
+  stickGrabRadius: 165,
+  knobRadius: 38,
+  deadZonePx: 12,
   deadZoneRatio: 0.12,
   fullSpeedRatio: 0.7,
-  stickZoneWidthRatio: 0.55,
-  stickZoneTop: 96,
   buttonRadius: 64,
   sprintRight: 240,
   sprintBottom: 100,
@@ -227,8 +227,6 @@ export class GameScene extends Phaser.Scene {
   // Touch controls
   private touchActive = false;
   private touchMovePointerId: number | null = null;
-  private touchOriginX = 0;
-  private touchOriginY = 0;
   private touchVecX = 0;
   private touchVecY = 0;
   private touchSprintHeld = false;
@@ -239,7 +237,7 @@ export class GameScene extends Phaser.Scene {
   private touchShoutBtn?: Phaser.GameObjects.Arc;
   private touchShoutLabel?: Phaser.GameObjects.Text;
   private touchSprintBtn?: Phaser.GameObjects.Arc;
-  private touchStickHint?: Phaser.GameObjects.Container;
+  private touchStickHint?: Phaser.GameObjects.Text;
   private controlsHintText?: Phaser.GameObjects.Text;
   private tutorialText?: Phaser.GameObjects.Text;
 
@@ -1210,42 +1208,30 @@ export class GameScene extends Phaser.Scene {
     const { width, height } = this.scale;
     const t = TOUCH_UI;
 
+    // Fixed stick: always in the same corner, the ring never follows the thumb
+    const stickX = t.stickHomeX;
+    const stickY = height - t.stickHomeBottom;
     this.touchStickBase = this.add
-      .circle(t.stickHomeX, height - t.stickHomeBottom, t.stickRadius, 0x0f172a, 0.45)
-      .setStrokeStyle(3, 0x94a3b8, 0.75)
-      .setScrollFactor(0)
-      .setDepth(120)
-      .setVisible(false);
-    this.touchStickKnob = this.add
-      .circle(t.stickHomeX, height - t.stickHomeBottom, t.knobRadius, 0x38bdf8, 0.8)
-      .setScrollFactor(0)
-      .setDepth(121)
-      .setVisible(false);
-
-    // Resting hint so first-time players see where the thumb goes; hides on first drag
-    const hint = this.add
-      .container(t.stickHomeX, height - t.stickHomeBottom)
+      .circle(stickX, stickY, t.stickRadius, 0x0f172a, 0.38)
+      .setStrokeStyle(4, 0xe2e8f0, 0.7)
       .setScrollFactor(0)
       .setDepth(119)
       .setVisible(false);
-    const hintRing = this.add
-      .circle(0, 0, t.stickRadius, 0x0f172a, 0.28)
-      .setStrokeStyle(3, 0xe2e8f0, 0.55);
-    const hintKnob = this.add.circle(0, 0, t.knobRadius, 0xe2e8f0, 0.35);
-    const hintLabel = addText(this, 0, -t.stickRadius - 22, '按住拖动 · 移动', {
+    this.touchStickKnob = this.add
+      .circle(stickX, stickY, t.knobRadius, 0x38bdf8, 0.85)
+      .setStrokeStyle(3, 0xbae6fd, 0.9)
+      .setScrollFactor(0)
+      .setDepth(121)
+      .setVisible(false);
+    // Label for first-time players; goes away on the first drag
+    this.touchStickHint = addText(this, stickX, stickY - t.stickRadius - 22, '按住拖动 · 移动', {
       fontSize: '22px',
       color: '#f8fafc',
-    }).setOrigin(0.5);
-    hint.add([hintRing, hintKnob, hintLabel]);
-    this.touchStickHint = hint;
-    this.tweens.add({
-      targets: hintKnob,
-      x: { from: -18, to: 18 },
-      duration: 900,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.InOut',
-    });
+    })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(119)
+      .setVisible(false);
 
     const container = this.add.container(0, 0).setScrollFactor(0).setDepth(120);
     this.touchButtonsContainer = container;
@@ -1306,62 +1292,49 @@ export class GameScene extends Phaser.Scene {
       this.time.delayedCall(120, () => shoutBtn.setScale(1));
     });
 
+    const steer = (pointer: Phaser.Input.Pointer) => {
+      const dx = pointer.x - stickX;
+      const dy = pointer.y - stickY;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= t.deadZonePx) {
+        this.touchVecX = 0;
+        this.touchVecY = 0;
+        this.touchStickKnob?.setPosition(stickX, stickY);
+        return;
+      }
+      const nx = dx / dist;
+      const ny = dy / dist;
+      // The knob stops at the rim, however far the thumb slides
+      const reach = Math.min(dist, t.stickRadius);
+      // Full speed from ~70% travel; small nudges still allow slow precise steps
+      const strength = Phaser.Math.Clamp(
+        (reach / t.stickRadius - t.deadZoneRatio) / (t.fullSpeedRatio - t.deadZoneRatio),
+        0.25,
+        1,
+      );
+      this.touchVecX = nx * strength;
+      this.touchVecY = ny * strength;
+      this.touchStickKnob?.setPosition(stickX + nx * reach, stickY + ny * reach);
+    };
+
     this.input.on(Phaser.Input.Events.POINTER_DOWN, (pointer: Phaser.Input.Pointer) => {
       if (pointer.wasTouch && !this.touchActive) {
         this.setTouchMode(true);
       }
       if (!this.touchActive || this.isPaused) return;
-      // Left part of the screen below the HUD strip is the floating stick zone
+      // A thumb landing a little outside the ring still grabs the stick
       if (
-        pointer.x < width * t.stickZoneWidthRatio &&
-        pointer.y > t.stickZoneTop &&
-        this.touchMovePointerId === null
+        this.touchMovePointerId === null &&
+        Math.hypot(pointer.x - stickX, pointer.y - stickY) <= t.stickGrabRadius
       ) {
         this.touchMovePointerId = pointer.id;
-        this.touchOriginX = pointer.x;
-        this.touchOriginY = pointer.y;
-        this.touchVecX = 0;
-        this.touchVecY = 0;
-        this.touchStickBase?.setPosition(pointer.x, pointer.y).setVisible(true);
-        this.touchStickKnob?.setPosition(pointer.x, pointer.y).setVisible(true);
         this.touchStickHint?.setVisible(false);
+        steer(pointer);
       }
     });
 
     this.input.on(Phaser.Input.Events.POINTER_MOVE, (pointer: Phaser.Input.Pointer) => {
-      if (pointer.id !== this.touchMovePointerId) return;
-      const maxDist = t.stickRadius;
-      let dx = pointer.x - this.touchOriginX;
-      let dy = pointer.y - this.touchOriginY;
-      let dist = Math.hypot(dx, dy);
-      // Stick base follows the thumb when it slides past the rim, so direction changes stay short
-      if (dist > maxDist) {
-        const pull = dist - maxDist;
-        this.touchOriginX += (dx / dist) * pull;
-        this.touchOriginY += (dy / dist) * pull;
-        this.touchStickBase?.setPosition(this.touchOriginX, this.touchOriginY);
-        dx = pointer.x - this.touchOriginX;
-        dy = pointer.y - this.touchOriginY;
-        dist = maxDist;
-      }
-      if (dist > t.deadZonePx) {
-        const nx = dx / dist;
-        const ny = dy / dist;
-        // Full speed from ~70% travel; small nudges still allow slow precise steps
-        const travel = dist / maxDist;
-        const strength = Phaser.Math.Clamp(
-          (travel - t.deadZoneRatio) / (t.fullSpeedRatio - t.deadZoneRatio),
-          0.25,
-          1,
-        );
-        this.touchVecX = nx * strength;
-        this.touchVecY = ny * strength;
-        this.touchStickKnob?.setPosition(this.touchOriginX + dx, this.touchOriginY + dy);
-      } else {
-        this.touchVecX = 0;
-        this.touchVecY = 0;
-        this.touchStickKnob?.setPosition(this.touchOriginX, this.touchOriginY);
-      }
+      if (pointer.id === this.touchMovePointerId) steer(pointer);
     });
 
     const releaseStick = (pointer: Phaser.Input.Pointer) => {
@@ -1380,6 +1353,8 @@ export class GameScene extends Phaser.Scene {
   private setTouchMode(on: boolean): void {
     this.touchActive = on;
     this.touchButtonsContainer?.setVisible(on);
+    this.touchStickBase?.setVisible(on);
+    this.touchStickKnob?.setVisible(on);
     this.touchStickHint?.setVisible(on && !this.isFinished && this.elapsedRealSec < TOUCH_UI.hintMaxSec);
     this.controlsHintText?.setVisible(!on);
     this.tutorialText?.setText(this.getTutorialText(on));
@@ -1392,8 +1367,9 @@ export class GameScene extends Phaser.Scene {
     this.touchMovePointerId = null;
     this.touchVecX = 0;
     this.touchVecY = 0;
-    this.touchStickBase?.setVisible(false);
-    this.touchStickKnob?.setVisible(false);
+    if (this.touchStickBase) {
+      this.touchStickKnob?.setPosition(this.touchStickBase.x, this.touchStickBase.y);
+    }
   }
 
   /** Per-frame touch UI state: shout button dims during cooldown, the stick hint times out. */
@@ -1402,6 +1378,9 @@ export class GameScene extends Phaser.Scene {
     // 抢位王's lower gap sits right under the buttons, so let it show through during that fight
     const overGap = this.world.bossParking !== undefined && this.bossArenaCameraLock;
     this.touchButtonsContainer?.setAlpha(overGap ? 0.5 : 1);
+    this.touchStickBase?.setAlpha(overGap ? 0.5 : 1);
+    // Dimmer while nobody is holding it, since it always covers a bit of the road
+    this.touchStickKnob?.setAlpha(this.touchMovePointerId === null || overGap ? 0.55 : 1);
     const ready = this.shoutCooldown <= 0;
     this.touchShoutBtn?.setAlpha(ready ? 1 : 0.4);
     this.touchShoutLabel?.setAlpha(ready ? 1 : 0.55);
