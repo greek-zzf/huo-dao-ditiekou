@@ -122,7 +122,7 @@
     {
       "id": "lz_last_gap",
       "title": "最后一条缝",
-      "subtitle": "只剩最后一条缝，你还是冲进了闸机，抢位王看傻了",
+      "subtitle": "只剩最后一条缝，你还是冲进了地铁站，抢位王看傻了",
       "priority": 82,
       "condition": "boss_last_gap",
       "allowedEndings": [
@@ -161,7 +161,7 @@
     {
       "id": "boss_ko",
       "title": "倒在了地铁口",
-      "subtitle": "都看见闸机了，偏偏被电鸡之王送回医院",
+      "subtitle": "都看见地铁站了，偏偏被电鸡之王送回医院",
       "priority": 76,
       "condition": "boss_ko",
       "allowedEndings": [
@@ -546,7 +546,7 @@
     },
     {
       "id": "roast_win_last_minute",
-      "text": "离 9:00 只剩 {剩余秒数} 秒压哨进站，连闸机都为你松了一口气。",
+      "text": "离 9:00 只剩 {剩余秒数} 秒压哨进站，连站务员都为你松了一口气。",
       "when": {
         "endings": [
           "on_time"

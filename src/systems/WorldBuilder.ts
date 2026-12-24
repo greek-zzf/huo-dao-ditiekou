@@ -15,6 +15,7 @@ import { hasTexture, playSfx } from './AssetManager';
 import { getSignText, linesConfig } from './LineManager';
 import { BossParkingArena } from './parking/BossParkingArena';
 import { ParkingSea } from './parking/ParkingSea';
+import { MetroEntrance } from './MetroEntrance';
 import { addText } from './TextStyle';
 import { Rng } from './SeededRandom';
 
@@ -87,10 +88,8 @@ export class WorldBuilder {
   /** Parked-bike Boss arena, if this route has one. */
   public bossParking?: BossParkingArena;
 
-  private bossGateBarrier?: Phaser.GameObjects.Container;
-  private bossGateBarRect?: Phaser.GameObjects.Rectangle;
-  private bossGateStatusText?: Phaser.GameObjects.Text;
-  private bossGateLockedText = linesConfig.ui.bossGateLocked;
+  /** The metro entrance at the end of the route. */
+  public entrance?: MetroEntrance;
   private bossGateUnlocked = false;
   private constructionOverlay?: Phaser.GameObjects.Graphics;
 
@@ -487,23 +486,6 @@ export class WorldBuilder {
       }
       for (let y = seg.playableTop; y < seg.playableBottom; y += 80) {
         g.lineBetween(seg.startX, y, seg.endX, y);
-      }
-
-      // Subway finish zone shading
-      g.fillStyle(0x16a34a, 0.28);
-      g.fillRect(
-        this.finishX,
-        seg.playableTop,
-        seg.endX - this.finishX,
-        seg.playableBottom - seg.playableTop,
-      );
-
-      // Checkered finish strip
-      const tile = 20;
-      for (let y = seg.playableTop; y < seg.playableBottom; y += tile) {
-        const row = Math.floor((y - seg.playableTop) / tile);
-        g.fillStyle(row % 2 === 0 ? 0x4ade80 : 0x052e16, 0.9);
-        g.fillRect(this.finishX, y, 14, Math.min(tile, seg.playableBottom - y));
       }
     }
   }
@@ -1120,74 +1102,16 @@ export class WorldBuilder {
     }
 
     if (seg.mechanicType === 'subway_boss' && seg.bossArena) {
-      const midY = (seg.playableTop + seg.playableBottom) / 2;
-      // Subway gate / turnstile visual
-      if (hasTexture(this.scene, 'prop_subway_gate')) {
-        this.scene.add
-          .image(this.finishX + 75, midY, 'prop_subway_gate')
-          .setDisplaySize(133, 180)
-          .setDepth(6);
-      } else {
-        // Stylized subway turnstiles in greybox
-        const g = this.scene.add.graphics().setDepth(5);
-        g.fillStyle(0x166534, 0.9);
-        g.fillRoundedRect(this.finishX + 26, seg.playableTop + 30, 124, seg.playableBottom - seg.playableTop - 60, 10);
-        g.lineStyle(3, 0x4ade80, 1);
-        g.strokeRoundedRect(this.finishX + 26, seg.playableTop + 30, 124, seg.playableBottom - seg.playableTop - 60, 10);
-
-        // Turnstile lanes
-        for (let ty = seg.playableTop + 72; ty < seg.playableBottom - 70; ty += 76) {
-          g.fillStyle(0x0f172a, 0.95);
-          g.fillRect(this.finishX + 18, ty, 52, 16);
-          g.fillStyle(0x4ade80, 1);
-          g.fillCircle(this.finishX + 26, ty + 8, 4);
-        }
-
-        addText(this.scene, this.finishX + 96, midY, '地铁口\n闸机', {
-          fontSize: '26px',
-          color: '#bbf7d0',
-          align: 'center',
-        })
-          .setOrigin(0.5)
-          .setDepth(6);
-      }
-
-      // Code-drawn metro station sign visible inside the Boss arena (e.g. 科技园站)
-      if (seg.stationLabel) {
-        const signX = this.bossGateX - 18;
-        const signY = seg.playableTop - 56;
-        const badgeText = `🚇 ${seg.stationLabel} · A口`;
-        const badgeW = Math.max(156, badgeText.length * 16 + 24);
-        this.scene.add
-          .rectangle(signX, signY, badgeW, 34, 0x15803d, 0.96)
-          .setStrokeStyle(2.5, 0xf8fafc)
-          .setOrigin(1, 0.5)
-          .setDepth(19);
-        addText(this.scene, signX - badgeW / 2, signY, badgeText, {
-          fontSize: '15px',
-          color: '#ffffff',
-        })
-          .setOrigin(0.5)
-          .setDepth(20);
-      }
-
-      // Boss lock gate barrier (blocks entering gate until all Boss phases are cleared)
-      this.bossGateLockedText = seg.bossGateLockedText ?? linesConfig.ui.bossGateLocked;
-      const gateH = seg.playableBottom - seg.playableTop;
-      const barrier = this.scene.add.container(this.bossGateX, midY).setDepth(18);
-      const barRect = this.scene.add
-        .rectangle(0, 0, 16, gateH, 0xef4444, 0.72)
-        .setStrokeStyle(2, 0xfef08a);
-      const statusText = addText(this.scene, -16, -gateH / 2 + 26, this.bossGateLockedText, {
-        fontSize: '14px',
-        color: '#fef08a',
-        backgroundColor: '#7f1d1dee',
-        padding: { x: 8, y: 4 },
-      }).setOrigin(1, 0.5);
-      barrier.add([barRect, statusText]);
-      this.bossGateBarrier = barrier;
-      this.bossGateBarRect = barRect;
-      this.bossGateStatusText = statusText;
+      this.entrance = new MetroEntrance(this.scene, {
+        gateX: this.bossGateX,
+        endX: seg.endX,
+        playableTop: seg.playableTop,
+        playableBottom: seg.playableBottom,
+        title: seg.stationTitle ?? '地铁站',
+        name: seg.stationLabel ?? 'A口',
+        lockedText: seg.bossGateLockedText ?? linesConfig.ui.bossGateLocked,
+        openText: linesConfig.ui.bossGateOpen,
+      });
       this.bossGateUnlocked = false;
     }
 
@@ -1859,43 +1783,12 @@ export class WorldBuilder {
   public unlockBossGate(): void {
     if (this.bossGateUnlocked) return;
     this.bossGateUnlocked = true;
-    if (this.bossGateBarRect) {
-      this.bossGateBarRect.setFillStyle(0x4ade80, 0.25).setStrokeStyle(2, 0x4ade80);
-    }
-    if (this.bossGateStatusText) {
-      this.bossGateStatusText
-        .setText(linesConfig.ui.bossGateOpen)
-        .setStyle({
-          color: '#f0fdf4',
-          backgroundColor: '#15803dee',
-        });
-    }
-    if (this.bossGateBarrier) {
-      this.scene.tweens.add({
-        targets: this.bossGateBarRect,
-        alpha: 0,
-        duration: 450,
-      });
-    }
+    this.entrance?.open();
   }
 
   public resetBossGate(): void {
     this.bossGateUnlocked = false;
-    if (this.bossGateBarRect) {
-      this.scene.tweens.killTweensOf(this.bossGateBarRect);
-      this.bossGateBarRect
-        .setAlpha(1)
-        .setFillStyle(0xef4444, 0.72)
-        .setStrokeStyle(2, 0xfef08a);
-    }
-    if (this.bossGateStatusText) {
-      this.bossGateStatusText
-        .setText(this.bossGateLockedText)
-        .setStyle({
-          color: '#fef08a',
-          backgroundColor: '#7f1d1dee',
-        });
-    }
+    this.entrance?.reset();
   }
 
   public isBossGateUnlocked(): boolean {

@@ -299,6 +299,7 @@
         "roadColor": "#27303f",
         "sidewalkColor": "#334155",
         "accentColor": "#4ade80",
+        "stationLabel": "华强北站 · A口",
         "mechanicType": "subway_boss",
         "newBikes": ["boss"],
         "bikePool": [],
@@ -316,7 +317,7 @@
           "bottleneckWidth": 420,
           "triggerOffsetX": 460,
           "gateOffsetFromRight": 240,
-          "finishOffsetFromRight": 180
+          "finishOffsetFromRight": 232
         }
       }
     ]
@@ -611,8 +612,8 @@
         "sidewalkColor": "#334155",
         "accentColor": "#a855f7",
         "mechanicType": "subway_boss",
-        "stationLabel": "科技园站",
-        "bossGateLockedText": "扛过外卖骑士团 3 个阶段即可冲进闸机",
+        "stationLabel": "科技园站 · A口",
+        "bossGateLockedText": "扛过外卖骑士团 3 个阶段，站口就开门",
         "newBikes": ["knight_boss"],
         "bikePool": [],
         "spawnIntervalMs": 99999,
@@ -629,7 +630,7 @@
           "bottleneckWidth": 420,
           "triggerOffsetX": 460,
           "gateOffsetFromRight": 240,
-          "finishOffsetFromRight": 180
+          "finishOffsetFromRight": 232
         }
       }
     ]
@@ -1012,7 +1013,7 @@
         "sidewalkColor": "#334155",
         "accentColor": "#2dd4bf",
         "mechanicType": "subway_boss",
-        "stationLabel": "灵芝站",
+        "stationLabel": "灵芝站 · A口",
         "bossGateLockedText": "先扛过抢位王前 2 个阶段",
         "newBikes": [
           "seat_boss"
@@ -1036,7 +1037,7 @@
           "bottleneckWidth": 420,
           "triggerOffsetX": 460,
           "gateOffsetFromRight": 240,
-          "finishOffsetFromRight": 180,
+          "finishOffsetFromRight": 232,
           "parkedArena": true
         }
       }
@@ -1425,7 +1426,8 @@
         "sidewalkColor": "#334155",
         "accentColor": "#f97316",
         "mechanicType": "subway_boss",
-        "stationLabel": "深圳北站",
+        "stationTitle": "高铁站",
+        "stationLabel": "深圳北站 · 进站口",
         "bossGateLockedText": "甩掉拉客大队 3 个阶段就能进站",
         "newBikes": [
           "tout_boss"
@@ -1449,7 +1451,7 @@
           "bottleneckWidth": 420,
           "triggerOffsetX": 460,
           "gateOffsetFromRight": 240,
-          "finishOffsetFromRight": 180
+          "finishOffsetFromRight": 232
         }
       }
     ]
@@ -1847,9 +1849,9 @@
           "bottleneckWidth": 420,
           "triggerOffsetX": 460,
           "gateOffsetFromRight": 240,
-          "finishOffsetFromRight": 180
+          "finishOffsetFromRight": 232
         },
-        "stationLabel": "老街",
+        "stationLabel": "老街站 · A口",
         "bossGateLockedText": "熬过清仓喇叭王 3 个阶段就能进站"
       }
     ]
@@ -2271,6 +2273,7 @@
         "roadColor": "#27303f",
         "sidewalkColor": "#334155",
         "accentColor": "#4ade80",
+        "stationLabel": "末班车 23:20 · A口",
         "mechanicType": "subway_boss",
         "newBikes": [
           "neon_boss"
@@ -2294,7 +2297,7 @@
           "bottleneckWidth": 420,
           "triggerOffsetX": 460,
           "gateOffsetFromRight": 240,
-          "finishOffsetFromRight": 180
+          "finishOffsetFromRight": 232
         },
         "bossGateLockedText": "熬过霓虹改装王 3 个阶段就能进站",
         "night": {

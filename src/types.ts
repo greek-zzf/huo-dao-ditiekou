@@ -768,7 +768,10 @@ export interface SegmentConfig {
   signText?: string;
   startLabel?: string;
   crosswalkTitle?: string;
+  /** Small line on the metro entrance, e.g. 灵芝站 · A口. */
   stationLabel?: string;
+  /** Big lettering on the entrance; 地铁站 when missing. */
+  stationTitle?: string;
   bossGateLockedText?: string;
   crosswalk?: SegmentCrosswalkConfig;
   alley?: SegmentAlleyConfig;

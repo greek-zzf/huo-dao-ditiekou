@@ -945,6 +945,26 @@ def synth_topple() -> np.ndarray:
     return soft_clip(buf, drive=1.4)
 
 
+# 32. sfx_shutter: a rolling shutter rattling up, then a clunk, ~0.85s
+def synth_shutter() -> np.ndarray:
+    buf = np.zeros(int(0.9 * SR), dtype=np.float64)
+    rng = np.random.default_rng(3232)
+    at, step = 0.0, 0.052
+    while at < 0.62:
+        m = int(0.045 * SR)
+        u = np.linspace(0.0, 0.045, m, endpoint=False)
+        tick = svf_bandpass(rng.normal(0.0, 1.0, m), 1500.0 + 1300.0 * at, q=2.2) * np.exp(-75.0 * u)
+        place(buf, tick, at, 0.8)
+        at += step
+        step = max(0.022, step * 0.93)
+    m = int(0.22 * SR)
+    u = np.linspace(0.0, 0.22, m, endpoint=False)
+    clunk = np.sin(phase_from_freq(np.geomspace(190.0, 80.0, m))) * np.exp(-19.0 * u)
+    clunk += 0.4 * svf_bandpass(rng.normal(0.0, 1.0, m), 1100.0, q=1.5) * np.exp(-34.0 * u)
+    place(buf, clunk, 0.63, 1.0)
+    return light_reverb(soft_clip(buf, drive=1.4), mix=0.14)
+
+
 # 24. sfx_splash: wheels through a puddle, ~0.45s
 def synth_splash() -> np.ndarray:
     n = int(0.48 * SR)
@@ -996,6 +1016,7 @@ SYNTHS = {
     "sfx_smash": synth_smash,
     "sfx_rage": synth_rage,
     "sfx_topple": synth_topple,
+    "sfx_shutter": synth_shutter,
 }
 
 
