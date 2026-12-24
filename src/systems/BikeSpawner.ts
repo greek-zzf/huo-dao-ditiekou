@@ -88,7 +88,8 @@ export interface BikeEntity {
   /** Upright characters on the 清仓 banner (the sprite itself gets mirrored). */
   bannerText?: Phaser.GameObjects.Text;
   cargoVisual?: Phaser.GameObjects.Container;
-  capeVisual?: Phaser.GameObjects.Rectangle;
+  /** Glow around the raincoat: a silhouette of the rider, or a plain box when the art is missing. */
+  capeVisual?: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle;
   brakeLightVisual?: Phaser.GameObjects.Arc;
   brakeGlowVisual?: Phaser.GameObjects.Arc;
   headlightVisual?: Phaser.GameObjects.Triangle;
@@ -1393,7 +1394,7 @@ export class BikeSpawner {
     let bodyRect: Phaser.GameObjects.Rectangle | undefined;
     let bodyImage: Phaser.GameObjects.Image | undefined;
     let cargoVisual: Phaser.GameObjects.Container | undefined;
-    let capeVisual: Phaser.GameObjects.Rectangle | undefined;
+    let capeVisual: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle | undefined;
     let brakeLightVisual: Phaser.GameObjects.Arc | undefined;
     let brakeGlowVisual: Phaser.GameObjects.Arc | undefined;
     let countdownTag: Phaser.GameObjects.Text | undefined;
@@ -1404,21 +1405,29 @@ export class BikeSpawner {
       cargoType = this.trafficRng.pick(cBeh.cargoTypes) ?? '冰箱';
     }
 
-    // Raincoat billowing aura / cape layer (visible in both PNG and greybox mode)
-    if (cfg.id === 'raincoat') {
-      capeVisual = this.scene.add
-        .rectangle(0, 0, visualWidth, visualHeight, 0x2dd4bf, 0.28)
-        .setStrokeStyle(2, 0x99f6e4, 0.9);
-      visualRoot.add(capeVisual);
-    }
-
     const spriteKey = this.resolveSpriteKey(cfg, orientation);
     const useFallback =
       (!spriteKey || !hasTexture(this.scene, spriteKey)) &&
       Boolean(cfg.fallbackSprite && hasTexture(this.scene, cfg.fallbackSprite));
     const finalSpriteKey = useFallback ? cfg.fallbackSprite! : spriteKey;
 
-    if (finalSpriteKey && hasTexture(this.scene, finalSpriteKey)) {
+    const hasBodyArt = Boolean(finalSpriteKey && hasTexture(this.scene, finalSpriteKey));
+
+    // Raincoat glow, behind the rider: lights up when the coat is about to billow and while it is wide
+    if (cfg.id === 'raincoat') {
+      capeVisual = hasBodyArt
+        ? this.scene.add
+            .image(0, 0, finalSpriteKey!)
+            .setDisplaySize(visualWidth, visualHeight)
+            .setTintMode(Phaser.TintModes.FILL)
+            .setAlpha(0)
+        : this.scene.add
+            .rectangle(0, 0, visualWidth, visualHeight, 0x2dd4bf, 0.28)
+            .setStrokeStyle(2, 0x99f6e4, 0.9);
+      visualRoot.add(capeVisual);
+    }
+
+    if (finalSpriteKey && hasBodyArt) {
       const img = this.scene.add
         .image(0, 0, finalSpriteKey)
         .setDisplaySize(visualWidth, visualHeight);
@@ -2497,6 +2506,7 @@ export class BikeSpawner {
     let targetScaleY = 1;
     let capeAlpha = 0.25;
     let capeColor = 0x2dd4bf;
+    let glowAlpha = 0;
 
     if (bike.capeTimer >= activeStart) {
       // Cape fully billowed wide!
@@ -2505,6 +2515,7 @@ export class BikeSpawner {
       targetScaleY = isHorizontal ? beh.expandedScaleY : beh.expandedScaleX;
       capeAlpha = 0.52;
       capeColor = 0x14b8a6;
+      glowAlpha = 0.85;
     } else if (bike.capeTimer >= warnStart) {
       // Fluttering wind warning right before expanding
       const flutter = Math.sin(bike.capeTimer * 40) * 0.08;
@@ -2512,12 +2523,13 @@ export class BikeSpawner {
       targetScaleY = 1.12 - flutter;
       capeAlpha = 0.45;
       capeColor = 0xfef08a;
+      glowAlpha = 0.75 + 0.25 * Math.sin(bike.capeTimer * 26);
     }
 
     bike.dynamicScaleX = Phaser.Math.Linear(bike.dynamicScaleX, targetScaleX, Math.min(1, dtSec * 12));
     bike.dynamicScaleY = Phaser.Math.Linear(bike.dynamicScaleY, targetScaleY, Math.min(1, dtSec * 12));
 
-    if (bike.capeVisual) {
+    if (bike.capeVisual instanceof Phaser.GameObjects.Rectangle) {
       bike.capeVisual.setScale(bike.dynamicScaleX, bike.dynamicScaleY);
       bike.capeVisual.setFillStyle(capeColor, capeAlpha);
     }
@@ -2528,6 +2540,16 @@ export class BikeSpawner {
         baseScaleX * (1 + (bike.dynamicScaleX - 1) * 0.65),
         baseScaleY * (1 + (bike.dynamicScaleY - 1) * 0.65),
       );
+      if (bike.capeVisual instanceof Phaser.GameObjects.Image) {
+        // Same picture, a few pixels bigger all round, filled with one colour
+        const body = bike.bodyImage;
+        bike.capeVisual
+          .setTexture(body.texture.key)
+          .setFlipX(body.flipX)
+          .setDisplaySize(body.displayWidth + 10, body.displayHeight + 10)
+          .setTint(capeColor === 0xfef08a ? 0xfacc15 : 0x2dd4bf)
+          .setAlpha(glowAlpha);
+      }
     }
   }
 
