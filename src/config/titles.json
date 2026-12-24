@@ -466,6 +466,26 @@
       "routeIds": [
         "yelu"
       ]
+    },
+    {
+      "id": "rage_smash",
+      "title": "急眼打工人",
+      "subtitle": "一路撞飞 6 辆以上，今天谁也别拦我上班",
+      "priority": 81,
+      "condition": "smashed_6",
+      "allowedEndings": [
+        "on_time"
+      ]
+    },
+    {
+      "id": "loud_topple",
+      "title": "一嗓子放倒",
+      "subtitle": "光靠喊，就喊翻了 3 辆电鸡",
+      "priority": 77,
+      "condition": "toppled_3",
+      "allowedEndings": [
+        "on_time"
+      ]
     }
   ],
   "roasts": [
@@ -926,6 +946,36 @@
         "routeIds": [
           "yelu"
         ]
+      }
+    },
+    {
+      "id": "roast_smash_1",
+      "text": "你今天撞飞了 {撞飞次数} 辆电鸡。终于轮到它们躲你了。",
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "minSmashed": 3
+      }
+    },
+    {
+      "id": "roast_smash_2",
+      "text": "{撞飞次数} 辆电鸡表示：再也不敢惹赶着上班的人。",
+      "when": {
+        "endings": [
+          "on_time"
+        ],
+        "minSmashed": 3
+      }
+    },
+    {
+      "id": "roast_smash_3",
+      "text": "撞飞了 {撞飞次数} 辆，自己也被撞了 {被撞次数} 次。这叫互相尊重。",
+      "when": {
+        "endings": [
+          "sick_leave"
+        ],
+        "minSmashed": 2
       }
     }
   ]
