@@ -902,6 +902,49 @@ def synth_tire_hiss() -> np.ndarray:
     return soft_clip(hiss * env * 0.8, drive=1.2)
 
 
+# 29. sfx_smash: a cartoon clang with a rising spring as the bike takes off, ~0.55s
+def synth_smash() -> np.ndarray:
+    n = int(0.58 * SR)
+    t = np.linspace(0.0, 0.58, n, endpoint=False)
+    rng = np.random.default_rng(2929)
+    thud = np.sin(phase_from_freq(np.geomspace(230.0, 60.0, n))) * np.exp(-15.0 * t)
+    crunch = svf_bandpass(rng.normal(0.0, 1.0, n), 1700.0, q=1.3) * np.exp(-26.0 * t)
+    clang = sum(np.sin(2.0 * np.pi * f * t) for f in (1130.0, 1690.0, 2470.0)) * np.exp(-17.0 * t) / 3.0
+    wob = 1.0 + 0.16 * np.sin(2.0 * np.pi * 24.0 * t)
+    spring = np.sin(phase_from_freq(np.geomspace(330.0, 1250.0, n) * wob)) * np.clip((t - 0.04) / 0.03, 0, 1) * np.exp(-5.5 * t)
+    return light_reverb(soft_clip(1.1 * thud + 0.8 * crunch + 0.35 * clang + 0.42 * spring, drive=1.7), mix=0.12)
+
+
+# 30. sfx_rage: a growl swelling into a brass stab, ~0.8s
+def synth_rage() -> np.ndarray:
+    n = int(0.85 * SR)
+    t = np.linspace(0.0, 0.85, n, endpoint=False)
+    ph = phase_from_freq(np.where(t < 0.28, 95.0 + 420.0 * t, 330.0) * (1.0 + 0.012 * np.sin(2.0 * np.pi * 6.5 * t)))
+    saw = sum(np.sin(ph * k) / k for k in range(1, 14))
+    fifth = sum(np.sin(ph * 1.5 * k) / k for k in range(1, 9)) * (t >= 0.28)
+    env = np.where(t < 0.28, (t / 0.28) ** 1.6 * 0.8, np.exp(-4.2 * (t - 0.28)))
+    boom = np.sin(phase_from_freq(48.0 + 110.0 * np.exp(-20.0 * np.maximum(0.0, t - 0.28)))) * (t >= 0.28) * np.exp(-7.0 * np.maximum(0.0, t - 0.28))
+    return light_reverb(soft_clip((saw + 0.7 * fifth) * env * 0.55 + boom, drive=1.8), mix=0.18)
+
+
+# 31. sfx_topple: tyre squeal, then the bike clatters over, ~0.7s
+def synth_topple() -> np.ndarray:
+    buf = np.zeros(int(0.8 * SR), dtype=np.float64)
+    rng = np.random.default_rng(3131)
+    n = int(0.24 * SR)
+    t = np.linspace(0.0, 0.24, n, endpoint=False)
+    squeal = np.sin(phase_from_freq(1500.0 + 260.0 * np.sin(2.0 * np.pi * 21.0 * t) - 900.0 * t)) * np.sin(np.pi * t / 0.24)
+    place(buf, squeal, 0.0, 0.42)
+    for i, start in enumerate((0.22, 0.32, 0.40)):
+        m = int(0.2 * SR)
+        u = np.linspace(0.0, 0.2, m, endpoint=False)
+        thud = np.sin(phase_from_freq(np.geomspace(210.0, 90.0, m))) * np.exp(-24.0 * u)
+        rattle = svf_bandpass(rng.normal(0.0, 1.0, m), 1900.0, q=2.0) * np.exp(-30.0 * u)
+        place(buf, thud, start, 0.8 / (i + 1))
+        place(buf, rattle, start, 0.6 / (i + 1))
+    return soft_clip(buf, drive=1.4)
+
+
 # 24. sfx_splash: wheels through a puddle, ~0.45s
 def synth_splash() -> np.ndarray:
     n = int(0.48 * SR)
@@ -950,6 +993,9 @@ SYNTHS = {
     "sfx_flash": synth_flash,
     "sfx_bass_boom": synth_bass_boom,
     "sfx_tire_hiss": synth_tire_hiss,
+    "sfx_smash": synth_smash,
+    "sfx_rage": synth_rage,
+    "sfx_topple": synth_topple,
 }
 
 

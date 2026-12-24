@@ -361,9 +361,7 @@ export class BossDirector {
     if (this.state === 'idle') return;
 
     if (this.state === 'done') {
-      if (this.bossBike && this.bossBike.state === 'boss_exit') {
-        this.bossBike.x += this.bossBike.direction * 380 * dtSec;
-      }
+      this.updateOutOfPower(dtSec, playerX, playerY);
       return;
     }
 
@@ -1346,7 +1344,9 @@ export class BossDirector {
     if (this.bossBike) {
       this.setBossBodyVisible(true);
       this.bossBike.countdownTag?.setVisible(false);
-      this.bossBike.state = 'boss_exit';
+      this.bossBike.state = 'boss_out_of_power';
+      this.bossBike.vx = 0;
+      this.bossBike.vy = 0;
     }
     this.callbacks.onSquadVisibilityChange?.(false);
 
@@ -1492,6 +1492,33 @@ export class BossDirector {
     this.logicalMoves.clear();
     this.bodyOwnerMoveId = null;
     this.clearDebugLabels();
+  }
+
+  /** After the last phase the battery is flat: the Boss rolls to a stop in front of the gate. */
+  private updateOutOfPower(dtSec: number, playerX: number, playerY: number): void {
+    const bike = this.bossBike;
+    if (!bike || bike.state !== 'boss_out_of_power') return;
+    if (bike.direction !== -1) this.spawner.flipBikeDirection(bike);
+    const gateX = this.world.bossGateX;
+    const targetX = Phaser.Math.Clamp(playerX + 210, gateX - 90, gateX + 10);
+    const k = Math.min(1, dtSec * 4.5);
+    // Settles in the player's lane while they are still coming, then stays put
+    if (Math.abs(bike.x - targetX) > 30 || bike.x - playerX > 260) {
+      bike.x = Phaser.Math.Linear(bike.x, targetX, k);
+      const lift = bike.visualHeight / 2 - 31;
+      bike.y = Phaser.Math.Linear(bike.y, playerY - Math.max(0, lift), k);
+    }
+    bike.vx = 0;
+    bike.vy = 0;
+  }
+
+  public getStrandedBoss(): BikeEntity | null {
+    return this.bossBike?.state === 'boss_out_of_power' ? this.bossBike : null;
+  }
+
+  /** The scene has sent the Boss flying; stop tracking him. */
+  public releaseBoss(): void {
+    this.bossBike = null;
   }
 
   public reset(): void {

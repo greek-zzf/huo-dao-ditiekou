@@ -1971,6 +1971,47 @@ export class WorldBuilder {
   /**
    * Resolves AABB collision between the player and all static obstacles (and locked Boss gate).
    */
+  private copyObstacleVisual(obs: StaticObstacleEntity): Phaser.GameObjects.Container {
+    const copy = this.scene.add.container(obs.visual.x, obs.visual.y);
+    for (const child of obs.visual.list) {
+      if (!(child instanceof Phaser.GameObjects.Image)) continue;
+      copy.add(
+        this.scene.add
+          .image(child.x, child.y, child.texture.key)
+          .setDisplaySize(child.displayWidth, child.displayHeight)
+          .setTint(child.tintTopLeft)
+          .setFlipX(child.flipX),
+      );
+    }
+    return copy;
+  }
+
+  /** Removes loose things the raging player runs into and returns them, so they can be sent flying. */
+  public takeKickableObstacles(
+    box: Phaser.Geom.Rectangle,
+    includeRows: boolean,
+  ): Array<{ x: number; height: number; visual: Phaser.GameObjects.Container }> {
+    const kicked: Array<{ x: number; height: number; visual: Phaser.GameObjects.Container }> = [];
+    for (let i = this.obstacles.length - 1; i >= 0; i--) {
+      const obs = this.obstacles[i];
+      // People in a queue are not things
+      if (obs.ghost || obs.kicked || obs.bossOwned || obs.kind === 'queue') continue;
+      if (obs.rowOwned && !includeRows) continue;
+      if (!Phaser.Geom.Intersects.RectangleToRectangle(box, this.getObstacleHitbox(obs))) continue;
+      if (obs.rowOwned) {
+        // The row keeps its slot, so only a copy of the picture flies off
+        const visual = this.copyObstacleVisual(obs);
+        obs.kicked = true;
+        obs.visual.setVisible(false);
+        kicked.push({ x: obs.x, height: obs.height, visual });
+        continue;
+      }
+      this.obstacles.splice(i, 1);
+      kicked.push(obs);
+    }
+    return kicked;
+  }
+
   public resolvePlayerCollisions(
     x: number,
     y: number,
@@ -1989,7 +2030,7 @@ export class WorldBuilder {
     }
 
     for (const obs of this.obstacles) {
-      if (obs.ghost) continue;
+      if (obs.ghost || obs.kicked) continue;
       const box = this.getObstacleHitbox(obs);
       const ox = box.centerX;
       const oy = box.centerY;

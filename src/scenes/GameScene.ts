@@ -42,6 +42,9 @@ import { Rng } from '../systems/SeededRandom';
 import { TrafficLight } from '../systems/TrafficLight';
 import { WorldBuilder } from '../systems/WorldBuilder';
 import { Crowd } from '../systems/Crowd';
+import { Rage } from '../systems/Rage';
+import { Wrecks } from '../systems/Wrecks';
+import type { WreckParts } from '../systems/Wrecks';
 import { Night } from '../systems/Night';
 import type { NightLight } from '../systems/Night';
 import { EventManager } from '../systems/EventManager';
@@ -80,6 +83,15 @@ const TOUCH_UI = {
   pauseY: 27,
   hintMaxSec: 6,
 } as const;
+
+const RAGE_HINT_KEY = 'huo_dao_ditiekou_rage_hint_v1';
+
+function getComboPraise(count: number): string {
+  if (count >= 8) return '电鸡都怕你';
+  if (count >= 5) return '深圳身法';
+  if (count >= 3) return '丝滑';
+  return '连击';
+}
 
 const CROWD_SLOW_SEC = 0.3;
 const SHOVE_SEC = 0.35;
@@ -128,6 +140,19 @@ export class GameScene extends Phaser.Scene {
   private deliveryHitsTaken = 0;
   private toutsRepelled = 0;
   private timesBlocked = 0;
+  private rage!: Rage;
+  private wrecks!: Wrecks;
+  private bikesSmashed = 0;
+  private bikesToppled = 0;
+  private maxCombo = 0;
+  /** Being hit adds rage too, once the impact freeze is over. */
+  private rageAfterHit = false;
+  /** Bikes sent flying during the current 急眼, for the ×N counter. */
+  private smashStreak = 0;
+  /** Keeps the run going long enough to watch the Boss fly. */
+  private finaleHoldTimer = 0;
+  private bossComplained = false;
+  private slowMoScale = 1;
   private crowd?: Crowd;
   private night?: Night;
   private unlitHitsTaken = 0;
@@ -377,6 +402,7 @@ export class GameScene extends Phaser.Scene {
         },
         onMoveDodged: () => {
           this.score += 20;
+          this.gainRage(tuning.rage.bossDodgeGain);
           this.spawnFloatingText(
             this.playerX,
             this.playerY - 40,
@@ -402,6 +428,7 @@ export class GameScene extends Phaser.Scene {
           } else {
             this.showDebutToast(linesConfig.ui.bossGateOpen);
           }
+          this.startFinale();
         },
         onFlashWarn: (warnSec) => {
           this.night?.warnFlash(warnSec);
@@ -561,6 +588,13 @@ export class GameScene extends Phaser.Scene {
     this.deliveryHitsTaken = 0;
     this.toutsRepelled = 0;
     this.timesBlocked = 0;
+    this.bikesSmashed = 0;
+    this.bikesToppled = 0;
+    this.maxCombo = 0;
+    this.rageAfterHit = false;
+    this.smashStreak = 0;
+    this.finaleHoldTimer = 0;
+    this.slowMoScale = tuning.juice.nearMissSlowScale;
     this.crowd = undefined;
     this.night = undefined;
     this.unlitHitsTaken = 0;
@@ -734,6 +768,10 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(hudDepth + 2);
+
+    // Rage meter
+    this.rage = new Rage(this, tuning, hudDepth, () => this.reducedMotion);
+    this.wrecks = new Wrecks(this);
 
     // Shout cooldown bar
     this.shoutText = addText(this, 216, 46, '喊话: 就绪', { fontSize: '13px', color: '#fde047' })
@@ -1572,7 +1610,7 @@ export class GameScene extends Phaser.Scene {
     if (this.slowMoTimer > 0) {
       this.slowMoTimer = Math.max(0, this.slowMoTimer - rawDtSec);
       if (!this.reducedMotion && this.slowMoTimer > 0) {
-        timeScale = j.nearMissSlowScale;
+        timeScale = this.slowMoScale;
       }
     }
     if (this.time.timeScale !== timeScale) {
@@ -1653,6 +1691,7 @@ export class GameScene extends Phaser.Scene {
       !this.bossDirector.isStarted() &&
       this.playerX >= this.world.bossTriggerX
     ) {
+      this.rage.cap(1);
       this.bossDirector.start(currentSeg, this.playerX, this.playerY, camLeft, camRight);
     }
 
@@ -1678,6 +1717,7 @@ export class GameScene extends Phaser.Scene {
       currentSeg,
     );
 
+    this.updateRage(dtSec);
     this.updateNight(dtSec, currentSeg);
 
     // Keep player speech bubble clear of warnings & approaching bikes
@@ -1701,7 +1741,12 @@ export class GameScene extends Phaser.Scene {
     if (this.isFinished) return;
 
     // 9. Check finish condition (reached subway turnstile in Segment 5)
-    if (this.world.isBossGateUnlocked() && this.playerX >= this.world.finishX) {
+    this.finaleHoldTimer = Math.max(0, this.finaleHoldTimer - dtSec);
+    if (
+      this.world.isBossGateUnlocked() &&
+      this.playerX >= this.world.finishX &&
+      this.finaleHoldTimer <= 0
+    ) {
       playSfx(this, 'sfx_finish_subway', { volume: 0.75 });
       this.finishRun('on_time');
       return;
@@ -1851,7 +1896,13 @@ export class GameScene extends Phaser.Scene {
 
     const freeSprint = this.freeSprintTimer > 0;
     let isSprinting = false;
-    if (shiftHeld && isMoving && (freeSprint || (!this.sprintExhausted && this.stamina > 0))) {
+    const raging = this.rage.isActive();
+    if (raging) {
+      // Too angry to get tired
+      isSprinting = isMoving;
+      this.stamina = p.staminaMax;
+      this.sprintExhausted = false;
+    } else if (shiftHeld && isMoving && (freeSprint || (!this.sprintExhausted && this.stamina > 0))) {
       isSprinting = true;
       if (!freeSprint) {
         this.stamina = Math.max(0, this.stamina - p.staminaDrainPerSec * dtSec);
@@ -1876,7 +1927,8 @@ export class GameScene extends Phaser.Scene {
     );
     const speed = (isSprinting
         ? this.route.player?.sprintSpeed ?? p.sprintSpeed
-        : this.route.player?.walkSpeed ?? p.walkSpeed) * groundMul * (this.crowdSlowTimer > 0 ? 0.45 : 1);
+        : this.route.player?.walkSpeed ?? p.walkSpeed) * groundMul * (this.crowdSlowTimer > 0 && !raging ? 0.45 : 1) *
+      (raging ? tuning.rage.speedMultiplier : 1);
     this.isPlayerSprinting = isSprinting && this.knockbackTimer <= 0;
 
     this.crowdSlowTimer = Math.max(0, this.crowdSlowTimer - dtSec);
@@ -1934,7 +1986,7 @@ export class GameScene extends Phaser.Scene {
       this.playerY = Phaser.Math.Clamp(this.playerY + out.y - box.centerY, minY, maxY);
       if (out.bumped > 0) {
         this.crowdBumps += out.bumped;
-        this.crowdSlowTimer = CROWD_SLOW_SEC;
+        if (!raging) this.crowdSlowTimer = CROWD_SLOW_SEC;
         if (this.crowdTipTimer <= 0) {
           this.crowdTipTimer = 1.6;
           this.spawnFloatingText(this.playerX, this.playerY - 46, '借过借过', '#e2e8f0', '16px');
@@ -2056,6 +2108,8 @@ export class GameScene extends Phaser.Scene {
         visualScale *= 1 + (j.playerShoutPopScale - 1) * popCurve;
       }
 
+      if (raging) visualScale *= 1.2;
+
       this.playerVisualRoot
         .setPosition(0, visualBobY)
         .setAngle(visualAngle)
@@ -2085,7 +2139,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.playerMonologueTimer -= dtSec;
-    if (this.playerMonologueTimer <= 0) {
+    if (this.playerMonologueTimer <= 0 && !raging) {
       this.playerMonologueTimer = tuning.dialogue.playerMonologueIntervalSec;
       const monologue = getPlayerMonologue(this.route.id);
       if (monologue) {
@@ -2123,6 +2177,7 @@ export class GameScene extends Phaser.Scene {
 
   /** Stops the player for a moment. No heart lost, and nothing else can hit them meanwhile. */
   private blockPlayer(sec: number): void {
+    if (this.rage.isActive()) return;
     if (this.isFinished || this.blockedTimer > 0) return;
     this.blockedTimer = sec;
     this.timesBlocked += 1;
@@ -2188,12 +2243,15 @@ export class GameScene extends Phaser.Scene {
         ? `${tuning.shout.label}（${outcome.label}）`
         : tuning.shout.label;
     } else {
+      const toppled = this.toppleNearbyBikes();
       const repelled = this.spawner.repelTouts(this.playerX, this.playerY);
       this.toutsRepelled += repelled;
       const affected = this.spawner.applyShoutSlow(this.playerX, this.playerY);
       msg =
         repelled > 0
           ? `不用！（赶开 ${repelled} 个）`
+          : toppled > 0
+          ? `${tuning.shout.label}（喊翻 ×${toppled}）`
           : affected > 0
           ? `${tuning.shout.label} (减速×${affected})`
           : tuning.shout.label;
@@ -2331,12 +2389,21 @@ export class GameScene extends Phaser.Scene {
       playerBox.height + margin * 2,
     );
 
-    for (const bike of this.spawner.bikes) {
+    // Copy: smashed bikes leave the list while we walk it
+    for (const bike of [...this.spawner.bikes]) {
       if (
         bike.state === 'pre_warn' ||
         bike.state === 'boss_telegraph' ||
         bike.state === 'pull_out'
       ) {
+        continue;
+      }
+
+      if (this.rage.isActive() && !bike.config.isBoss) {
+        const reach = Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(playerBox), 12, 8);
+        if (Phaser.Geom.Intersects.RectangleToRectangle(reach, this.spawner.getHitbox(bike))) {
+          this.smashBike(bike);
+        }
         continue;
       }
 
@@ -2397,6 +2464,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private onPlayerHitByBoss(hit: BossHitResult): void {
+    if (this.rage.isActive()) return;
     if (hit.blockSec) {
       this.blockPlayer(hit.blockSec);
       return;
@@ -2427,6 +2495,7 @@ export class GameScene extends Phaser.Scene {
       this.isFinished ||
       this.pendingFailTimer > 0 ||
       this.invincibleTimer > 0 ||
+      this.rage.isActive() ||
       this.bossDirector.isTransitionInvulnerable()
     ) {
       return;
@@ -2450,6 +2519,14 @@ export class GameScene extends Phaser.Scene {
     this.knockbackVy = dy * tuning.player.knockbackSpeed;
     this.knockbackTimer = tuning.player.knockbackDurationSec;
 
+    // Boss fight: a full rage meter takes the blow
+    if (this.bossDirector.isFightActive() && this.rage.spendGuard()) {
+      playSfx(this, 'sfx_helmet_block', { volume: 0.75 });
+      this.shakeCamera(120, 0.006);
+      this.spawnFloatingText(this.playerX, this.playerY - 40, '一身火气，硬扛！', '#fb923c', '22px', 1);
+      return;
+    }
+
     // Helmet blocks 1 hit cleanly!
     if (this.hasHelmet) {
       this.hasHelmet = false;
@@ -2470,6 +2547,7 @@ export class GameScene extends Phaser.Scene {
     this.hearts -= 1;
     const lostHeartIndex = Math.max(0, this.hearts);
     this.hitsTaken += 1;
+    if (this.hearts > 0) this.rageAfterHit = true;
     if (this.firstHitSegment === null) {
       this.firstHitSegment = this.currentSegmentId;
     }
@@ -2516,17 +2594,19 @@ export class GameScene extends Phaser.Scene {
     }
     this.playerHitSpinTimer = j.hitSpinDurationSec;
 
+    this.spawnStarBurst(this.playerX, this.playerY - tuning.player.height * 0.25, Math.max(3, j.hitStarCount), 48);
+  }
+
+  private spawnStarBurst(x: number, y: number, starCount: number, reach = 72): void {
     const useStarImg = hasTexture(this, 'fx_star');
-    const starCount = Math.max(3, j.hitStarCount);
-    const headY = this.playerY - tuning.player.height * 0.25;
     for (let i = 0; i < starCount; i++) {
       const angle = (Phaser.Math.TAU / starCount) * i - Math.PI / 2;
       const star = useStarImg
         ? this.add
-            .image(this.playerX, headY, 'fx_star')
+            .image(x, y, 'fx_star')
             .setDisplaySize(22, 22)
             .setDepth(52)
-        : addText(this, this.playerX, headY, '★', {
+        : addText(this, x, y, '★', {
             fontSize: '19px',
             color: '#fde047',
           })
@@ -2535,8 +2615,8 @@ export class GameScene extends Phaser.Scene {
 
       this.tweens.add({
         targets: star,
-        x: this.playerX + Math.cos(angle) * 48,
-        y: headY + Math.sin(angle) * 40 - 10,
+        x: x + Math.cos(angle) * reach,
+        y: y + Math.sin(angle) * reach * 0.83 - 10,
         angle: (i % 2 === 0 ? 1 : -1) * 140,
         alpha: 0,
         duration: 440,
@@ -2733,11 +2813,16 @@ export class GameScene extends Phaser.Scene {
       this.nearMissComboCount = 1;
     }
     this.nearMissComboTimer = j.nearMissComboWindowSec;
+    this.maxCombo = Math.max(this.maxCombo, this.nearMissComboCount);
+    this.shoutCooldown = Math.max(0, this.shoutCooldown - tuning.rage.nearMissShoutRefundSec);
 
     const bonus = (this.nearMissComboCount - 1) * j.nearMissComboBonusScore;
     const gain = tuning.hitbox.nearMissScore + bonus;
     this.score += gain;
-    playSfx(this, 'sfx_near_miss', { volume: 0.45 });
+    playSfx(this, 'sfx_near_miss', {
+      volume: 0.45,
+      rate: Math.min(1.7, 1 + (this.nearMissComboCount - 1) * 0.12),
+    });
 
     this.spawnFloatingText(
       this.playerX,
@@ -2751,7 +2836,7 @@ export class GameScene extends Phaser.Scene {
       this.spawnFloatingText(
         this.playerX,
         this.playerY - 60,
-        `连击 ×${this.nearMissComboCount}`,
+        `${getComboPraise(this.nearMissComboCount)} ×${this.nearMissComboCount}`,
         '#fb923c',
         '23px',
         j.nearMissFloatDurationSec + 0.1,
@@ -2759,11 +2844,182 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (!this.reducedMotion && this.slowMoCooldownTimer <= 0) {
-      this.slowMoTimer = j.nearMissSlowDurationSec;
+      this.startSlowMo(j.nearMissSlowDurationSec, j.nearMissSlowScale);
       this.slowMoCooldownTimer = j.nearMissSlowCooldownSec;
-      this.time.timeScale = j.nearMissSlowScale;
-      this.tweens.timeScale = j.nearMissSlowScale;
     }
+    this.showRageHintOnce();
+    this.gainRage(tuning.rage.nearMissGain);
+  }
+
+  /** Explains the meter the first time this browser earns a 擦肩. */
+  private showRageHintOnce(): void {
+    try {
+      if (localStorage.getItem(RAGE_HINT_KEY)) return;
+      localStorage.setItem(RAGE_HINT_KEY, '1');
+    } catch {
+      return;
+    }
+    this.showDebutToast(linesConfig.rage.hint);
+  }
+
+  private startSlowMo(sec: number, scale: number): void {
+    if (this.reducedMotion) return;
+    this.slowMoTimer = sec;
+    this.slowMoScale = scale;
+    this.time.timeScale = scale;
+    this.tweens.timeScale = scale;
+  }
+
+  // --- 火气 / 急眼 -----------------------------------------------------------
+
+  private gainRage(amount: number): void {
+    if (!this.rage.add(amount)) return;
+    if (this.bossDirector.isFightActive()) {
+      this.showDebutToast('火气满了！能硬扛 Boss 一下');
+      return;
+    }
+    this.startRage();
+  }
+
+  private startRage(sec?: number): void {
+    this.rage.start(sec);
+    this.smashStreak = 0;
+    // Nothing should cover the bikes flying off
+    this.playerBubble?.destroy();
+    this.playerBubble = undefined;
+    this.invincibleTimer = 0;
+    this.playerVisualRoot.setAlpha(1);
+    this.blockedTimer = 0;
+    this.playerShoutPopTimer = tuning.juice.playerShoutPopDurationSec;
+    playSfx(this, 'sfx_rage', { volume: 0.7 });
+    tryVibrate(80);
+    this.shakeCamera(220, 0.007);
+    this.rage.shoutOut(Phaser.Utils.Array.GetRandom(linesConfig.rage.start), '见谁撞飞谁');
+  }
+
+  private updateRage(dtSec: number): void {
+    if (this.rageAfterHit && this.knockbackTimer <= 0) {
+      this.rageAfterHit = false;
+      this.gainRage(tuning.rage.hitGain);
+    }
+    this.wrecks.update(dtSec);
+    const ended = this.rage.update(dtSec, {
+      x: this.playerX,
+      y: this.playerY,
+      height: tuning.player.height,
+      image: this.playerImage,
+    });
+    if (this.rage.isActive()) {
+      this.playerImage?.setTint(0xffb3a0);
+      this.knockLooseThings();
+      this.smashStrandedBoss();
+    } else if (ended) {
+      this.playerImage?.clearTint();
+      this.invincibleTimer = Math.max(this.invincibleTimer, tuning.rage.graceSec);
+      if (!this.bossDirector.isFightActive()) this.showPlayerBubble('呼……冷静一下。');
+    }
+  }
+
+  private smashBike(bike: BikeEntity): void {
+    const forward = Math.abs(bike.x - this.playerX) < 6
+      ? this.playerFacingRight ? 1 : -1
+      : Math.sign(bike.x - this.playerX);
+    this.bikesSmashed += 1;
+    this.smashStreak += 1;
+    if (bike.config.id === 'tout') this.toutsRepelled += 1;
+    const gain = tuning.rage.smashScore + (this.smashStreak - 1) * 10;
+    this.score += gain;
+    this.sendFlying(this.spawner.detachForWreck(bike), forward, 640);
+    playSfx(this, 'sfx_smash', { volume: 0.7, rate: Math.min(1.5, 0.95 + this.smashStreak * 0.07) });
+    this.spawnFloatingText(this.playerX, this.playerY - 62, `撞飞 ×${this.smashStreak}  +${gain}`, '#fb923c', '26px');
+    this.spawnFloatingText(
+      bike.x + forward * 60,
+      bike.y - bike.visualHeight * 0.7,
+      Phaser.Utils.Array.GetRandom(linesConfig.rage.smashed),
+      '#ffffff',
+      '18px',
+      1.1,
+    );
+    this.hitstopTimer = 0.045;
+    this.shakeCamera(110, 0.006);
+  }
+
+  private sendFlying(parts: WreckParts, forward: number, lift: number): void {
+    this.spawnStarBurst(parts.container.x, parts.container.y, 5);
+    this.wrecks.fly(
+      parts,
+      forward * Phaser.Math.Between(430, 600),
+      Phaser.Math.Between(-90, 50),
+      Phaser.Math.Between(lift - 70, lift + 70),
+    );
+  }
+
+  /** Shared bikes, trikes, dropped cargo and even parked rows get kicked out of the way too. */
+  private knockLooseThings(): void {
+    const box = Phaser.Geom.Rectangle.Inflate(this.getPlayerHitbox(), 9, 7);
+    const kicked = this.world.takeKickableObstacles(box, !this.bossDirector.isFightActive());
+    for (const thing of kicked) {
+      const forward = Math.sign(thing.x - this.playerX) || 1;
+      this.score += 10;
+      this.sendFlying({ container: thing.visual, height: thing.height }, forward, 520);
+    }
+    if (kicked.length > 0) playSfx(this, 'sfx_smash', { volume: 0.5, rate: 1.2 });
+  }
+
+  /** The Boss is out of battery and in the way: the player gets to finish the job. */
+  private startFinale(): void {
+    this.bossComplained = false;
+    this.startRage(12);
+  }
+
+  private smashStrandedBoss(): void {
+    const boss = this.bossDirector.getStrandedBoss();
+    if (!boss) return;
+    const dx = boss.x - this.playerX;
+    if (!this.bossComplained && dx < 460) {
+      this.bossComplained = true;
+      this.spawner.attachBossSpeechBubble(boss, linesConfig.rage.bossOutOfPower);
+    }
+    const footGap = boss.y + boss.visualHeight / 2 - (this.playerY + tuning.player.height / 2);
+    if (Math.abs(dx) > boss.visualWidth * 0.4 + 24 || Math.abs(footGap) > 64) return;
+    this.bossDirector.releaseBoss();
+    this.score += tuning.rage.bossSmashScore;
+    this.spawnStarBurst(boss.x, boss.y, 10);
+    this.wrecks.fly(this.spawner.detachForWreck(boss), 560, -60, 860);
+    playSfx(this, 'sfx_smash', { volume: 0.9, rate: 0.8 });
+    tryVibrate(120);
+    this.hitstopTimer = 0.12;
+    this.shakeCamera(320, 0.012);
+    this.startSlowMo(0.55, 0.35);
+    this.finaleHoldTimer = 0.75;
+    this.rage.shoutOut(`${this.route.boss.name}，下班！`, `+${tuning.rage.bossSmashScore} 分`);
+  }
+
+  /** Scares every oncoming bike nearby into falling over. */
+  private toppleNearbyBikes(): number {
+    const targets = this.spawner.findToppleTargets(this.playerX, this.playerY);
+    targets.forEach((bike, i) => {
+      const { vx, vy } = bike;
+      this.wrecks.topple(this.spawner.detachForWreck(bike), vx * 0.5 || bike.direction, vy * 0.5);
+      this.bikesToppled += 1;
+      this.score += 20;
+      if (i === 0) {
+        this.spawnFloatingText(
+          bike.x,
+          bike.y - bike.visualHeight * 0.6,
+          Phaser.Utils.Array.GetRandom(linesConfig.rage.toppled),
+          '#ffffff',
+          '18px',
+          1.1,
+        );
+      }
+    });
+    if (targets.length > 0) {
+      playSfx(this, 'sfx_topple', { volume: 0.7 });
+      this.shakeCamera(90, 0.004);
+      this.gainRage(tuning.rage.toppleGain * targets.length);
+    }
+    return targets.length;
   }
 
   private spawnFloatingText(
@@ -3049,6 +3305,9 @@ export class GameScene extends Phaser.Scene {
       ...bossStats,
       toutsRepelled: this.toutsRepelled,
       timesBlocked: this.timesBlocked,
+      bikesSmashed: this.bikesSmashed,
+      bikesToppled: this.bikesToppled,
+      maxCombo: this.maxCombo,
       crowdBumps: this.crowdBumps,
       wavesCancelled: this.wavesCancelled,
       unlitHitsTaken: this.unlitHitsTaken,

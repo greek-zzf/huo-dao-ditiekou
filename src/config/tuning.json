@@ -43,11 +43,25 @@
     "showDebugDefault": false
   },
   "shout": {
-    "radius": 64,
+    "radius": 130,
+    "toppleRadius": 105,
     "slowSpeedMultiplier": 0.5,
     "slowDurationSec": 1.0,
     "cooldownSec": 8.0,
     "label": "看路啊！"
+  },
+  "rage": {
+    "nearMissGain": 25,
+    "hitGain": 30,
+    "toppleGain": 12,
+    "blockedGain": 12,
+    "bossDodgeGain": 14,
+    "nearMissShoutRefundSec": 1.2,
+    "durationSec": 5,
+    "speedMultiplier": 1.22,
+    "graceSec": 0.8,
+    "smashScore": 30,
+    "bossSmashScore": 200
   },
   "clock": {
     "startHour": 8,
@@ -248,7 +262,7 @@
     "nearMissSlowDurationSec": 0.15,
     "nearMissSlowScale": 0.4,
     "nearMissSlowCooldownSec": 1.5,
-    "nearMissComboWindowSec": 2.0,
+    "nearMissComboWindowSec": 2.5,
     "nearMissComboBonusScore": 5,
     "dodgeFloatDurationSec": 0.6,
     "pickupFlyDurationSec": 0.4,

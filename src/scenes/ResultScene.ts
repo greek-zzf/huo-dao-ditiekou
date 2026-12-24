@@ -308,11 +308,12 @@ export class ResultScene extends Phaser.Scene {
         },
       },
       {
-        label: '擦肩',
+        label: '擦肩 / 撞飞',
         format: (t) => {
           const c = Math.round(this.result.nearMissCount * t);
           const s = Math.round(this.result.score * t);
-          return `${c} 次（+${s} 分）`;
+          const smashed = Math.round((this.result.bikesSmashed + this.result.bikesToppled) * t);
+          return `擦肩 ${c} 次 · 放倒 ${smashed} 辆（+${s} 分）`;
         },
       },
       {

@@ -28,6 +28,7 @@ import {
   startLoopSfx,
   stopAndDestroySound,
 } from './AssetManager';
+import type { WreckParts } from './Wrecks';
 import type { ManagedLoopSound } from './AssetManager';
 import {
   buildSpeechBubble,
@@ -63,7 +64,8 @@ export type BikeState =
   | 'boss_telegraph'
   | 'boss_dash'
   | 'boss_recover'
-  | 'boss_exit';
+  | 'boss_exit'
+  | 'boss_out_of_power';
 
 export interface BikeEntity {
   config: BikeConfig;
@@ -253,6 +255,30 @@ export class BikeSpawner {
       this.bikes.splice(idx, 1);
     }
     this.destroyBike(target);
+  }
+
+  /** Takes a bike out of traffic but keeps its picture, so it can be sent flying (see Wrecks). */
+  public detachForWreck(bike: BikeEntity): WreckParts {
+    const idx = this.bikes.indexOf(bike);
+    if (idx >= 0) this.bikes.splice(idx, 1);
+    this.destroyBikeOverlays(bike);
+    return { container: bike.container, root: bike.visualRoot, shadow: bike.shadow, height: bike.visualHeight };
+  }
+
+  /** Oncoming bikes close enough to be scared into falling over by a shout. */
+  public findToppleTargets(originX: number, originY: number): BikeEntity[] {
+    const radius = this.tuning.shout.toppleRadius;
+    return this.bikes.filter((bike) => {
+      if (bike.config.isBoss || bike.config.id === 'tout') return false;
+      if (bike.state === 'pre_warn' || bike.state === 'pull_out' || bike.state === 'parking') return false;
+      if (Math.hypot(bike.vx, bike.vy) < 30) return false;
+      const rect = this.getHitbox(bike);
+      const dx = originX - Phaser.Math.Clamp(originX, rect.left, rect.right);
+      const dy = originY - Phaser.Math.Clamp(originY, rect.top, rect.bottom);
+      if (Math.hypot(dx, dy) > radius) return false;
+      // Bikes that have already gone past only slow down
+      return (originX - bike.x) * bike.vx + (originY - bike.y) * bike.vy > 0;
+    });
   }
 
   public flipBikeDirection(bike: BikeEntity): void {
@@ -2579,6 +2605,11 @@ export class BikeSpawner {
   }
 
   private destroyBike(bike: BikeEntity): void {
+    this.destroyBikeOverlays(bike);
+    bike.container.destroy();
+  }
+
+  private destroyBikeOverlays(bike: BikeEntity): void {
     stopAndDestroySound(bike.loopSound);
     bike.loopSound = null;
     bike.slowTag.destroy();
@@ -2587,7 +2618,6 @@ export class BikeSpawner {
     bike.speechBubble?.destroy();
     bike.edgeWarnContainer?.destroy();
     bike.pathLine?.destroy();
-    bike.container.destroy();
   }
 
   public resetForSegmentJump(): void {

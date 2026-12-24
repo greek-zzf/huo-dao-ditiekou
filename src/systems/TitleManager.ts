@@ -126,6 +126,10 @@ function matchesTitleCondition(condition: TitleCondition, result: RunResult): bo
       return result.ending === 'on_time' && (result.unlitHitsTaken ?? 0) === 0;
     case 'boss_zero_hit':
       return result.ending === 'on_time' && result.bossDefeated && result.bossHitsTaken === 0;
+    case 'smashed_6':
+      return (result.bikesSmashed ?? 0) >= 6;
+    case 'toppled_3':
+      return (result.bikesToppled ?? 0) >= 3;
     case 'never_blocked':
       return result.ending === 'on_time' && (result.timesBlocked ?? 0) === 0;
     case 'boss_last_gap':
@@ -209,6 +213,7 @@ function matchesRoastCondition(when: RoastCondition | undefined, result: RunResu
   const changfen = result.itemsCollected.changfen ?? 0;
 
   if (when.minNearMiss !== undefined && result.nearMissCount < when.minNearMiss) return false;
+  if (when.minSmashed !== undefined && (result.bikesSmashed ?? 0) < when.minSmashed) return false;
   if (when.maxNearMiss !== undefined && result.nearMissCount > when.maxNearMiss) return false;
   if (when.minHits !== undefined && result.hitsTaken < when.minHits) return false;
   if (when.maxHits !== undefined && result.hitsTaken > when.maxHits) return false;
@@ -251,6 +256,7 @@ export function formatResultRoast(result: RunResult): string {
 
   return template
     .replace(/\{擦肩次数\}|\{nearMiss\}/g, String(result.nearMissCount))
+    .replace(/\{撞飞次数\}/g, String(result.bikesSmashed ?? 0))
     .replace(/\{被撞次数\}/g, String(result.hitsTaken))
     .replace(/\{用时\}/g, result.elapsedRealSec.toFixed(1))
     .replace(/\{分钟\}/g, String(minutesEarly))

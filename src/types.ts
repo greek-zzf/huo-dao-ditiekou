@@ -104,6 +104,14 @@ export interface LinesConfig {
     bossGateLocked: string;
     bossGateOpen: string;
   };
+  /** Short cries for the 急眼 / 喊翻 moments. */
+  rage: {
+    start: string[];
+    smashed: string[];
+    toppled: string[];
+    bossOutOfPower: string;
+    hint: string;
+  };
 }
 
 export interface ObstacleSpec {
@@ -181,8 +189,25 @@ export interface TuningConfig {
     nearMissScore: number;
     showDebugDefault: boolean;
   };
+  /** 火气 meter and the 急眼 state it unlocks. */
+  rage: {
+    nearMissGain: number;
+    hitGain: number;
+    toppleGain: number;
+    blockedGain: number;
+    bossDodgeGain: number;
+    nearMissShoutRefundSec: number;
+    durationSec: number;
+    speedMultiplier: number;
+    /** Safe moment after it wears off. */
+    graceSec: number;
+    smashScore: number;
+    bossSmashScore: number;
+  };
   shout: {
     radius: number;
+    /** Oncoming bikes this close fall over instead of slowing down. */
+    toppleRadius: number;
     slowSpeedMultiplier: number;
     slowDurationSec: number;
     cooldownSec: number;
@@ -910,6 +935,8 @@ export interface StaticObstacleEntity {
   detached?: boolean;
   /** Visible but not solid. */
   ghost?: boolean;
+  /** Sent flying by the raging player: neither visible nor solid any more. */
+  kicked?: boolean;
   /** Lying on the ground: uses the fallen e-bike footprint. */
   fallen?: boolean;
 }
@@ -950,6 +977,9 @@ export interface RunResult {
   bossLastGapEscape: boolean;
   toutsRepelled: number;
   timesBlocked: number;
+  bikesSmashed: number;
+  bikesToppled: number;
+  maxCombo: number;
   crowdBumps: number;
   wavesCancelled: number;
   unlitHitsTaken: number;
@@ -974,6 +1004,8 @@ export type TitleCondition =
   | 'boss_last_gap'
   | 'touts_repelled_3'
   | 'never_blocked'
+  | 'smashed_6'
+  | 'toppled_3'
   | 'crowd_bumps_10'
   | 'waves_cancelled_2'
   | 'no_unlit_hit'
@@ -1006,6 +1038,7 @@ export interface RoastCondition {
   routeIds?: string[];
   excludeRouteIds?: string[];
   minNearMiss?: number;
+  minSmashed?: number;
   maxNearMiss?: number;
   minHits?: number;
   maxHits?: number;
